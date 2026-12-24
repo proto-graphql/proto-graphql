@@ -13,7 +13,6 @@ import (
 	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
-	"github.com/vektah/gqlparser/v2/validator"
 )
 
 // NewHandler builds the GraphQL handler of one subgraph.
@@ -86,9 +85,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSONResponse(w, http.StatusOK, errorResponse{Errors: []*graphQLError{{Message: err.Error()}}})
 		return
 	}
-	vars, err := validator.VariableValues(h.c.schema, op, req.variables)
+	vars, err := coerceVariables(h.c.schema, op, req.variables)
 	if err != nil {
-		writeJSONResponse(w, http.StatusOK, errorResponse{Errors: []*graphQLError{{Message: gqlErrorMessage(err)}}})
+		writeJSONResponse(w, http.StatusOK, errorResponse{Errors: []*graphQLError{{Message: err.Error()}}})
 		return
 	}
 	ex := &executor{c: h.c, doc: doc, vars: vars, httpReq: r}

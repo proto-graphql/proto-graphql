@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -15,13 +16,17 @@ import (
 )
 
 // Int64String converts 64-bit integer fields to and from decimal strings.
+//
+// Integer literals beyond the int64 range are rejected by the GraphQL parser,
+// so pass large values as strings or variables instead.
 var Int64String ScalarCodec = int64StringCodec{}
 
 // ByteBase64 converts bytes fields to and from standard padded base64 strings.
 var ByteBase64 ScalarCodec = byteBase64Codec{}
 
 // DateTimeISO8601 converts google.protobuf.Timestamp fields to and from
-// RFC 3339 strings.
+// RFC 3339 strings. Inputs must be RFC 3339 with an offset; fractional seconds
+// with more than nine digits are rejected.
 var DateTimeISO8601 ScalarCodec = dateTimeISO8601Codec{}
 
 type int64StringCodec struct{}
@@ -163,6 +168,8 @@ func (dateTimeISO8601Codec) Encode(fd protoreflect.FieldDescriptor, v protorefle
 	return base + "." + frac + "Z", nil
 }
 
+var rfc3339TimePattern = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$`)
+
 func (dateTimeISO8601Codec) Decode(fd protoreflect.FieldDescriptor, v any) (protoreflect.Value, error) {
 	md, err := checkTimestampField(fd)
 	if err != nil {
@@ -171,6 +178,9 @@ func (dateTimeISO8601Codec) Decode(fd protoreflect.FieldDescriptor, v any) (prot
 	s, ok := v.(string)
 	if !ok {
 		return protoreflect.Value{}, fmt.Errorf("DateTimeISO8601: expected an RFC 3339 string, got %T", v)
+	}
+	if !rfc3339TimePattern.MatchString(s) {
+		return protoreflect.Value{}, fmt.Errorf("DateTimeISO8601: %q is not an RFC 3339 timestamp", s)
 	}
 	t, err := time.Parse(time.RFC3339Nano, s)
 	if err != nil {

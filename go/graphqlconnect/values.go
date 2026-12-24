@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
@@ -48,7 +47,14 @@ func (c *compiled) encodeScalar(tr ir.TypeRef, pv protoValue) (any, error) {
 	if codec == nil {
 		return nil, fmt.Errorf("no codec is registered for scalar %q", tr.Name)
 	}
-	return codec.Encode(pv.fd, pv.v)
+	out, err := codec.Encode(pv.fd, pv.v)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := json.Marshal(out); err != nil {
+		return nil, fmt.Errorf("codec for scalar %q returned a value that cannot be encoded as JSON: %w", tr.Name, err)
+	}
+	return out, nil
 }
 
 func encodeBuiltinScalar(name string, fd protoreflect.FieldDescriptor, v protoreflect.Value) (any, error) {
@@ -81,7 +87,13 @@ func encodeBuiltinScalar(name string, fd protoreflect.FieldDescriptor, v protore
 		}
 	case "Float":
 		switch fd.Kind() {
-		case protoreflect.FloatKind, protoreflect.DoubleKind:
+		case protoreflect.FloatKind:
+			f := v.Float()
+			if !floatIsFinite(f) {
+				return nil, fmt.Errorf("non-finite float value %v cannot be encoded as GraphQL Float", f)
+			}
+			return float32(f), nil
+		case protoreflect.DoubleKind:
 			f := v.Float()
 			if !floatIsFinite(f) {
 				return nil, fmt.Errorf("non-finite float value %v cannot be encoded as GraphQL Float", f)
@@ -252,9 +264,50 @@ func inputFloat64(v any) (float64, error) {
 }
 
 func graphqlIntValue(v any) (int64, error) {
-	s, err := inputIntegerString(v)
-	if err != nil {
-		return 0, err
+	var s string
+	switch val := v.(type) {
+	case string:
+		return 0, errors.New("GraphQL Int input must be a number, not a string")
+	case json.Number:
+		var err error
+		s, err = jsonIntegerString(string(val))
+		if err != nil {
+			return 0, err
+		}
+	case int:
+		s = strconv.FormatInt(int64(val), 10)
+	case int8:
+		s = strconv.FormatInt(int64(val), 10)
+	case int16:
+		s = strconv.FormatInt(int64(val), 10)
+	case int32:
+		s = strconv.FormatInt(int64(val), 10)
+	case int64:
+		s = strconv.FormatInt(val, 10)
+	case uint:
+		s = strconv.FormatUint(uint64(val), 10)
+	case uint8:
+		s = strconv.FormatUint(uint64(val), 10)
+	case uint16:
+		s = strconv.FormatUint(uint64(val), 10)
+	case uint32:
+		s = strconv.FormatUint(uint64(val), 10)
+	case uint64:
+		s = strconv.FormatUint(val, 10)
+	case float32:
+		var err error
+		s, err = jsonIntegerString(strconv.FormatFloat(float64(val), 'g', -1, 32))
+		if err != nil {
+			return 0, err
+		}
+	case float64:
+		var err error
+		s, err = jsonIntegerString(strconv.FormatFloat(val, 'g', -1, 64))
+		if err != nil {
+			return 0, err
+		}
+	default:
+		return 0, fmt.Errorf("expected an integer, got %T", v)
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
@@ -360,15 +413,9 @@ func decodeIDValue(fd protoreflect.FieldDescriptor, v any) (protoreflect.Value, 
 		if s, ok := v.(string); ok {
 			return protoreflect.ValueOfString(s), nil
 		}
-		s, err := inputIntegerString(v)
+		s, err := idIntegerString(v)
 		if err != nil {
 			return protoreflect.Value{}, fmt.Errorf("ID must be a string or an integer: %w", err)
-		}
-		// Confirm the numeric input is an integer before keeping its text.
-		if _, err := strconv.ParseInt(s, 10, 64); err != nil {
-			if _, uerr := strconv.ParseUint(strings.TrimPrefix(s, "+"), 10, 64); uerr != nil {
-				return protoreflect.Value{}, fmt.Errorf("ID integer %q is not a valid decimal integer", s)
-			}
 		}
 		return protoreflect.ValueOfString(s), nil
 	}
@@ -405,13 +452,81 @@ func idIntegerString(v any) (string, error) {
 	switch val := v.(type) {
 	case string:
 		return val, nil
+	case json.Number:
+		return jsonIntegerString(string(val))
 	default:
 		s, err := inputIntegerString(v)
 		if err != nil {
 			return "", fmt.Errorf("ID must be a string or an integer: %w", err)
 		}
+		if _, err := jsonIntegerString(s); err != nil {
+			return "", fmt.Errorf("ID must be an integer: %w", err)
+		}
 		return s, nil
 	}
+}
+
+func validateDecodedValue(fd protoreflect.FieldDescriptor, val protoreflect.Value) error {
+	if fd == nil {
+		return errors.New("target field descriptor is missing")
+	}
+	if !val.IsValid() {
+		return errors.New("returned protoreflect.Value is empty")
+	}
+	iface := val.Interface()
+	switch fd.Kind() {
+	case protoreflect.BoolKind:
+		if _, ok := iface.(bool); !ok {
+			return fmt.Errorf("expected bool for %s, got %T", fd.Kind(), iface)
+		}
+	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
+		if _, ok := iface.(int32); !ok {
+			return fmt.Errorf("expected int32 for %s, got %T", fd.Kind(), iface)
+		}
+	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
+		if _, ok := iface.(int64); !ok {
+			return fmt.Errorf("expected int64 for %s, got %T", fd.Kind(), iface)
+		}
+	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
+		if _, ok := iface.(uint32); !ok {
+			return fmt.Errorf("expected uint32 for %s, got %T", fd.Kind(), iface)
+		}
+	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+		if _, ok := iface.(uint64); !ok {
+			return fmt.Errorf("expected uint64 for %s, got %T", fd.Kind(), iface)
+		}
+	case protoreflect.FloatKind:
+		if _, ok := iface.(float32); !ok {
+			return fmt.Errorf("expected float32 for %s, got %T", fd.Kind(), iface)
+		}
+	case protoreflect.DoubleKind:
+		if _, ok := iface.(float64); !ok {
+			return fmt.Errorf("expected float64 for %s, got %T", fd.Kind(), iface)
+		}
+	case protoreflect.StringKind:
+		if _, ok := iface.(string); !ok {
+			return fmt.Errorf("expected string for %s, got %T", fd.Kind(), iface)
+		}
+	case protoreflect.BytesKind:
+		if _, ok := iface.([]byte); !ok {
+			return fmt.Errorf("expected bytes for %s, got %T", fd.Kind(), iface)
+		}
+	case protoreflect.EnumKind:
+		if _, ok := iface.(protoreflect.EnumNumber); !ok {
+			return fmt.Errorf("expected enum for %s, got %T", fd.Kind(), iface)
+		}
+	case protoreflect.MessageKind, protoreflect.GroupKind:
+		msg, ok := iface.(protoreflect.Message)
+		if !ok || msg == nil {
+			return fmt.Errorf("expected message for %s, got %T", fd.Kind(), iface)
+		}
+		if msg.Descriptor() != fd.Message() {
+			return fmt.Errorf("message descriptor %s does not match field message %s", msg.Descriptor().FullName(), fd.Message().FullName())
+		}
+	default:
+		return fmt.Errorf("unsupported target proto kind %s", fd.Kind())
+	}
+	return nil
 }
 
 func wrapWrapperValue(fd protoreflect.FieldDescriptor, inner protoreflect.Value) (protoreflect.Value, error) {
@@ -450,9 +565,15 @@ func (c *compiled) convertNonListInput(tr ir.TypeRef, fd protoreflect.FieldDescr
 		if (fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.GroupKind) && isWrapperMessage(fd.Message()) {
 			codecFD = fd.Message().Fields().ByName("value")
 		}
+		if codecFD == nil {
+			return protoreflect.Value{}, fmt.Errorf("wrapper message for scalar %q has no value field", tr.Name)
+		}
 		val, err := codec.Decode(codecFD, normalizeInputValue(v))
 		if err != nil {
 			return protoreflect.Value{}, err
+		}
+		if err := validateDecodedValue(codecFD, val); err != nil {
+			return protoreflect.Value{}, fmt.Errorf("codec for scalar %q returned an invalid value: %w", tr.Name, err)
 		}
 		return wrapWrapperValue(fd, val)
 	case ir.KindEnum:
@@ -533,6 +654,9 @@ func (c *compiled) fillInputMessage(msg protoreflect.Message, in *ir.Input, valu
 		}
 		v, ok := values[f.Name]
 		if !ok || v == nil {
+			if !f.Type.Nullable {
+				return fmt.Errorf("input field %q: non-null field is missing or null", f.Name)
+			}
 			continue
 		}
 		fd := msg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(f.Number))
@@ -575,10 +699,6 @@ func (c *compiled) buildRequest(method protoreflect.MethodDescriptor, field *ir.
 	req := dynamicpb.NewMessage(reqDesc)
 	rpc := field.Source.RPC
 	if rpc.InputArg {
-		arg := args["input"]
-		if !arg.present || arg.value == nil {
-			return nil, errors.New("argument \"input\" is required")
-		}
 		var inputArg *ir.Argument
 		for _, a := range field.Args {
 			if a.Name == "input" {
@@ -586,7 +706,20 @@ func (c *compiled) buildRequest(method protoreflect.MethodDescriptor, field *ir.
 				break
 			}
 		}
+		if inputArg == nil {
+			return nil, errors.New("argument \"input\" is missing from the IR field")
+		}
+		arg := args["input"]
+		if !arg.present || arg.value == nil {
+			if inputArg.Type.Nullable {
+				return req, nil
+			}
+			return nil, errors.New("argument \"input\": non-null argument is missing or null")
+		}
 		in := c.inputs[inputArg.Type.Name]
+		if in == nil {
+			return nil, fmt.Errorf("argument \"input\": input type %q is not defined", inputArg.Type.Name)
+		}
 		m, ok := arg.value.(map[string]any)
 		if !ok {
 			return nil, fmt.Errorf("argument \"input\": expected an input object, got %T", arg.value)
@@ -600,6 +733,9 @@ func (c *compiled) buildRequest(method protoreflect.MethodDescriptor, field *ir.
 	for _, a := range field.Args {
 		arg := args[a.Name]
 		if !arg.present || arg.value == nil {
+			if !a.Type.Nullable {
+				return nil, fmt.Errorf("argument %q: non-null argument is missing or null", a.Name)
+			}
 			continue
 		}
 		fd := reqDesc.Fields().ByNumber(protoreflect.FieldNumber(a.RequestField))

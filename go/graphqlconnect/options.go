@@ -46,11 +46,23 @@ func WithScalar(name string, codec ScalarCodec) Option {
 }
 
 // ScalarCodec converts values of one custom scalar between protobuf and GraphQL.
+//
+// A codec is called concurrently from multiple goroutines, so implementations
+// must be safe for concurrent use. For a field of a wrapper message type such
+// as google.protobuf.Int64Value, fd and the value are those of the wrapper's
+// inner value field.
+//
+// Encode must return a value that encoding/json can marshal. Decode must return
+// a protoreflect.Value whose kind and message type match fd; an empty value or
+// a value of another type is reported as an error on the field. A panic in a
+// codec is propagated to the HTTP handler goroutine like a panic in an RPC
+// handler.
 type ScalarCodec interface {
 	// Encode converts a protobuf field value to a value that encoding/json can marshal.
 	Encode(fd protoreflect.FieldDescriptor, v protoreflect.Value) (any, error)
 	// Decode converts a GraphQL input value to a protobuf value for fd.
 	// v is one of: string, bool, json.Number, []any, map[string]any. It is never nil.
+	// The returned value must match fd's proto kind and message type.
 	Decode(fd protoreflect.FieldDescriptor, v any) (protoreflect.Value, error)
 }
 
