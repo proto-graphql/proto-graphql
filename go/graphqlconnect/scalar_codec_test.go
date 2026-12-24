@@ -1,15 +1,21 @@
 package graphqlconnect_test
 
 import (
+	"context"
 	"encoding/json"
 	"math"
+	"net/http"
+	"strings"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 
 	"github.com/proto-graphql/proto-graphql/go/graphqlconnect"
 	itemsv1 "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/items/v1"
+	"github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/items/v1/itemsv1connect"
 )
 
 func itemField(name string) protoreflect.FieldDescriptor {
@@ -253,4 +259,166 @@ func timestampParts(t *testing.T, v protoreflect.Value) (int64, int64) {
 		t.Fatal("timestamp message missing seconds/nanos")
 	}
 	return msg.Get(secondsFD).Int(), msg.Get(nanosFD).Int()
+}
+
+func TestCodecReturnValidation(t *testing.T) {
+	t.Run("decode wrong int width", func(t *testing.T) {
+		codec := funcCodec{
+			encode: func(protoreflect.FieldDescriptor, protoreflect.Value) (any, error) { return "0", nil },
+			decode: func(protoreflect.FieldDescriptor, any) (protoreflect.Value, error) {
+				return protoreflect.ValueOfInt32(1), nil
+			},
+		}
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, optionsWithInt64(codec))
+		resp := doGraphQL(t, h, `{ previewItem(id: "x", i64: "1") { item { id } } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(svc.previewRequests) != 0 {
+			t.Fatalf("RPC called despite invalid codec value")
+		}
+		if len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil || !strings.Contains(resp.Errors[0].Message, "invalid value") {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+	})
+
+	t.Run("decode empty value", func(t *testing.T) {
+		codec := funcCodec{
+			encode: func(protoreflect.FieldDescriptor, protoreflect.Value) (any, error) { return "0", nil },
+			decode: func(protoreflect.FieldDescriptor, any) (protoreflect.Value, error) {
+				return protoreflect.Value{}, nil
+			},
+		}
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, optionsWithInt64(codec))
+		resp := doGraphQL(t, h, `{ previewItem(id: "x", i64: "1") { item { id } } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(svc.previewRequests) != 0 || len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil {
+			t.Fatalf("requests=%d errors=%+v", len(svc.previewRequests), resp.Errors)
+		}
+	})
+
+	t.Run("decode wrapper inner wrong width", func(t *testing.T) {
+		codec := funcCodec{
+			encode: func(protoreflect.FieldDescriptor, protoreflect.Value) (any, error) { return "0", nil },
+			decode: func(protoreflect.FieldDescriptor, any) (protoreflect.Value, error) {
+				return protoreflect.ValueOfInt32(1), nil
+			},
+		}
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, optionsWithInt64(codec))
+		resp := doGraphQL(t, h, `{ previewItem(id: "x", wI64: "1") { item { id } } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(svc.previewRequests) != 0 || len(resp.Errors) != 1 {
+			t.Fatalf("requests=%d errors=%+v", len(svc.previewRequests), resp.Errors)
+		}
+	})
+
+	t.Run("decode wrong message type", func(t *testing.T) {
+		codec := funcCodec{
+			encode: func(protoreflect.FieldDescriptor, protoreflect.Value) (any, error) { return "", nil },
+			decode: func(protoreflect.FieldDescriptor, any) (protoreflect.Value, error) {
+				return protoreflect.ValueOfMessage((&itemsv1.Item{}).ProtoReflect()), nil
+			},
+		}
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, optionsWithDateTime(codec))
+		resp := doGraphQL(t, h, `{ previewItem(id: "x", ts: "2023-11-14T22:13:20Z") { item { id } } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(svc.previewRequests) != 0 || len(resp.Errors) != 1 {
+			t.Fatalf("requests=%d errors=%+v", len(svc.previewRequests), resp.Errors)
+		}
+	})
+
+	t.Run("encode unencodable value is a field error in mutation", func(t *testing.T) {
+		codec := funcCodec{
+			encode: func(protoreflect.FieldDescriptor, protoreflect.Value) (any, error) {
+				return make(chan int), nil
+			},
+			decode: func(fd protoreflect.FieldDescriptor, v any) (protoreflect.Value, error) {
+				return graphqlconnect.Int64String.Decode(fd, v)
+			},
+		}
+		svc := &testService{
+			createItem: func(_ context.Context, req *itemsv1.CreateItemRequest) (*itemsv1.CreateItemResponse, error) {
+				return &itemsv1.CreateItemResponse{Item: &itemsv1.Item{
+					Id:   req.GetId(),
+					WI64: wrapperspb.Int64(1),
+				}}, nil
+			},
+		}
+		server := connect.NewServer()
+		itemsv1connect.RegisterItemServiceHandler(server, svc)
+		h, err := graphqlconnect.NewHandler(server, itemsv1graphqlconnectItemSubgraph(), optionsWithInt64(codec)...)
+		if err != nil {
+			t.Fatalf("NewHandler: %v", err)
+		}
+		resp := doGraphQL(t, h, `mutation {
+			a: createItem(input: { id: "a" }) { item { id wI64 } }
+			b: createItem(input: { id: "b" }) { item { id } }
+		}`, nil, nil)
+		if resp.Status != http.StatusOK {
+			t.Fatalf("status = %d, body=%s", resp.Status, resp.Body)
+		}
+		assertJSONDataOnly(t, resp, `{"a": {"item": {"id": "a", "wI64": null}}, "b": {"item": {"id": "b"}}}`)
+		if len(svc.createRequests) != 2 {
+			t.Fatalf("create requests = %d, want 2", len(svc.createRequests))
+		}
+		if len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+		if got := pathStrings(resp.Errors[0].Path); len(got) != 3 || got[0] != "a" || got[1] != "item" || got[2] != "wI64" {
+			t.Fatalf("path = %v", got)
+		}
+	})
+
+	t.Run("encode panic propagates", func(t *testing.T) {
+		codec := funcCodec{
+			encode: func(protoreflect.FieldDescriptor, protoreflect.Value) (any, error) {
+				panic("encode panic")
+			},
+			decode: func(protoreflect.FieldDescriptor, any) (protoreflect.Value, error) {
+				return protoreflect.ValueOfInt64(0), nil
+			},
+		}
+		svc := &testService{
+			getItem: func(context.Context, *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+				return &itemsv1.GetItemResponse{Item: &itemsv1.Item{Id: "x", WI64: wrapperspb.Int64(1)}}, nil
+			},
+		}
+		server := connect.NewServer()
+		itemsv1connect.RegisterItemServiceHandler(server, svc)
+		h, err := graphqlconnect.NewHandler(server, itemsv1graphqlconnectItemSubgraph(), optionsWithInt64(codec)...)
+		if err != nil {
+			t.Fatalf("NewHandler: %v", err)
+		}
+		recovered := callHandlerRecover(t, h, `{ item(id: "x") { id wI64 } }`)
+		err, ok := recovered.(error)
+		if !ok || !strings.Contains(err.Error(), "encode panic") || !strings.Contains(err.Error(), "goroutine") {
+			t.Fatalf("recovered = %v, want encode panic with stack", recovered)
+		}
+	})
+
+	t.Run("decode panic propagates before RPC", func(t *testing.T) {
+		codec := funcCodec{
+			encode: func(protoreflect.FieldDescriptor, protoreflect.Value) (any, error) { return "0", nil },
+			decode: func(protoreflect.FieldDescriptor, any) (protoreflect.Value, error) {
+				panic("decode panic")
+			},
+		}
+		svc := &testService{}
+		server := connect.NewServer()
+		itemsv1connect.RegisterItemServiceHandler(server, svc)
+		h, err := graphqlconnect.NewHandler(server, itemsv1graphqlconnectItemSubgraph(), optionsWithInt64(codec)...)
+		if err != nil {
+			t.Fatalf("NewHandler: %v", err)
+		}
+		recovered := callHandlerRecover(t, h, `{ previewItem(id: "x", i64: "1") { item { id } } }`)
+		err, ok := recovered.(error)
+		if !ok || !strings.Contains(err.Error(), "decode panic") {
+			t.Fatalf("recovered = %v, want decode panic", recovered)
+		}
+		if len(svc.previewRequests) != 0 {
+			t.Fatalf("RPC called despite decode panic")
+		}
+	})
 }
