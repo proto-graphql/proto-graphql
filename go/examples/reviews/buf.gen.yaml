@@ -1,0 +1,18 @@
+# Generate from the repository root:
+#
+#   make generate-go
+#
+# To regenerate only this example:
+#
+#   buf generate --config go/examples/reviews/buf.yaml --template go/examples/reviews/buf.gen.yaml --path go/examples/reviews/proto/reviews/v1
+version: v2
+plugins:
+  - local: ["go", "run", "-C", "go", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]
+    out: go/examples/reviews/gen
+    opt: paths=source_relative
+  - local: ["go", "run", "-C", "go", "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@v2.2.0"]
+    out: go/examples/reviews/gen
+    opt: paths=source_relative
+  - local: ["go", "run", "-C", "go", "./cmd/protoc-gen-graphqlconnect"]
+    out: go/examples/reviews/gen
+    opt: paths=source_relative
