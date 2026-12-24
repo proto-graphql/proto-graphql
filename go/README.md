@@ -377,7 +377,8 @@ type User @key(fields: "id") {
 
 A batch field must declare exactly one binding, and its `request_field` must be
 `batch.key_field`. `batch.key_field` must be a repeated string or 32/64-bit
-integer field; `batch.entity_field` must be a repeated message field;
+integer input field (not ignored and not `Output only`); `batch.entity_field`
+must be a repeated message output field (not ignored and not `Input only`);
 `batch.entity_key` must be a non-repeated string or integer field whose proto
 type is exactly the same as the element type of `batch.key_field` (for example,
 `int64` and `uint64` do not match). When the parent type belongs to this
@@ -567,7 +568,11 @@ type Money @shareable {
 
 Shareable is not inferred: types from other subgraphs created by references or
 bindings are not shareable. `@shareable` appears in the schema and `@link`
-imports it only when a type uses it.
+imports it only when a type uses it. `federation.shareable` requires an output
+object type: it is a generation error on a message that becomes a `squash_union`,
+an interface, a mapped scalar, or is ignored. A message reached only as an input
+type has no object type, so `shareable` (like `federation.key`) does not apply
+there.
 
 ### Type conversion highlights
 
@@ -588,7 +593,9 @@ The default scalar mapping is:
 Other messages become object types (and input types named `<Type>Input`).
 Only types reachable from the service's RPC declarations and resolved entities
 are emitted. Field and message names default to the proto JSON/camelCase names;
-`(graphql.field).name` and `(graphql.object_type).name` override them, and
+`(graphql.field).name` and `(graphql.object_type).name` override them (oneof
+member fields that become union members have no field name, so
+`(graphql.field).name` does not apply there), and
 `(graphql.schema).type_prefix` prefixes type names. Name collisions, invalid
 GraphQL names, reserved names (`Query`, `_Service`, built-in scalars, ...), and
 duplicate fields are generation errors.
@@ -628,6 +635,9 @@ Nullability is determined as follows:
   field nullable (`NULLABLE`) or non-null (`NON_NULL`) and overrides the
   defaults below. One exception: an input field that is deprecated is always
   nullable, even when `input_nullability: NON_NULL` is specified.
+- Oneof member fields that become union members have no field name or
+  nullability, so `(graphql.field).name` and `output_nullability` do not apply
+  to them.
 - Without an option, a proto3 `optional` field is nullable. A `Required`
   comment does not override `optional`; use an explicit nullability option to
   make it non-null.
@@ -962,7 +972,8 @@ have no `extensions`.
 
 - Federation composite keys are not supported (generation error).
 - Interfaces are not supported: `(graphql.object_type).interface = true` is a
-  generation error. Oneof unions work, but `interface` does not.
+  generation error, including on request and response messages of a declared
+  RPC. Oneof unions work, but `interface` does not.
 - `map` fields are not supported (generation error).
 - Introspection (`__schema`, `__type`) is not supported at runtime.
 - Only HTTP `POST` with `application/json` is supported; there is no GET
@@ -977,11 +988,19 @@ have no `extensions`.
 - Federation directives beyond `@key` and `@shareable` (`@requires`,
   `@provides`, `@external`, `@override`, etc.) are not emitted or supported.
 - `(graphql.schema).requests_as_inputs` and
-  `(graphql.schema).responses_as_payloads` are generation errors.
+  `(graphql.schema).responses_as_payloads` are generation errors, including on
+  files holding request or response messages of declared RPCs.
+- A declared RPC's request or response message that is ignored by
+  `(graphql.object_type).ignore`, `(graphql.schema).ignore`, or (for request
+  messages) `(graphql.input_type).ignore` is a generation error, regardless of
+  the resolver parent and response form.
 - `(graphql.field).skip_resolver = true` is a generation error when the field is
-  exposed as an object field or union member: this plugin does not support
-  hand-written resolvers. Remove the option or set
-  `(graphql.field).ignore = true` to omit the field from the schema.
+  exposed in the output schema as an object field, union member, `response_field`
+  target, federation key or reference field, or `batch.entity_field`. This
+  plugin does not support hand-written resolvers. Remove the option; for a
+  regular object field or union member, `(graphql.field).ignore = true` can omit
+  the field instead, but it does not fix `response_field`, federation key, or
+  `batch.entity_field`.
 - `(graphql.schema).ignore_requests`, `(graphql.schema).ignore_responses`,
   `(graphql.field).partial_input_nullability`, and
   `(graphql.input_type).no_partial` have no effect in this plugin:
