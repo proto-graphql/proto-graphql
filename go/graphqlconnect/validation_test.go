@@ -256,7 +256,7 @@ func TestMountDescriptorChecksOnMutatedIR(t *testing.T) {
 		{
 			name: "input field number missing",
 			mutate: func(doc *ir.Subgraph) {
-				doc.Inputs[0].Fields[0].Number = 999
+				findInputField(findInput(doc, "CreateItemRequestInput"), "id").Number = 999
 			},
 			want: "proto field number 999 is not found",
 		},
@@ -791,6 +791,52 @@ func TestMountAdditionalIRValidation(t *testing.T) {
 				f.Type.Name = "PickItemRequestPickInput"
 			},
 			want: "maps to message",
+		},
+		{
+			name: "input field flat oneof member",
+			mutate: func(doc *ir.Subgraph) {
+				in := findInput(doc, "CreateItemRequestInput")
+				in.Fields = append(in.Fields, &ir.InputField{
+					Name:   "email",
+					Type:   ir.TypeRef{Name: "EmailInput", Kind: ir.KindInput, Nullable: true},
+					Number: 33,
+				})
+			},
+			want: "must be passed through a OneOf Input Object",
+		},
+		{
+			name: "input duplicate oneof field",
+			mutate: func(doc *ir.Subgraph) {
+				in := findInput(doc, "CreateItemRequestInput")
+				dup := *findInputField(in, "contact")
+				dup.Name = "contact2"
+				in.Fields = append(in.Fields, &dup)
+			},
+			want: "oneof \"contact\" is already used by field",
+		},
+		{
+			name: "query argument flat oneof member",
+			mutate: func(doc *ir.Subgraph) {
+				findFieldIn(doc, "query", "pickItem").Args = []*ir.Argument{{
+					Name:         "text",
+					Type:         ir.TypeRef{Name: "String", Kind: ir.KindScalar, Nullable: true},
+					RequestField: 1,
+				}}
+			},
+			want: "must be passed through a OneOf Input Object",
+		},
+		{
+			name: "mutation argument flat oneof member",
+			mutate: func(doc *ir.Subgraph) {
+				f := findFieldIn(doc, "mutation", "createItem")
+				f.Source.RPC.InputArg = false
+				f.Args = []*ir.Argument{{
+					Name:         "email",
+					Type:         ir.TypeRef{Name: "EmailInput", Kind: ir.KindInput, Nullable: true},
+					RequestField: 33,
+				}}
+			},
+			want: "must be passed through a OneOf Input Object",
 		},
 	}
 	for _, tc := range cases {
