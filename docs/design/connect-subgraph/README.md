@@ -83,7 +83,7 @@ flowchart LR
 
 ### 責務の境界
 
-このツールの責務は、proto から Federation の仕様に合った subgraph を作るところまでである。満たすのは、subgraph の仕様が求める 3 つ（スキーマを返す field、entity を解決する field、Federation のバージョンの宣言）だけである。
+このツールの責務は、proto から Federation の仕様に合った subgraph を作るところまでである。満たすのは、subgraph の仕様が求める 3 つ（スキーマを返す field、entity を解決する field、Federation のバージョンの宣言）だけである。この 3 つには、仕様が 2 つの field のために定める型（`_Service`、`_Entity`、`_Any`）の定義を含む。
 
 gateway は、複数の subgraph を 1 つの GraphQL の API にまとめる側を指す。Router と、スキーマのレジストリを含む。スキーマをレジストリに出す経路、composition（複数の subgraph のスキーマを 1 つに合成すること）の検査、スキーマのファイル出力は、gateway を組む側の話であり、このツールは扱わない。
 
@@ -165,7 +165,7 @@ plugin が、import したファイルにある型まで組み立てられる理
 
 Federation の仕様が求める決まった部分（スキーマを返す `_service`、entity を解決する `_entities`）は、変換結果には入れず、runtime が足す。entity が 1 つも無い subgraph には、`_entities` を足さない。
 
-スキーマの先頭では、Federation 2.0 を `@link` で宣言する。import する directive は、その subgraph が実際に使うもの（`@key`、`@shareable`）だけである。
+スキーマの先頭では、Federation 2.0 を `@link` で宣言する。import する directive は、その subgraph が実際に使うもの（`@key`、`@shareable`）だけである。どちらも使わない subgraph でも `@link` の宣言は必ず出し、`import` だけを省く。
 
 ### 実行時: runtime が RPC を Connect の server 経由で呼ぶ
 
@@ -469,7 +469,7 @@ Federation では、同じ名前の型を複数の subgraph が定義するに�
 | `float` の値 | 32-bit の最短の表記 | 倍精度に広げた値 |
 | partial input の型 | 作らない | 作れる |
 
-到達できる型の起点は、その service の宣言の引数と戻り値、その service が解決する entity である。
+到達できる型の起点は、その service の宣言の引数と戻り値、その service が解決する entity、参照と宣言の親の型が名前で指す、その service に無い型である。最後のものは、proto の message からではなく、キーと足した field だけで作る（[5 章](#他の-subgraph-の型は型名とキーで指す)）。
 
 このほかに、JS 版が使うオプションのうち、この設計で使えないものがある。[8 章](#8-オプションの一覧) に挙げる。
 
