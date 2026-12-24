@@ -805,6 +805,7 @@ type CreateItemRequest struct {
 	Statuses      []Status                    `protobuf:"varint,37,rep,packed,name=statuses,proto3,enum=items.v1.Status" json:"statuses,omitempty"`
 	Content       *Content                    `protobuf:"bytes,40,opt,name=content,proto3" json:"content,omitempty"`
 	Contents      []*Content                  `protobuf:"bytes,41,rep,name=contents,proto3" json:"contents,omitempty"`
+	ContentChoice *ContentChoice              `protobuf:"bytes,42,opt,name=content_choice,json=contentChoice,proto3" json:"content_choice,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1123,6 +1124,13 @@ func (x *CreateItemRequest) GetContents() []*Content {
 	return nil
 }
 
+func (x *CreateItemRequest) GetContentChoice() *ContentChoice {
+	if x != nil {
+		return x.ContentChoice
+	}
+	return nil
+}
+
 type isCreateItemRequest_Contact interface {
 	isCreateItemRequest_Contact()
 }
@@ -1138,6 +1146,88 @@ type CreateItemRequest_Phone struct {
 func (*CreateItemRequest_Email) isCreateItemRequest_Contact() {}
 
 func (*CreateItemRequest_Phone) isCreateItemRequest_Contact() {}
+
+type ContentChoice struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Pick:
+	//
+	//	*ContentChoice_Content
+	//	*ContentChoice_Text
+	Pick          isContentChoice_Pick `protobuf_oneof:"pick"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContentChoice) Reset() {
+	*x = ContentChoice{}
+	mi := &file_items_v1_items_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContentChoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContentChoice) ProtoMessage() {}
+
+func (x *ContentChoice) ProtoReflect() protoreflect.Message {
+	mi := &file_items_v1_items_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContentChoice.ProtoReflect.Descriptor instead.
+func (*ContentChoice) Descriptor() ([]byte, []int) {
+	return file_items_v1_items_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ContentChoice) GetPick() isContentChoice_Pick {
+	if x != nil {
+		return x.Pick
+	}
+	return nil
+}
+
+func (x *ContentChoice) GetContent() *Content {
+	if x != nil {
+		if x, ok := x.Pick.(*ContentChoice_Content); ok {
+			return x.Content
+		}
+	}
+	return nil
+}
+
+func (x *ContentChoice) GetText() string {
+	if x != nil {
+		if x, ok := x.Pick.(*ContentChoice_Text); ok {
+			return x.Text
+		}
+	}
+	return ""
+}
+
+type isContentChoice_Pick interface {
+	isContentChoice_Pick()
+}
+
+type ContentChoice_Content struct {
+	Content *Content `protobuf:"bytes,1,opt,name=content,proto3,oneof"`
+}
+
+type ContentChoice_Text struct {
+	Text string `protobuf:"bytes,2,opt,name=text,proto3,oneof"`
+}
+
+func (*ContentChoice_Content) isContentChoice_Pick() {}
+
+func (*ContentChoice_Text) isContentChoice_Pick() {}
 
 type PickItemRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1155,7 +1245,7 @@ type PickItemRequest struct {
 
 func (x *PickItemRequest) Reset() {
 	*x = PickItemRequest{}
-	mi := &file_items_v1_items_proto_msgTypes[7]
+	mi := &file_items_v1_items_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1167,7 +1257,7 @@ func (x *PickItemRequest) String() string {
 func (*PickItemRequest) ProtoMessage() {}
 
 func (x *PickItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_items_v1_items_proto_msgTypes[7]
+	mi := &file_items_v1_items_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1180,7 +1270,7 @@ func (x *PickItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PickItemRequest.ProtoReflect.Descriptor instead.
 func (*PickItemRequest) Descriptor() ([]byte, []int) {
-	return file_items_v1_items_proto_rawDescGZIP(), []int{7}
+	return file_items_v1_items_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PickItemRequest) GetPick() isPickItemRequest_Pick {
@@ -1239,6 +1329,88 @@ func (*PickItemRequest_Status) isPickItemRequest_Pick() {}
 
 func (*PickItemRequest_Detail) isPickItemRequest_Pick() {}
 
+type SquashRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Choice:
+	//
+	//	*SquashRequest_Text
+	//	*SquashRequest_Status
+	Choice        isSquashRequest_Choice `protobuf_oneof:"choice"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SquashRequest) Reset() {
+	*x = SquashRequest{}
+	mi := &file_items_v1_items_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SquashRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SquashRequest) ProtoMessage() {}
+
+func (x *SquashRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_items_v1_items_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SquashRequest.ProtoReflect.Descriptor instead.
+func (*SquashRequest) Descriptor() ([]byte, []int) {
+	return file_items_v1_items_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SquashRequest) GetChoice() isSquashRequest_Choice {
+	if x != nil {
+		return x.Choice
+	}
+	return nil
+}
+
+func (x *SquashRequest) GetText() string {
+	if x != nil {
+		if x, ok := x.Choice.(*SquashRequest_Text); ok {
+			return x.Text
+		}
+	}
+	return ""
+}
+
+func (x *SquashRequest) GetStatus() Status {
+	if x != nil {
+		if x, ok := x.Choice.(*SquashRequest_Status); ok {
+			return x.Status
+		}
+	}
+	return Status_STATUS_UNSPECIFIED
+}
+
+type isSquashRequest_Choice interface {
+	isSquashRequest_Choice()
+}
+
+type SquashRequest_Text struct {
+	Text string `protobuf:"bytes,1,opt,name=text,proto3,oneof"`
+}
+
+type SquashRequest_Status struct {
+	Status Status `protobuf:"varint,2,opt,name=status,proto3,enum=items.v1.Status,oneof"`
+}
+
+func (*SquashRequest_Text) isSquashRequest_Choice() {}
+
+func (*SquashRequest_Status) isSquashRequest_Choice() {}
+
 type CreateItemResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
@@ -1248,7 +1420,7 @@ type CreateItemResponse struct {
 
 func (x *CreateItemResponse) Reset() {
 	*x = CreateItemResponse{}
-	mi := &file_items_v1_items_proto_msgTypes[8]
+	mi := &file_items_v1_items_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1260,7 +1432,7 @@ func (x *CreateItemResponse) String() string {
 func (*CreateItemResponse) ProtoMessage() {}
 
 func (x *CreateItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_items_v1_items_proto_msgTypes[8]
+	mi := &file_items_v1_items_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1273,7 +1445,7 @@ func (x *CreateItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateItemResponse.ProtoReflect.Descriptor instead.
 func (*CreateItemResponse) Descriptor() ([]byte, []int) {
-	return file_items_v1_items_proto_rawDescGZIP(), []int{8}
+	return file_items_v1_items_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CreateItemResponse) GetItem() *Item {
@@ -1292,7 +1464,7 @@ type GetItemRequest struct {
 
 func (x *GetItemRequest) Reset() {
 	*x = GetItemRequest{}
-	mi := &file_items_v1_items_proto_msgTypes[9]
+	mi := &file_items_v1_items_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1304,7 +1476,7 @@ func (x *GetItemRequest) String() string {
 func (*GetItemRequest) ProtoMessage() {}
 
 func (x *GetItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_items_v1_items_proto_msgTypes[9]
+	mi := &file_items_v1_items_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1317,7 +1489,7 @@ func (x *GetItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemRequest.ProtoReflect.Descriptor instead.
 func (*GetItemRequest) Descriptor() ([]byte, []int) {
-	return file_items_v1_items_proto_rawDescGZIP(), []int{9}
+	return file_items_v1_items_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetItemRequest) GetId() string {
@@ -1336,7 +1508,7 @@ type GetItemResponse struct {
 
 func (x *GetItemResponse) Reset() {
 	*x = GetItemResponse{}
-	mi := &file_items_v1_items_proto_msgTypes[10]
+	mi := &file_items_v1_items_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1348,7 +1520,7 @@ func (x *GetItemResponse) String() string {
 func (*GetItemResponse) ProtoMessage() {}
 
 func (x *GetItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_items_v1_items_proto_msgTypes[10]
+	mi := &file_items_v1_items_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1361,7 +1533,7 @@ func (x *GetItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemResponse.ProtoReflect.Descriptor instead.
 func (*GetItemResponse) Descriptor() ([]byte, []int) {
-	return file_items_v1_items_proto_rawDescGZIP(), []int{10}
+	return file_items_v1_items_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetItemResponse) GetItem() *Item {
@@ -1382,7 +1554,7 @@ type ListItemsRequest struct {
 
 func (x *ListItemsRequest) Reset() {
 	*x = ListItemsRequest{}
-	mi := &file_items_v1_items_proto_msgTypes[11]
+	mi := &file_items_v1_items_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1394,7 +1566,7 @@ func (x *ListItemsRequest) String() string {
 func (*ListItemsRequest) ProtoMessage() {}
 
 func (x *ListItemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_items_v1_items_proto_msgTypes[11]
+	mi := &file_items_v1_items_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1407,7 +1579,7 @@ func (x *ListItemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemsRequest.ProtoReflect.Descriptor instead.
 func (*ListItemsRequest) Descriptor() ([]byte, []int) {
-	return file_items_v1_items_proto_rawDescGZIP(), []int{11}
+	return file_items_v1_items_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListItemsRequest) GetLimit() int32 {
@@ -1441,7 +1613,7 @@ type ListItemsResponse struct {
 
 func (x *ListItemsResponse) Reset() {
 	*x = ListItemsResponse{}
-	mi := &file_items_v1_items_proto_msgTypes[12]
+	mi := &file_items_v1_items_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1453,7 +1625,7 @@ func (x *ListItemsResponse) String() string {
 func (*ListItemsResponse) ProtoMessage() {}
 
 func (x *ListItemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_items_v1_items_proto_msgTypes[12]
+	mi := &file_items_v1_items_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1466,7 +1638,7 @@ func (x *ListItemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemsResponse.ProtoReflect.Descriptor instead.
 func (*ListItemsResponse) Descriptor() ([]byte, []int) {
-	return file_items_v1_items_proto_rawDescGZIP(), []int{12}
+	return file_items_v1_items_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListItemsResponse) GetItems() []*Item {
@@ -1543,7 +1715,7 @@ const file_items_v1_items_proto_rawDesc = "" +
 	"\bstatuses\x18* \x03(\x0e2\x10.items.v1.StatusR\bstatuses\x12-\n" +
 	"\bcontents\x18+ \x03(\v2\x11.items.v1.ContentR\bcontentsB\b\n" +
 	"\x06choiceB\x06\n" +
-	"\x04_opt\"\xa2\v\n" +
+	"\x04_opt\"\xe2\v\n" +
 	"\x11CreateItemRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\x12\x18\n" +
 	"\x03i32\x18\x02 \x01(\x05B\x06\u0080\x01\x02`\x01R\x03i32\x12\x18\n" +
@@ -1586,14 +1758,23 @@ const file_items_v1_items_proto_rawDesc = "" +
 	"\x03ids\x18$ \x03(\tB\b\u0080\x01\x04 \x01`\x01R\x03ids\x124\n" +
 	"\bstatuses\x18% \x03(\x0e2\x10.items.v1.StatusB\x06\u0080\x01\x02`\x01R\bstatuses\x12+\n" +
 	"\acontent\x18( \x01(\v2\x11.items.v1.ContentR\acontent\x12-\n" +
-	"\bcontents\x18) \x03(\v2\x11.items.v1.ContentR\bcontentsB\t\n" +
+	"\bcontents\x18) \x03(\v2\x11.items.v1.ContentR\bcontents\x12>\n" +
+	"\x0econtent_choice\x18* \x01(\v2\x17.items.v1.ContentChoiceR\rcontentChoiceB\t\n" +
 	"\acontactB\x06\n" +
-	"\x04_opt\"\x87\x01\n" +
+	"\x04_opt\"\\\n" +
+	"\rContentChoice\x12-\n" +
+	"\acontent\x18\x01 \x01(\v2\x11.items.v1.ContentH\x00R\acontent\x12\x14\n" +
+	"\x04text\x18\x02 \x01(\tH\x00R\x04textB\x06\n" +
+	"\x04pick\"\x87\x01\n" +
 	"\x0fPickItemRequest\x12\x14\n" +
 	"\x04text\x18\x01 \x01(\tH\x00R\x04text\x12*\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x10.items.v1.StatusH\x00R\x06status\x12*\n" +
 	"\x06detail\x18\x03 \x01(\v2\x10.items.v1.DetailH\x00R\x06detailB\x06\n" +
-	"\x04pick\"8\n" +
+	"\x04pick\"c\n" +
+	"\rSquashRequest\x12\x14\n" +
+	"\x04text\x18\x01 \x01(\tH\x00R\x04text\x12*\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x10.items.v1.StatusH\x00R\x06status:\x06\u0080\x01\x02\x10\x01B\b\n" +
+	"\x06choice\"8\n" +
 	"\x12CreateItemResponse\x12\"\n" +
 	"\x04item\x18\x01 \x01(\v2\x0e.items.v1.ItemR\x04item\"(\n" +
 	"\x0eGetItemRequest\x12\x16\n" +
@@ -1611,7 +1792,7 @@ const file_items_v1_items_proto_rawDesc = "" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vSTATUS_OPEN\x10\x01\x12\x19\n" +
 	"\rSTATUS_CLOSED\x10\x02\x1a\x06\u0080\x01\x02\b\x01\x12\x13\n" +
-	"\x0fSTATUS_ARCHIVED\x10\x032\xfa\a\n" +
+	"\x0fSTATUS_ARCHIVED\x10\x032\xca\t\n" +
 	"\vItemService\x12Y\n" +
 	"\aGetItem\x12\x18.items.v1.GetItemRequest\x1a\x19.items.v1.GetItemResponse\"\x19\u0080\x01\x152\x13\n" +
 	"\x05Query\x12\x04item\"\x04item\x12Q\n" +
@@ -1638,7 +1819,11 @@ const file_items_v1_items_proto_rawDesc = "" +
 	"\bPickItem\x12\x19.items.v1.PickItemRequest\x1a\x19.items.v1.GetItemResponse\"\x1d\u0080\x01\x192\x17\n" +
 	"\x05Query\x12\bpickItem\"\x04item\x12g\n" +
 	"\x10PickItemMutation\x12\x19.items.v1.PickItemRequest\x1a\x1c.items.v1.CreateItemResponse\"\x1a\u0080\x01\x162\x14\n" +
-	"\bMutation\x12\bpickItemBSZQgithub.com/proto-graphql/proto-graphql/go/internal/testproto/gen/items/v1;itemsv1b\x06proto3"
+	"\bMutation\x12\bpickItem\x12g\n" +
+	"\rPreviewSquash\x12\x17.items.v1.SquashRequest\x1a\x19.items.v1.GetItemResponse\"\"\u0080\x01\x1e2\x1c\n" +
+	"\x05Query\x12\rpreviewSquash\"\x04item\x12e\n" +
+	"\fCreateSquash\x12\x17.items.v1.SquashRequest\x1a\x1c.items.v1.CreateItemResponse\"\x1e\u0080\x01\x1a2\x18\n" +
+	"\bMutation\x12\fcreateSquashBSZQgithub.com/proto-graphql/proto-graphql/go/internal/testproto/gen/items/v1;itemsv1b\x06proto3"
 
 var (
 	file_items_v1_items_proto_rawDescOnce sync.Once
@@ -1653,7 +1838,7 @@ func file_items_v1_items_proto_rawDescGZIP() []byte {
 }
 
 var file_items_v1_items_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_items_v1_items_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_items_v1_items_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_items_v1_items_proto_goTypes = []any{
 	(Status)(0),                    // 0: items.v1.Status
 	(*Money)(nil),                  // 1: items.v1.Money
@@ -1663,37 +1848,39 @@ var file_items_v1_items_proto_goTypes = []any{
 	(*Phone)(nil),                  // 5: items.v1.Phone
 	(*Item)(nil),                   // 6: items.v1.Item
 	(*CreateItemRequest)(nil),      // 7: items.v1.CreateItemRequest
-	(*PickItemRequest)(nil),        // 8: items.v1.PickItemRequest
-	(*CreateItemResponse)(nil),     // 9: items.v1.CreateItemResponse
-	(*GetItemRequest)(nil),         // 10: items.v1.GetItemRequest
-	(*GetItemResponse)(nil),        // 11: items.v1.GetItemResponse
-	(*ListItemsRequest)(nil),       // 12: items.v1.ListItemsRequest
-	(*ListItemsResponse)(nil),      // 13: items.v1.ListItemsResponse
-	(*timestamppb.Timestamp)(nil),  // 14: google.protobuf.Timestamp
-	(*wrapperspb.Int32Value)(nil),  // 15: google.protobuf.Int32Value
-	(*wrapperspb.Int64Value)(nil),  // 16: google.protobuf.Int64Value
-	(*wrapperspb.UInt32Value)(nil), // 17: google.protobuf.UInt32Value
-	(*wrapperspb.UInt64Value)(nil), // 18: google.protobuf.UInt64Value
-	(*wrapperspb.FloatValue)(nil),  // 19: google.protobuf.FloatValue
-	(*wrapperspb.DoubleValue)(nil), // 20: google.protobuf.DoubleValue
-	(*wrapperspb.BoolValue)(nil),   // 21: google.protobuf.BoolValue
-	(*wrapperspb.StringValue)(nil), // 22: google.protobuf.StringValue
-	(*wrapperspb.BytesValue)(nil),  // 23: google.protobuf.BytesValue
-	(*emptypb.Empty)(nil),          // 24: google.protobuf.Empty
+	(*ContentChoice)(nil),          // 8: items.v1.ContentChoice
+	(*PickItemRequest)(nil),        // 9: items.v1.PickItemRequest
+	(*SquashRequest)(nil),          // 10: items.v1.SquashRequest
+	(*CreateItemResponse)(nil),     // 11: items.v1.CreateItemResponse
+	(*GetItemRequest)(nil),         // 12: items.v1.GetItemRequest
+	(*GetItemResponse)(nil),        // 13: items.v1.GetItemResponse
+	(*ListItemsRequest)(nil),       // 14: items.v1.ListItemsRequest
+	(*ListItemsResponse)(nil),      // 15: items.v1.ListItemsResponse
+	(*timestamppb.Timestamp)(nil),  // 16: google.protobuf.Timestamp
+	(*wrapperspb.Int32Value)(nil),  // 17: google.protobuf.Int32Value
+	(*wrapperspb.Int64Value)(nil),  // 18: google.protobuf.Int64Value
+	(*wrapperspb.UInt32Value)(nil), // 19: google.protobuf.UInt32Value
+	(*wrapperspb.UInt64Value)(nil), // 20: google.protobuf.UInt64Value
+	(*wrapperspb.FloatValue)(nil),  // 21: google.protobuf.FloatValue
+	(*wrapperspb.DoubleValue)(nil), // 22: google.protobuf.DoubleValue
+	(*wrapperspb.BoolValue)(nil),   // 23: google.protobuf.BoolValue
+	(*wrapperspb.StringValue)(nil), // 24: google.protobuf.StringValue
+	(*wrapperspb.BytesValue)(nil),  // 25: google.protobuf.BytesValue
+	(*emptypb.Empty)(nil),          // 26: google.protobuf.Empty
 }
 var file_items_v1_items_proto_depIdxs = []int32{
 	1,  // 0: items.v1.Content.money:type_name -> items.v1.Money
 	2,  // 1: items.v1.Content.detail:type_name -> items.v1.Detail
-	14, // 2: items.v1.Item.ts:type_name -> google.protobuf.Timestamp
-	15, // 3: items.v1.Item.w_i32:type_name -> google.protobuf.Int32Value
-	16, // 4: items.v1.Item.w_i64:type_name -> google.protobuf.Int64Value
-	17, // 5: items.v1.Item.w_u32:type_name -> google.protobuf.UInt32Value
-	18, // 6: items.v1.Item.w_u64:type_name -> google.protobuf.UInt64Value
-	19, // 7: items.v1.Item.w_f:type_name -> google.protobuf.FloatValue
-	20, // 8: items.v1.Item.w_d:type_name -> google.protobuf.DoubleValue
-	21, // 9: items.v1.Item.w_b:type_name -> google.protobuf.BoolValue
-	22, // 10: items.v1.Item.w_s:type_name -> google.protobuf.StringValue
-	23, // 11: items.v1.Item.w_by:type_name -> google.protobuf.BytesValue
+	16, // 2: items.v1.Item.ts:type_name -> google.protobuf.Timestamp
+	17, // 3: items.v1.Item.w_i32:type_name -> google.protobuf.Int32Value
+	18, // 4: items.v1.Item.w_i64:type_name -> google.protobuf.Int64Value
+	19, // 5: items.v1.Item.w_u32:type_name -> google.protobuf.UInt32Value
+	20, // 6: items.v1.Item.w_u64:type_name -> google.protobuf.UInt64Value
+	21, // 7: items.v1.Item.w_f:type_name -> google.protobuf.FloatValue
+	22, // 8: items.v1.Item.w_d:type_name -> google.protobuf.DoubleValue
+	23, // 9: items.v1.Item.w_b:type_name -> google.protobuf.BoolValue
+	24, // 10: items.v1.Item.w_s:type_name -> google.protobuf.StringValue
+	25, // 11: items.v1.Item.w_by:type_name -> google.protobuf.BytesValue
 	0,  // 12: items.v1.Item.status:type_name -> items.v1.Status
 	0,  // 13: items.v1.Item.required_status:type_name -> items.v1.Status
 	2,  // 14: items.v1.Item.details:type_name -> items.v1.Detail
@@ -1704,16 +1891,16 @@ var file_items_v1_items_proto_depIdxs = []int32{
 	3,  // 19: items.v1.Item.content:type_name -> items.v1.Content
 	0,  // 20: items.v1.Item.statuses:type_name -> items.v1.Status
 	3,  // 21: items.v1.Item.contents:type_name -> items.v1.Content
-	14, // 22: items.v1.CreateItemRequest.ts:type_name -> google.protobuf.Timestamp
-	15, // 23: items.v1.CreateItemRequest.w_i32:type_name -> google.protobuf.Int32Value
-	16, // 24: items.v1.CreateItemRequest.w_i64:type_name -> google.protobuf.Int64Value
-	17, // 25: items.v1.CreateItemRequest.w_u32:type_name -> google.protobuf.UInt32Value
-	18, // 26: items.v1.CreateItemRequest.w_u64:type_name -> google.protobuf.UInt64Value
-	19, // 27: items.v1.CreateItemRequest.w_f:type_name -> google.protobuf.FloatValue
-	20, // 28: items.v1.CreateItemRequest.w_d:type_name -> google.protobuf.DoubleValue
-	21, // 29: items.v1.CreateItemRequest.w_b:type_name -> google.protobuf.BoolValue
-	22, // 30: items.v1.CreateItemRequest.w_s:type_name -> google.protobuf.StringValue
-	23, // 31: items.v1.CreateItemRequest.w_by:type_name -> google.protobuf.BytesValue
+	16, // 22: items.v1.CreateItemRequest.ts:type_name -> google.protobuf.Timestamp
+	17, // 23: items.v1.CreateItemRequest.w_i32:type_name -> google.protobuf.Int32Value
+	18, // 24: items.v1.CreateItemRequest.w_i64:type_name -> google.protobuf.Int64Value
+	19, // 25: items.v1.CreateItemRequest.w_u32:type_name -> google.protobuf.UInt32Value
+	20, // 26: items.v1.CreateItemRequest.w_u64:type_name -> google.protobuf.UInt64Value
+	21, // 27: items.v1.CreateItemRequest.w_f:type_name -> google.protobuf.FloatValue
+	22, // 28: items.v1.CreateItemRequest.w_d:type_name -> google.protobuf.DoubleValue
+	23, // 29: items.v1.CreateItemRequest.w_b:type_name -> google.protobuf.BoolValue
+	24, // 30: items.v1.CreateItemRequest.w_s:type_name -> google.protobuf.StringValue
+	25, // 31: items.v1.CreateItemRequest.w_by:type_name -> google.protobuf.BytesValue
 	0,  // 32: items.v1.CreateItemRequest.status:type_name -> items.v1.Status
 	2,  // 33: items.v1.CreateItemRequest.details:type_name -> items.v1.Detail
 	2,  // 34: items.v1.CreateItemRequest.detail_list:type_name -> items.v1.Detail
@@ -1722,39 +1909,46 @@ var file_items_v1_items_proto_depIdxs = []int32{
 	0,  // 37: items.v1.CreateItemRequest.statuses:type_name -> items.v1.Status
 	3,  // 38: items.v1.CreateItemRequest.content:type_name -> items.v1.Content
 	3,  // 39: items.v1.CreateItemRequest.contents:type_name -> items.v1.Content
-	0,  // 40: items.v1.PickItemRequest.status:type_name -> items.v1.Status
-	2,  // 41: items.v1.PickItemRequest.detail:type_name -> items.v1.Detail
-	6,  // 42: items.v1.CreateItemResponse.item:type_name -> items.v1.Item
-	6,  // 43: items.v1.GetItemResponse.item:type_name -> items.v1.Item
-	0,  // 44: items.v1.ListItemsRequest.status:type_name -> items.v1.Status
-	6,  // 45: items.v1.ListItemsResponse.items:type_name -> items.v1.Item
-	10, // 46: items.v1.ItemService.GetItem:input_type -> items.v1.GetItemRequest
-	10, // 47: items.v1.ItemService.DirectItem:input_type -> items.v1.GetItemRequest
-	24, // 48: items.v1.ItemService.FeaturedItem:input_type -> google.protobuf.Empty
-	12, // 49: items.v1.ItemService.ListItems:input_type -> items.v1.ListItemsRequest
-	7,  // 50: items.v1.ItemService.PreviewItem:input_type -> items.v1.CreateItemRequest
-	24, // 51: items.v1.ItemService.Ping:input_type -> google.protobuf.Empty
-	24, // 52: items.v1.ItemService.WaitA:input_type -> google.protobuf.Empty
-	24, // 53: items.v1.ItemService.WaitB:input_type -> google.protobuf.Empty
-	7,  // 54: items.v1.ItemService.CreateItem:input_type -> items.v1.CreateItemRequest
-	8,  // 55: items.v1.ItemService.PickItem:input_type -> items.v1.PickItemRequest
-	8,  // 56: items.v1.ItemService.PickItemMutation:input_type -> items.v1.PickItemRequest
-	11, // 57: items.v1.ItemService.GetItem:output_type -> items.v1.GetItemResponse
-	6,  // 58: items.v1.ItemService.DirectItem:output_type -> items.v1.Item
-	11, // 59: items.v1.ItemService.FeaturedItem:output_type -> items.v1.GetItemResponse
-	13, // 60: items.v1.ItemService.ListItems:output_type -> items.v1.ListItemsResponse
-	9,  // 61: items.v1.ItemService.PreviewItem:output_type -> items.v1.CreateItemResponse
-	24, // 62: items.v1.ItemService.Ping:output_type -> google.protobuf.Empty
-	24, // 63: items.v1.ItemService.WaitA:output_type -> google.protobuf.Empty
-	24, // 64: items.v1.ItemService.WaitB:output_type -> google.protobuf.Empty
-	9,  // 65: items.v1.ItemService.CreateItem:output_type -> items.v1.CreateItemResponse
-	11, // 66: items.v1.ItemService.PickItem:output_type -> items.v1.GetItemResponse
-	9,  // 67: items.v1.ItemService.PickItemMutation:output_type -> items.v1.CreateItemResponse
-	57, // [57:68] is the sub-list for method output_type
-	46, // [46:57] is the sub-list for method input_type
-	46, // [46:46] is the sub-list for extension type_name
-	46, // [46:46] is the sub-list for extension extendee
-	0,  // [0:46] is the sub-list for field type_name
+	8,  // 40: items.v1.CreateItemRequest.content_choice:type_name -> items.v1.ContentChoice
+	3,  // 41: items.v1.ContentChoice.content:type_name -> items.v1.Content
+	0,  // 42: items.v1.PickItemRequest.status:type_name -> items.v1.Status
+	2,  // 43: items.v1.PickItemRequest.detail:type_name -> items.v1.Detail
+	0,  // 44: items.v1.SquashRequest.status:type_name -> items.v1.Status
+	6,  // 45: items.v1.CreateItemResponse.item:type_name -> items.v1.Item
+	6,  // 46: items.v1.GetItemResponse.item:type_name -> items.v1.Item
+	0,  // 47: items.v1.ListItemsRequest.status:type_name -> items.v1.Status
+	6,  // 48: items.v1.ListItemsResponse.items:type_name -> items.v1.Item
+	12, // 49: items.v1.ItemService.GetItem:input_type -> items.v1.GetItemRequest
+	12, // 50: items.v1.ItemService.DirectItem:input_type -> items.v1.GetItemRequest
+	26, // 51: items.v1.ItemService.FeaturedItem:input_type -> google.protobuf.Empty
+	14, // 52: items.v1.ItemService.ListItems:input_type -> items.v1.ListItemsRequest
+	7,  // 53: items.v1.ItemService.PreviewItem:input_type -> items.v1.CreateItemRequest
+	26, // 54: items.v1.ItemService.Ping:input_type -> google.protobuf.Empty
+	26, // 55: items.v1.ItemService.WaitA:input_type -> google.protobuf.Empty
+	26, // 56: items.v1.ItemService.WaitB:input_type -> google.protobuf.Empty
+	7,  // 57: items.v1.ItemService.CreateItem:input_type -> items.v1.CreateItemRequest
+	9,  // 58: items.v1.ItemService.PickItem:input_type -> items.v1.PickItemRequest
+	9,  // 59: items.v1.ItemService.PickItemMutation:input_type -> items.v1.PickItemRequest
+	10, // 60: items.v1.ItemService.PreviewSquash:input_type -> items.v1.SquashRequest
+	10, // 61: items.v1.ItemService.CreateSquash:input_type -> items.v1.SquashRequest
+	13, // 62: items.v1.ItemService.GetItem:output_type -> items.v1.GetItemResponse
+	6,  // 63: items.v1.ItemService.DirectItem:output_type -> items.v1.Item
+	13, // 64: items.v1.ItemService.FeaturedItem:output_type -> items.v1.GetItemResponse
+	15, // 65: items.v1.ItemService.ListItems:output_type -> items.v1.ListItemsResponse
+	11, // 66: items.v1.ItemService.PreviewItem:output_type -> items.v1.CreateItemResponse
+	26, // 67: items.v1.ItemService.Ping:output_type -> google.protobuf.Empty
+	26, // 68: items.v1.ItemService.WaitA:output_type -> google.protobuf.Empty
+	26, // 69: items.v1.ItemService.WaitB:output_type -> google.protobuf.Empty
+	11, // 70: items.v1.ItemService.CreateItem:output_type -> items.v1.CreateItemResponse
+	13, // 71: items.v1.ItemService.PickItem:output_type -> items.v1.GetItemResponse
+	11, // 72: items.v1.ItemService.PickItemMutation:output_type -> items.v1.CreateItemResponse
+	13, // 73: items.v1.ItemService.PreviewSquash:output_type -> items.v1.GetItemResponse
+	11, // 74: items.v1.ItemService.CreateSquash:output_type -> items.v1.CreateItemResponse
+	62, // [62:75] is the sub-list for method output_type
+	49, // [49:62] is the sub-list for method input_type
+	49, // [49:49] is the sub-list for extension type_name
+	49, // [49:49] is the sub-list for extension extendee
+	0,  // [0:49] is the sub-list for field type_name
 }
 
 func init() { file_items_v1_items_proto_init() }
@@ -1775,18 +1969,26 @@ func file_items_v1_items_proto_init() {
 		(*CreateItemRequest_Phone)(nil),
 	}
 	file_items_v1_items_proto_msgTypes[7].OneofWrappers = []any{
+		(*ContentChoice_Content)(nil),
+		(*ContentChoice_Text)(nil),
+	}
+	file_items_v1_items_proto_msgTypes[8].OneofWrappers = []any{
 		(*PickItemRequest_Text)(nil),
 		(*PickItemRequest_Status)(nil),
 		(*PickItemRequest_Detail)(nil),
 	}
-	file_items_v1_items_proto_msgTypes[11].OneofWrappers = []any{}
+	file_items_v1_items_proto_msgTypes[9].OneofWrappers = []any{
+		(*SquashRequest_Text)(nil),
+		(*SquashRequest_Status)(nil),
+	}
+	file_items_v1_items_proto_msgTypes[13].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_items_v1_items_proto_rawDesc), len(file_items_v1_items_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
