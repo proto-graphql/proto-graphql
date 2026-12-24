@@ -26,14 +26,17 @@ type Subgraph struct {
 }
 
 type Object struct {
-	Name           string   `json:"name"`
-	Description    string   `json:"description,omitempty"`
-	Message        string   `json:"message,omitempty"` // proto full name; empty for a type defined by another subgraph
-	Fields         []*Field `json:"fields,omitempty"`
-	Key            []string `json:"key,omitempty"`        // GraphQL field names of the entity key; empty if not an entity
-	Resolvable     bool     `json:"resolvable,omitempty"` // meaningful only when Key is set
-	Shareable      bool     `json:"shareable,omitempty"`
-	EntityResolver *Batch   `json:"entityResolver,omitempty"` // set when this service resolves the entity
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	Message     string   `json:"message,omitempty"` // proto full name; empty for a type defined by another subgraph
+	Fields      []*Field `json:"fields,omitempty"`
+	Key         []string `json:"key,omitempty"` // GraphQL field names of the entity key; empty if not an entity
+	// Resolvable is meaningful only when Key is set. It stays true with a nil
+	// EntityResolver for a type defined by another subgraph when this service
+	// only adds fields to it: the parent value is the key sent by the router.
+	Resolvable     bool            `json:"resolvable,omitempty"`
+	Shareable      bool            `json:"shareable,omitempty"`
+	EntityResolver *EntityResolver `json:"entityResolver,omitempty"` // set when this service resolves the entity
 }
 
 type Field struct {
@@ -69,7 +72,18 @@ type FieldSource struct {
 	Oneof      *OneofSource      `json:"oneof,omitempty"`
 	Reference  *ReferenceSource  `json:"reference,omitempty"`
 	RPC        *RPCSource        `json:"rpc,omitempty"`
+	Key        *KeySource        `json:"key,omitempty"`
+	Noop       *NoopSource       `json:"noop,omitempty"`
 }
+
+// KeySource reads the field from the entity key held by the parent value:
+// the representation sent by the router, or the key carried by a reference.
+// It is used for the key fields of a type defined by another subgraph.
+type KeySource struct{}
+
+// NoopSource always resolves to true. It backs the `_` field that keeps a
+// type with no other fields valid.
+type NoopSource struct{}
 
 type ProtoFieldSource struct {
 	Number int32 `json:"number"` // proto field number on the object's message
@@ -91,7 +105,9 @@ type RPCSource struct {
 	Bindings      []*Binding `json:"bindings,omitempty"`
 	ResponseField int32      `json:"responseField,omitempty"` // proto field number on the response; 0 = the whole response
 	ReturnsTrue   bool       `json:"returnsTrue,omitempty"`   // the response is google.protobuf.Empty; the field is Boolean and always true
-	Batch         *Batch     `json:"batch,omitempty"`         // set when a batch RPC backs a field on an object type
+	// Batch is set when a batch RPC backs a field on an object type. When
+	// Batch is set, ResponseField is 0.
+	Batch *Batch `json:"batch,omitempty"`
 }
 
 type Binding struct {
@@ -99,8 +115,12 @@ type Binding struct {
 	ParentField  string `json:"parentField"`  // GraphQL field name on the parent type
 }
 
+type EntityResolver struct {
+	Procedure string `json:"procedure"` // "/pkg.Service/Method"
+	Batch     Batch  `json:"batch"`
+}
+
 type Batch struct {
-	Procedure    string `json:"procedure"`
 	KeyField     int32  `json:"keyField"`    // proto field number of the key list on the request
 	EntityField  int32  `json:"entityField"` // proto field number of the entity list on the response
 	EntityKey    int32  `json:"entityKey"`   // proto field number of the key on the entity message
@@ -109,10 +129,11 @@ type Batch struct {
 }
 
 type Argument struct {
-	Name         string  `json:"name"`
-	Description  string  `json:"description,omitempty"`
-	Type         TypeRef `json:"type"`
-	RequestField int32   `json:"requestField,omitempty"` // proto field number on the request; 0 for the `input` argument
+	Name              string  `json:"name"`
+	Description       string  `json:"description,omitempty"`
+	DeprecationReason string  `json:"deprecationReason,omitempty"`
+	Type              TypeRef `json:"type"`
+	RequestField      int32   `json:"requestField,omitempty"` // proto field number on the request; 0 for the `input` argument
 }
 
 type Input struct {
@@ -123,16 +144,19 @@ type Input struct {
 }
 
 type InputField struct {
-	Name        string  `json:"name"`
-	Description string  `json:"description,omitempty"`
-	Type        TypeRef `json:"type"`
-	Number      int32   `json:"number"` // proto field number
+	Name              string  `json:"name"`
+	Description       string  `json:"description,omitempty"`
+	DeprecationReason string  `json:"deprecationReason,omitempty"`
+	Type              TypeRef `json:"type"`
+	Number            int32   `json:"number"` // proto field number; 0 for the noop `_` field
 }
 
 type Enum struct {
-	Name        string       `json:"name"`
-	Description string       `json:"description,omitempty"`
-	Enum        string       `json:"enum"` // proto full name
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Enum        string `json:"enum"` // proto full name
+	// Values holds only the values exposed in GraphQL. Values whose numbers
+	// appear in Unspecified or Ignored are not included.
 	Values      []*EnumValue `json:"values,omitempty"`
 	Unspecified *int32       `json:"unspecified,omitempty"` // number of the `_UNSPECIFIED` value hidden from GraphQL
 	Ignored     []int32      `json:"ignored,omitempty"`     // numbers of values hidden by the ignore option
@@ -168,8 +192,19 @@ func Encode(s *Subgraph) (string, error) {
 }
 
 // Decode parses IR JSON. Unknown keys and any version other than Version are
-// rejected.
+// rejected. The version is checked before unknown keys are rejected, so JSON
+// with another version reports a version error even when it contains fields
+// this version does not know.
 func Decode(data string) (*Subgraph, error) {
+	var header struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal([]byte(data), &header); err != nil {
+		return nil, fmt.Errorf("decode subgraph IR: %w", err)
+	}
+	if header.Version != Version {
+		return nil, fmt.Errorf("unsupported IR version %d (want %d)", header.Version, Version)
+	}
 	dec := json.NewDecoder(strings.NewReader(data))
 	dec.DisallowUnknownFields()
 	var s Subgraph
@@ -182,9 +217,6 @@ func Decode(data string) (*Subgraph, error) {
 			err = errors.New("unexpected trailing JSON value")
 		}
 		return nil, fmt.Errorf("decode subgraph IR: %w", err)
-	}
-	if s.Version != Version {
-		return nil, fmt.Errorf("unsupported IR version %d (want %d)", s.Version, Version)
 	}
 	return &s, nil
 }

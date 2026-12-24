@@ -2,6 +2,8 @@ package ir_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -21,15 +23,26 @@ func fullSubgraph() *ir.Subgraph {
 				Type: ir.TypeRef{Name: "Review", Kind: ir.KindObject, Nullable: true},
 				Args: []*ir.Argument{
 					{
-						Name:         "id",
-						Description:  "Review ID.",
-						Type:         ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
-						RequestField: 1,
+						Name:              "id",
+						Description:       "Review ID.",
+						DeprecationReason: "Use reviewId.",
+						Type:              ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+						RequestField:      1,
 					},
 				},
 				Source: ir.FieldSource{
 					RPC: &ir.RPCSource{
 						Procedure:     "/reviews.v1.ReviewService/GetReview",
+						ResponseField: 1,
+					},
+				},
+			},
+			{
+				Name: "subject",
+				Type: ir.TypeRef{Name: "ReviewSubject", Kind: ir.KindUnion, Nullable: true},
+				Source: ir.FieldSource{
+					RPC: &ir.RPCSource{
+						Procedure:     "/reviews.v1.ReviewService/GetSubject",
 						ResponseField: 1,
 					},
 				},
@@ -41,8 +54,9 @@ func fullSubgraph() *ir.Subgraph {
 				Type: ir.TypeRef{Name: "CreateReviewResponse", Kind: ir.KindObject},
 				Args: []*ir.Argument{
 					{
-						Name: "input",
-						Type: ir.TypeRef{Name: "CreateReviewRequestInput", Kind: ir.KindInput},
+						Name:        "input",
+						Description: "Review to create.",
+						Type:        ir.TypeRef{Name: "CreateReviewRequestInput", Kind: ir.KindInput},
 					},
 				},
 				Source: ir.FieldSource{
@@ -100,8 +114,14 @@ func fullSubgraph() *ir.Subgraph {
 								{RequestField: 1, ParentField: "id"},
 							},
 							ResponseField: 1,
+						}},
+					},
+					{
+						Name: "related",
+						Type: ir.TypeRef{Name: "Review", Kind: ir.KindObject, List: true, Nullable: true},
+						Source: ir.FieldSource{RPC: &ir.RPCSource{
+							Procedure: "/reviews.v1.ReviewService/BatchGetReviews",
 							Batch: &ir.Batch{
-								Procedure:    "/reviews.v1.ReviewService/BatchGetReviews",
 								KeyField:     1,
 								EntityField:  1,
 								EntityKey:    1,
@@ -122,11 +142,38 @@ func fullSubgraph() *ir.Subgraph {
 				Key:        []string{"id"},
 				Resolvable: true,
 				Shareable:  true,
-				EntityResolver: &ir.Batch{
-					Procedure:   "/reviews.v1.ReviewService/BatchGetReviews",
-					KeyField:    1,
-					EntityField: 1,
-					EntityKey:   1,
+				EntityResolver: &ir.EntityResolver{
+					Procedure: "/reviews.v1.ReviewService/BatchGetReviews",
+					Batch: ir.Batch{
+						KeyField:    1,
+						EntityField: 1,
+						EntityKey:   1,
+					},
+				},
+			},
+			{
+				Name: "User",
+				Fields: []*ir.Field{
+					{
+						Name:   "id",
+						Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+						Source: ir.FieldSource{Key: &ir.KeySource{}},
+					},
+				},
+				Key:        []string{"id"},
+				Resolvable: true,
+			},
+			{
+				Name:        "Empty",
+				Description: "Empty message.",
+				Message:     "reviews.v1.Empty",
+				Fields: []*ir.Field{
+					{
+						Name:        "_",
+						Description: "noop field",
+						Type:        ir.TypeRef{Name: "Boolean", Kind: ir.KindScalar, Nullable: true},
+						Source:      ir.FieldSource{Noop: &ir.NoopSource{}},
+					},
 				},
 			},
 		},
@@ -137,10 +184,17 @@ func fullSubgraph() *ir.Subgraph {
 				Message:     "reviews.v1.CreateReviewRequest",
 				Fields: []*ir.InputField{
 					{
-						Name:        "body",
-						Description: "Review body.",
-						Type:        ir.TypeRef{Name: "String", Kind: ir.KindScalar},
-						Number:      1,
+						Name:              "body",
+						Description:       "Review body.",
+						DeprecationReason: "Use content.",
+						Type:              ir.TypeRef{Name: "String", Kind: ir.KindScalar},
+						Number:            1,
+					},
+					{
+						Name:        "_",
+						Description: "noop field",
+						Type:        ir.TypeRef{Name: "Boolean", Kind: ir.KindScalar, Nullable: true},
+						Number:      0,
 					},
 				},
 			},
@@ -151,7 +205,6 @@ func fullSubgraph() *ir.Subgraph {
 				Description: "Review state.",
 				Enum:        "reviews.v1.State",
 				Values: []*ir.EnumValue{
-					{Name: "STATE_UNSPECIFIED", Number: 0},
 					{Name: "ACTIVE", Number: 1, Description: "Active review."},
 					{Name: "DELETED", Number: 2, DeprecationReason: "Use ACTIVE."},
 				},
@@ -167,10 +220,27 @@ func fullSubgraph() *ir.Subgraph {
 				Oneof:       "subject",
 				Members: []*ir.UnionMember{
 					{Type: "Review", Number: 1},
+					{Type: "User", Number: 2},
 				},
 			},
 		},
 		Scalars: []string{"DateTime"},
+	}
+}
+
+func TestEncodeMatchesGolden(t *testing.T) {
+	t.Parallel()
+
+	want, err := os.ReadFile(filepath.Join("testdata", "ir.json"))
+	if err != nil {
+		t.Fatalf("read golden: %v", err)
+	}
+	got, err := ir.Encode(fullSubgraph())
+	if err != nil {
+		t.Fatalf("Encode() error = %v", err)
+	}
+	if got != strings.TrimSuffix(string(want), "\n") {
+		t.Errorf("Encode() mismatch:\ngot:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -268,6 +338,19 @@ func TestDecodeRejectsVersionMismatch(t *testing.T) {
 		if _, err := ir.Decode(data); err == nil {
 			t.Errorf("Decode() with version %d error = nil, want an error", version)
 		}
+	}
+}
+
+func TestDecodeReportsVersionBeforeUnknownField(t *testing.T) {
+	t.Parallel()
+
+	data := `{"version": 2, "service": "reviews.v1.ReviewService", "futureField": true}`
+	_, err := ir.Decode(data)
+	if err == nil {
+		t.Fatal("Decode() error = nil, want a version error")
+	}
+	if !strings.Contains(err.Error(), "version") {
+		t.Errorf("Decode() error = %q, want it to report a version mismatch", err)
 	}
 }
 
