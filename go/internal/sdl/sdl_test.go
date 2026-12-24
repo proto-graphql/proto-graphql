@@ -3,9 +3,13 @@ package sdl_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/vektah/gqlparser/v2/parser"
 
 	"github.com/proto-graphql/proto-graphql/go/internal/ir"
 	"github.com/proto-graphql/proto-graphql/go/internal/sdl"
@@ -100,19 +104,22 @@ func appendixA() *ir.Subgraph {
 				},
 				Key:        []string{"id"},
 				Resolvable: true,
-				EntityResolver: &ir.Batch{
-					Procedure:   "/reviews.v1.ReviewService/BatchGetReviews",
-					KeyField:    1,
-					EntityField: 1,
-					EntityKey:   1,
+				EntityResolver: &ir.EntityResolver{
+					Procedure: "/reviews.v1.ReviewService/BatchGetReviews",
+					Batch: ir.Batch{
+						KeyField:    1,
+						EntityField: 1,
+						EntityKey:   1,
+					},
 				},
 			},
 			{
 				Name: "User",
 				Fields: []*ir.Field{
 					{
-						Name: "id",
-						Type: ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+						Name:   "id",
+						Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+						Source: ir.FieldSource{Key: &ir.KeySource{}},
 					},
 					{
 						Name: "reviews",
@@ -221,7 +228,7 @@ func features() *ir.Subgraph {
 						Args: []*ir.Argument{
 							{
 								Name:        "query",
-								Description: "Not printed in SDL.",
+								Description: "Search query.",
 								Type:        ir.TypeRef{Name: "String", Kind: ir.KindScalar},
 							},
 						},
@@ -282,10 +289,8 @@ func features() *ir.Subgraph {
 				Description: "Life cycle status.",
 				Enum:        "features.v1.Status",
 				Values: []*ir.EnumValue{
-					{Name: "STATUS_UNSPECIFIED", Number: 0},
 					{Name: "ACTIVE", Number: 1, Description: "Active item."},
 					{Name: "DEPRECATED", Number: 2, DeprecationReason: "Use ACTIVE instead."},
-					{Name: "LEGACY", Number: 3},
 				},
 				Unspecified: &unspecified,
 				Ignored:     []int32{3},
@@ -347,6 +352,131 @@ func queryOnly() *ir.Subgraph {
 	}
 }
 
+func shareableOnly() *ir.Subgraph {
+	return &ir.Subgraph{
+		Version: ir.Version,
+		Service: "shared.v1.SharedService",
+		Objects: []*ir.Object{
+			{
+				Name:      "Shared",
+				Shareable: true,
+				Fields: []*ir.Field{
+					{
+						Name:   "name",
+						Type:   ir.TypeRef{Name: "String", Kind: ir.KindScalar},
+						Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 1}},
+					},
+				},
+			},
+		},
+	}
+}
+
+func details() *ir.Subgraph {
+	return &ir.Subgraph{
+		Version: ir.Version,
+		Service: "details.v1.DetailService",
+		Query: []*ir.Field{
+			{
+				Name:        "search",
+				Description: "Searches things across\nmultiple lines.",
+				Type:        ir.TypeRef{Name: "Thing", Kind: ir.KindObject, List: true, Nullable: true},
+				Args: []*ir.Argument{
+					{
+						Name:         "pageSize",
+						Description:  "Maximum number of items.\nLine two.",
+						Type:         ir.TypeRef{Name: "Int", Kind: ir.KindScalar, Nullable: true},
+						RequestField: 1,
+					},
+					{
+						Name:              "cursor",
+						DeprecationReason: "Use \"pageSize\" and\nnon-ASCII: 検索\\path",
+						Type:              ir.TypeRef{Name: "String", Kind: ir.KindScalar, Nullable: true},
+						RequestField:      2,
+					},
+				},
+				Source: ir.FieldSource{RPC: &ir.RPCSource{
+					Procedure:     "/details.v1.DetailService/Search",
+					ResponseField: 1,
+				}},
+			},
+		},
+		Objects: []*ir.Object{
+			{
+				Name:        "Thing",
+				Description: `A thing with """triple quotes""" inside.`,
+				Message:     "details.v1.Thing",
+				Fields: []*ir.Field{
+					{
+						Name:   "id",
+						Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+						Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 1}},
+					},
+					{
+						Name:        "note",
+						Description: `Ends with a backslash\`,
+						Type:        ir.TypeRef{Name: "String", Kind: ir.KindScalar, Nullable: true},
+						Source:      ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 2}},
+					},
+					{
+						Name:        "banner",
+						Description: "Control \x1b char",
+						Type:        ir.TypeRef{Name: "String", Kind: ir.KindScalar, Nullable: true},
+						Source:      ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 3}},
+					},
+					{
+						Name:        "multi",
+						Description: "First line.\nSecond line.",
+						Type:        ir.TypeRef{Name: "String", Kind: ir.KindScalar, Nullable: true},
+						Source:      ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 4}},
+					},
+				},
+			},
+			{
+				Name:        "Empty",
+				Description: "Message with no fields.",
+				Message:     "details.v1.Empty",
+				Fields: []*ir.Field{
+					{
+						Name:        "_",
+						Description: "noop field",
+						Type:        ir.TypeRef{Name: "Boolean", Kind: ir.KindScalar, Nullable: true},
+						Source:      ir.FieldSource{Noop: &ir.NoopSource{}},
+					},
+				},
+			},
+		},
+		Inputs: []*ir.Input{
+			{
+				Name:        "EmptyInput",
+				Description: "Input for an empty message.",
+				Message:     "details.v1.Empty",
+				Fields: []*ir.InputField{
+					{
+						Name:        "_",
+						Description: "noop field",
+						Type:        ir.TypeRef{Name: "Boolean", Kind: ir.KindScalar, Nullable: true},
+						Number:      0,
+					},
+				},
+			},
+			{
+				Name:    "ThingFilter",
+				Message: "details.v1.ThingFilter",
+				Fields: []*ir.InputField{
+					{
+						Name:              "old",
+						Description:       "Old filter.",
+						DeprecationReason: `Backslash \ and "quote"`,
+						Type:              ir.TypeRef{Name: "String", Kind: ir.KindScalar, Nullable: true},
+						Number:            1,
+					},
+				},
+			},
+		},
+	}
+}
+
 func TestPrintGolden(t *testing.T) {
 	t.Parallel()
 
@@ -358,6 +488,8 @@ func TestPrintGolden(t *testing.T) {
 		{name: "features", ir: features()},
 		{name: "plain", ir: plain()},
 		{name: "query_only", ir: queryOnly()},
+		{name: "shareable_only", ir: shareableOnly()},
+		{name: "details", ir: details()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -385,6 +517,194 @@ func TestPrintMatchesAppendixASchema(t *testing.T) {
 	if normalizeSDL(got) != normalizeSDL(string(want)) {
 		t.Errorf("Print() differs from the design appendix schema:\ngot:\n%s\nwant:\n%s", normalizeSDL(got), normalizeSDL(string(want)))
 	}
+}
+
+func TestGoldenParsesWithGQLParser(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		ir   *ir.Subgraph
+	}{
+		{name: "appendix_a", ir: appendixA()},
+		{name: "features", ir: features()},
+		{name: "plain", ir: plain()},
+		{name: "query_only", ir: queryOnly()},
+		{name: "shareable_only", ir: shareableOnly()},
+		{name: "details", ir: details()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			golden, err := os.ReadFile(filepath.Join("testdata", tc.name+".graphql"))
+			if err != nil {
+				t.Fatalf("read golden: %v", err)
+			}
+			doc, err := parser.ParseSchema(&ast.Source{Name: tc.name + ".graphql", Input: string(golden)})
+			if err != nil {
+				t.Fatalf("ParseSchema() error = %v\n%s", err, golden)
+			}
+			if got, want := astDescriptions(doc), irDescriptions(tc.ir); !reflect.DeepEqual(got, want) {
+				t.Errorf("descriptions differ:\ngot:  %q\nwant: %q", got, want)
+			}
+			if got, want := astDeprecations(doc), irDeprecations(tc.ir); !reflect.DeepEqual(got, want) {
+				t.Errorf("deprecation reasons differ:\ngot:  %q\nwant: %q", got, want)
+			}
+		})
+	}
+}
+
+func astDescriptions(doc *ast.SchemaDocument) []string {
+	descriptions := []string{}
+	for _, def := range doc.Definitions {
+		if def.Description != "" {
+			descriptions = append(descriptions, def.Description)
+		}
+		for _, f := range def.Fields {
+			if f.Description != "" {
+				descriptions = append(descriptions, f.Description)
+			}
+			for _, a := range f.Arguments {
+				if a.Description != "" {
+					descriptions = append(descriptions, a.Description)
+				}
+			}
+		}
+		for _, ev := range def.EnumValues {
+			if ev.Description != "" {
+				descriptions = append(descriptions, ev.Description)
+			}
+		}
+	}
+	return descriptions
+}
+
+func irDescriptions(s *ir.Subgraph) []string {
+	descriptions := []string{}
+	addField := func(f *ir.Field) {
+		if f.Description != "" {
+			descriptions = append(descriptions, f.Description)
+		}
+		for _, a := range f.Args {
+			if a.Description != "" {
+				descriptions = append(descriptions, a.Description)
+			}
+		}
+	}
+	for _, f := range s.Query {
+		addField(f)
+	}
+	for _, f := range s.Mutation {
+		addField(f)
+	}
+	for _, o := range s.Objects {
+		if o.Description != "" {
+			descriptions = append(descriptions, o.Description)
+		}
+		for _, f := range o.Fields {
+			addField(f)
+		}
+	}
+	for _, in := range s.Inputs {
+		if in.Description != "" {
+			descriptions = append(descriptions, in.Description)
+		}
+		for _, f := range in.Fields {
+			if f.Description != "" {
+				descriptions = append(descriptions, f.Description)
+			}
+		}
+	}
+	for _, e := range s.Enums {
+		if e.Description != "" {
+			descriptions = append(descriptions, e.Description)
+		}
+		for _, v := range e.Values {
+			if v.Description != "" {
+				descriptions = append(descriptions, v.Description)
+			}
+		}
+	}
+	for _, u := range s.Unions {
+		if u.Description != "" {
+			descriptions = append(descriptions, u.Description)
+		}
+	}
+	return descriptions
+}
+
+func astDeprecations(doc *ast.SchemaDocument) []string {
+	reasons := []string{}
+	for _, def := range doc.Definitions {
+		for _, f := range def.Fields {
+			if r := deprecationReason(f.Directives); r != "" {
+				reasons = append(reasons, r)
+			}
+			for _, a := range f.Arguments {
+				if r := deprecationReason(a.Directives); r != "" {
+					reasons = append(reasons, r)
+				}
+			}
+		}
+		for _, ev := range def.EnumValues {
+			if r := deprecationReason(ev.Directives); r != "" {
+				reasons = append(reasons, r)
+			}
+		}
+	}
+	return reasons
+}
+
+func deprecationReason(directives ast.DirectiveList) string {
+	d := directives.ForName("deprecated")
+	if d == nil {
+		return ""
+	}
+	arg := d.Arguments.ForName("reason")
+	if arg == nil {
+		return ""
+	}
+	return arg.Value.Raw
+}
+
+func irDeprecations(s *ir.Subgraph) []string {
+	reasons := []string{}
+	addField := func(f *ir.Field) {
+		if f.DeprecationReason != "" {
+			reasons = append(reasons, f.DeprecationReason)
+		}
+		for _, a := range f.Args {
+			if a.DeprecationReason != "" {
+				reasons = append(reasons, a.DeprecationReason)
+			}
+		}
+	}
+	for _, f := range s.Query {
+		addField(f)
+	}
+	for _, f := range s.Mutation {
+		addField(f)
+	}
+	for _, o := range s.Objects {
+		for _, f := range o.Fields {
+			addField(f)
+		}
+	}
+	for _, in := range s.Inputs {
+		for _, f := range in.Fields {
+			if f.DeprecationReason != "" {
+				reasons = append(reasons, f.DeprecationReason)
+			}
+		}
+	}
+	for _, e := range s.Enums {
+		for _, v := range e.Values {
+			if v.DeprecationReason != "" {
+				reasons = append(reasons, v.DeprecationReason)
+			}
+		}
+	}
+	return reasons
 }
 
 // normalizeSDL removes comments, ignores definition order, and aligns the
