@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/vektah/gqlparser/v2/ast"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -26,7 +27,6 @@ type executor struct {
 	doc     *ast.QueryDocument
 	vars    map[string]any
 	httpReq *http.Request
-	errors  []*graphQLError
 }
 
 type panicWithStack struct {
@@ -44,14 +44,6 @@ func (p panicWithStack) Error() string {
 func (p panicWithStack) Unwrap() error {
 	err, _ := p.value.(error)
 	return err
-}
-
-func (ex *executor) addError(path []any, message string, extensions map[string]any) {
-	ex.errors = append(ex.errors, &graphQLError{
-		Message:    message,
-		Path:       append([]any(nil), path...),
-		Extensions: extensions,
-	})
 }
 
 func appendPath(path []any, elem any) []any {
@@ -86,10 +78,21 @@ func prefixPath(path []any, msg string) string {
 	return msg
 }
 
+func errAt(path []any, message string, extensions map[string]any) *graphQLError {
+	return &graphQLError{
+		Message:    message,
+		Path:       append([]any(nil), path...),
+		Extensions: extensions,
+	}
+}
+
+func errorsAt(path []any, err *fieldError) []*graphQLError {
+	return []*graphQLError{errAt(path, err.message, err.extensions)}
+}
+
 func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) {
 	if op.Operation != ast.Query && op.Operation != ast.Mutation {
-		ex.addError(nil, fmt.Sprintf("operation type %s is not supported", op.Operation), nil)
-		return nil, ex.errors
+		return nil, []*graphQLError{{Message: fmt.Sprintf("operation type %s is not supported", op.Operation)}}
 	}
 	rootType := "Query"
 	obj := objectValue{typeName: rootType}
@@ -99,15 +102,16 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 	}
 	cfs, err := ex.collectFields(obj.typeName, op.SelectionSet)
 	if err != nil {
-		ex.addError(nil, err.Error(), nil)
-		return nil, ex.errors
+		return nil, []*graphQLError{{Message: err.Error()}}
 	}
 	if isMutation {
 		result := orderedObject{}
 		failed := false
+		var errs []*graphQLError
 		for _, cf := range cfs {
 			path := []any{cf.responseKey}
-			val, fatal := ex.executeRootField(obj, cf, path)
+			val, fatal, ferrs := ex.executeRootField(obj, cf, path)
+			errs = append(errs, ferrs...)
 			if fatal {
 				failed = true
 				continue
@@ -115,9 +119,9 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 			result.fields = append(result.fields, orderedField{key: cf.responseKey, value: val})
 		}
 		if failed {
-			return nil, ex.errors
+			return nil, errs
 		}
-		return result, ex.errors
+		return result, errs
 	}
 
 	type slot struct {
@@ -141,13 +145,13 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 					slots[i].panicValue = r
 					slots[i].panicStack = debug.Stack()
 				}
-				slots[i].errs = sub.errors
 			}()
 			cf := cfs[i]
 			path := []any{cf.responseKey}
-			val, fatal := sub.executeRootField(obj, cf, path)
+			val, fatal, ferrs := sub.executeRootField(obj, cf, path)
 			slots[i].value = val
 			slots[i].fatal = fatal
+			slots[i].errs = ferrs
 		}(i)
 	}
 	wg.Wait()
@@ -162,8 +166,9 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 	}
 	result := orderedObject{fields: make([]orderedField, 0, len(cfs))}
 	failed := false
+	var errs []*graphQLError
 	for i, cf := range cfs {
-		ex.errors = append(ex.errors, slots[i].errs...)
+		errs = append(errs, slots[i].errs...)
 		if slots[i].fatal {
 			failed = true
 			continue
@@ -171,9 +176,9 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 		result.fields = append(result.fields, orderedField{key: cf.responseKey, value: slots[i].value})
 	}
 	if failed {
-		return nil, ex.errors
+		return nil, errs
 	}
-	return result, ex.errors
+	return result, errs
 }
 
 type valueSlot struct {
@@ -183,39 +188,57 @@ type valueSlot struct {
 }
 
 type completion struct {
-	value any
-	fatal bool
+	value  any
+	fatal  bool
+	errors []*graphQLError
 }
 
-func (ex *executor) executeRootField(parent objectValue, cf *collectedField, path []any) (any, bool) {
+type listOwner struct {
+	aborted atomic.Bool
+}
+
+type slotShallow struct {
+	path         []any
+	nullable     bool
+	done         bool
+	value        any
+	fatal        bool
+	errors       []*graphQLError
+	isList       bool
+	elemNullable bool
+	elements     []slotShallow
+	single       *objectValue
+	listOwner    *listOwner
+}
+
+func (ex *executor) executeRootField(parent objectValue, cf *collectedField, path []any) (any, bool, []*graphQLError) {
 	astField := cf.field
 	name := astField.Name
 	if name == "__typename" {
 		tr := ex.fieldTypeRef(astField)
 		c := ex.completeSingle(literalValue{v: parent.typeName}, tr, false, cf.selection, path)
-		return c.value, c.fatal
+		return c.value, c.fatal, c.errors
 	}
 	if name == "__schema" || name == "__type" {
-		ex.addError(path, prefixPath(path, "introspection is not supported"), nil)
-		return nil, false
+		return nil, false, []*graphQLError{errAt(path, prefixPath(path, "introspection is not supported"), nil)}
 	}
 	if parent.typeName == "Query" && name == "_service" {
 		tr := ex.fieldTypeRef(astField)
 		c := ex.completeSingle(objectValue{typeName: "_Service"}, tr, false, cf.selection, path)
-		return c.value, c.fatal
+		return c.value, c.fatal, c.errors
 	}
 	if parent.typeName == "Query" && name == "_entities" && ex.c.hasEntities {
 		tr := ex.fieldTypeRef(astField)
-		raw, ferr := ex.resolveEntities(astField, path)
+		raw, repErrs, ferr := ex.resolveEntities(astField, path)
 		if ferr != nil {
-			ex.addError(path, ferr.message, ferr.extensions)
+			errs := append(repErrs, errorsAt(path, ferr)...)
 			if tr.Nullable {
-				return nil, false
+				return nil, false, errs
 			}
-			return nil, true
+			return nil, true, errs
 		}
 		c := ex.completeSingle(raw, tr, true, cf.selection, path)
-		return c.value, c.fatal
+		return c.value, c.fatal, append(repErrs, c.errors...)
 	}
 	if parent.typeName == "Query" || parent.typeName == "Mutation" {
 		fields := ex.c.query
@@ -224,223 +247,322 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 		}
 		irField := fields[name]
 		if irField == nil {
-			ex.addError(path, prefixPath(path, fmt.Sprintf("unknown root field %q", name)), nil)
 			tr := ex.fieldTypeRef(astField)
+			errs := []*graphQLError{errAt(path, prefixPath(path, fmt.Sprintf("unknown root field %q", name)), nil)}
 			if tr.Nullable {
-				return nil, false
+				return nil, false, errs
 			}
-			return nil, true
+			return nil, true, errs
 		}
 		tr := irField.Type
 		raw, ferr := ex.resolveRootField(irField, astField, path)
 		if ferr != nil {
-			ex.addError(path, ferr.message, ferr.extensions)
+			errs := errorsAt(path, ferr)
 			if tr.Nullable {
-				return nil, false
+				return nil, false, errs
 			}
-			return nil, true
+			return nil, true, errs
 		}
 		c := ex.completeSingle(raw, tr, false, cf.selection, path)
-		return c.value, c.fatal
+		return c.value, c.fatal, c.errors
 	}
-	ex.addError(path, prefixPath(path, fmt.Sprintf("unknown object type %q", parent.typeName)), nil)
-	return nil, false
+	errs := []*graphQLError{errAt(path, prefixPath(path, fmt.Sprintf("unknown object type %q", parent.typeName)), nil)}
+	return nil, false, errs
 }
 
 func (ex *executor) completeSingle(raw any, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet, path []any) completion {
-	return ex.completeBatch([]valueSlot{{raw: raw, path: path}}, tr, elemNullable, sel)[0]
+	return ex.completeFieldSlots([]valueSlot{{raw: raw, path: path}}, tr, elemNullable, sel)[0]
 }
 
-func (ex *executor) completeBatch(slots []valueSlot, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet) []completion {
-	comps := make([]completion, len(slots))
-	pending := make([]int, 0, len(slots))
-	for i := range slots {
-		if slots[i].err != nil {
-			ex.addError(slots[i].path, slots[i].err.message, slots[i].err.extensions)
-			if !tr.Nullable {
-				comps[i].fatal = true
-			}
+func (ex *executor) completeFieldSlots(slots []valueSlot, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet) []completion {
+	shallows := ex.shallowCompleteGroup(slots, tr, elemNullable, sel)
+	var refs []childRef
+	var childInstances []*selInstance
+	for i := range shallows {
+		s := &shallows[i]
+		if s.done {
 			continue
 		}
-		pending = append(pending, i)
-	}
-	if len(pending) == 0 {
-		return comps
-	}
-	if tr.List {
-		type rangeSlot struct {
-			slot  int
-			start int
-			end   int
+		if s.single != nil {
+			refs = append(refs, childRef{slot: i, elem: -1, childIdx: len(childInstances)})
+			childInstances = append(childInstances, &selInstance{obj: *s.single, path: s.path})
+			continue
 		}
-		var elemSlots []valueSlot
-		var ranges []rangeSlot
-		for _, i := range pending {
-			s := slots[i]
-			if s.raw == nil {
-				comps[i] = ex.nullCompletion(tr, s.path)
-				continue
-			}
-			items, ok := s.raw.([]any)
-			if !ok {
-				comps[i] = ex.failCompletion(tr, s.path, fmt.Errorf("expected a list, got %T", s.raw))
-				continue
-			}
-			start := len(elemSlots)
-			for j, item := range items {
-				itemPath := appendPath(s.path, j)
-				if elemErr, ok := item.(listElementError); ok {
-					elemSlots = append(elemSlots, valueSlot{
-						path: itemPath,
-						err:  &fieldError{message: prefixPath(itemPath, elemErr.err.Error())},
-					})
+		if s.isList {
+			for j := range s.elements {
+				e := &s.elements[j]
+				if e.done || e.single == nil {
 					continue
 				}
-				elemSlots = append(elemSlots, valueSlot{raw: item, path: itemPath})
+				refs = append(refs, childRef{slot: i, elem: j, childIdx: len(childInstances)})
+				childInstances = append(childInstances, &selInstance{obj: *e.single, path: e.path, listOwner: s.listOwner})
 			}
-			ranges = append(ranges, rangeSlot{slot: i, start: start, end: len(elemSlots)})
-		}
-		elemType := tr
-		elemType.List = false
-		elemType.Nullable = elemNullable
-		elemComps := ex.completeBatch(elemSlots, elemType, false, sel)
-		for _, r := range ranges {
-			out := make([]any, 0, r.end-r.start)
-			failed := false
-			for k := r.start; k < r.end; k++ {
-				if elemComps[k].fatal {
-					failed = true
-					break
-				}
-				out = append(out, elemComps[k].value)
-			}
-			if failed {
-				if !tr.Nullable {
-					comps[r.slot].fatal = true
-				}
-				continue
-			}
-			comps[r.slot] = completion{value: out}
-		}
-		return comps
-	}
-
-	type objectSlot struct {
-		slot int
-		inst *selInstance
-	}
-	var objSlots []objectSlot
-	for _, i := range pending {
-		s := slots[i]
-		if s.raw == nil {
-			comps[i] = ex.nullCompletion(tr, s.path)
-			continue
-		}
-		switch v := s.raw.(type) {
-		case protoValue:
-			if tr.Kind != ir.KindScalar {
-				comps[i] = ex.failCompletion(tr, s.path, fmt.Errorf("got a scalar value for %s", tr.Kind))
-				continue
-			}
-			out, err := ex.c.encodeScalar(tr, v)
-			if err != nil {
-				comps[i] = ex.failCompletion(tr, s.path, err)
-				continue
-			}
-			if out == nil {
-				comps[i] = ex.nullCompletion(tr, s.path)
-				continue
-			}
-			comps[i] = completion{value: out}
-		case enumRaw:
-			comps[i] = ex.completeEnum(tr, s.path, v)
-		case literalValue:
-			if v.v == nil {
-				comps[i] = ex.nullCompletion(tr, s.path)
-				continue
-			}
-			comps[i] = completion{value: v.v}
-		case objectValue:
-			if tr.Kind != ir.KindObject && tr.Kind != ir.KindUnion {
-				comps[i] = ex.failCompletion(tr, s.path, fmt.Errorf("got an object value for %s", tr.Kind))
-				continue
-			}
-			objSlots = append(objSlots, objectSlot{slot: i, inst: &selInstance{obj: v, path: s.path}})
-		default:
-			comps[i] = ex.failCompletion(tr, s.path, fmt.Errorf("unexpected value type %T", s.raw))
 		}
 	}
-	if len(objSlots) > 0 {
-		insts := make([]*selInstance, len(objSlots))
-		for i, os := range objSlots {
-			insts[i] = os.inst
-		}
-		results := ex.executeSelectionBatch(insts, sel)
-		for k, os := range objSlots {
-			i := os.slot
-			if results[k].fatal {
-				if !tr.Nullable {
-					comps[i].fatal = true
-				}
-				continue
-			}
-			comps[i] = completion{value: results[k].obj}
-		}
+	var childBatch selectionBatchResult
+	if len(childInstances) > 0 {
+		childBatch = ex.executeSelectionBatch(childInstances, sel)
 	}
-	return comps
+	refMap := map[[2]int]int{}
+	for _, r := range refs {
+		refMap[[2]int{r.slot, r.elem}] = r.childIdx
+	}
+	return ex.finalizeShallowGroup(shallows, tr, childBatch, refMap)
 }
 
-func (ex *executor) nullCompletion(tr ir.TypeRef, path []any) completion {
-	if tr.Nullable {
-		return completion{}
+func (ex *executor) shallowCompleteGroup(slots []valueSlot, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet) []slotShallow {
+	out := make([]slotShallow, len(slots))
+	for i, s := range slots {
+		out[i] = ex.shallowSlot(s, tr, elemNullable, sel)
 	}
-	ex.addError(path, prefixPath(path, "non-null field returned null"), nil)
-	return completion{fatal: true}
+	return out
 }
 
-func (ex *executor) failCompletion(tr ir.TypeRef, path []any, err error) completion {
-	ex.addError(path, prefixPath(path, err.Error()), nil)
-	if tr.Nullable {
-		return completion{}
+func (ex *executor) shallowSlot(s valueSlot, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet) slotShallow {
+	res := slotShallow{path: s.path, nullable: tr.Nullable}
+	if s.err != nil {
+		res.done = true
+		res.errors = errorsAt(s.path, s.err)
+		res.fatal = !tr.Nullable
+		return res
 	}
-	return completion{fatal: true}
+	if tr.List {
+		return ex.shallowList(s, tr, elemNullable, sel)
+	}
+	raw := s.raw
+	if raw == nil {
+		return ex.shallowNull(res)
+	}
+	switch v := raw.(type) {
+	case protoValue:
+		if tr.Kind != ir.KindScalar {
+			return ex.shallowFail(res, fmt.Errorf("got a scalar value for %s", tr.Kind))
+		}
+		out, err := ex.c.encodeScalar(tr, v)
+		if err != nil {
+			return ex.shallowFail(res, err)
+		}
+		if out == nil {
+			return ex.shallowNull(res)
+		}
+		res.done = true
+		res.value = out
+		return res
+	case enumRaw:
+		return ex.shallowEnum(res, tr, v)
+	case literalValue:
+		if v.v == nil {
+			return ex.shallowNull(res)
+		}
+		res.done = true
+		res.value = v.v
+		return res
+	case objectValue:
+		if tr.Kind != ir.KindObject && tr.Kind != ir.KindUnion {
+			return ex.shallowFail(res, fmt.Errorf("got an object value for %s", tr.Kind))
+		}
+		obj := v
+		res.single = &obj
+		return res
+	default:
+		return ex.shallowFail(res, fmt.Errorf("unexpected value type %T", raw))
+	}
 }
 
-func (ex *executor) completeEnum(tr ir.TypeRef, path []any, v enumRaw) completion {
+func (ex *executor) shallowList(s valueSlot, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet) slotShallow {
+	res := slotShallow{path: s.path, nullable: tr.Nullable, isList: true, elemNullable: elemNullable}
+	if s.raw == nil {
+		return ex.shallowNull(res)
+	}
+	items, ok := s.raw.([]any)
+	if !ok {
+		return ex.shallowFail(res, fmt.Errorf("expected a list, got %T", s.raw))
+	}
+	elemType := tr
+	elemType.List = false
+	elemType.Nullable = elemNullable
+	elemSlots := make([]valueSlot, len(items))
+	for j, item := range items {
+		itemPath := appendPath(s.path, j)
+		if elemErr, ok := item.(listElementError); ok {
+			elemSlots[j] = valueSlot{path: itemPath, err: &fieldError{message: prefixPath(itemPath, elemErr.err.Error())}}
+		} else {
+			elemSlots[j] = valueSlot{raw: item, path: itemPath}
+		}
+	}
+	elems := ex.shallowCompleteGroup(elemSlots, elemType, false, sel)
+	for j := range elems {
+		if elems[j].done && elems[j].fatal {
+			res.done = true
+			res.errors = append([]*graphQLError(nil), elems[j].errors...)
+			res.fatal = !tr.Nullable
+			return res
+		}
+	}
+	if len(elems) == 0 {
+		res.done = true
+		res.value = []any{}
+		return res
+	}
+	res.elements = elems
+	if !elemNullable {
+		res.listOwner = &listOwner{}
+	}
+	return res
+}
+
+func (ex *executor) shallowNull(res slotShallow) slotShallow {
+	res.done = true
+	if res.nullable {
+		return res
+	}
+	res.fatal = true
+	res.errors = []*graphQLError{errAt(res.path, prefixPath(res.path, "non-null field returned null"), nil)}
+	return res
+}
+
+func (ex *executor) shallowFail(res slotShallow, err error) slotShallow {
+	res.done = true
+	res.errors = []*graphQLError{errAt(res.path, prefixPath(res.path, err.Error()), nil)}
+	if !res.nullable {
+		res.fatal = true
+	}
+	return res
+}
+
+func (ex *executor) shallowEnum(res slotShallow, tr ir.TypeRef, v enumRaw) slotShallow {
 	if tr.Kind != ir.KindEnum {
-		return ex.failCompletion(tr, path, fmt.Errorf("got an enum value for %s", tr.Kind))
+		return ex.shallowFail(res, fmt.Errorf("got an enum value for %s", tr.Kind))
 	}
 	e := ex.c.enums[tr.Name]
 	if e == nil {
-		return ex.failCompletion(tr, path, fmt.Errorf("enum %q is not defined", tr.Name))
+		return ex.shallowFail(res, fmt.Errorf("enum %q is not defined", tr.Name))
 	}
 	for _, n := range e.Ignored {
 		if n == v.number {
-			return ex.failCompletion(tr, path, fmt.Errorf("enum %s value number %d is ignored", tr.Name, v.number))
+			return ex.shallowFail(res, fmt.Errorf("enum %s value number %d is ignored", tr.Name, v.number))
 		}
 	}
 	if e.Unspecified != nil && *e.Unspecified == v.number {
 		if tr.Nullable {
-			return completion{}
+			res.done = true
+			return res
 		}
-		return ex.failCompletion(tr, path, fmt.Errorf("enum %s has unspecified value number %d in a non-null position", tr.Name, v.number))
+		return ex.shallowFail(res, fmt.Errorf("enum %s has unspecified value number %d in a non-null position", tr.Name, v.number))
 	}
 	for _, val := range e.Values {
 		if val.Number == v.number {
-			return completion{value: val.Name}
+			res.done = true
+			res.value = val.Name
+			return res
 		}
 	}
-	return ex.failCompletion(tr, path, fmt.Errorf("enum %s has unknown value number %d", tr.Name, v.number))
+	return ex.shallowFail(res, fmt.Errorf("enum %s has unknown value number %d", tr.Name, v.number))
+}
+
+type childRef struct {
+	slot     int
+	elem     int
+	childIdx int
+}
+
+func (ex *executor) finalizeShallowGroup(shallows []slotShallow, tr ir.TypeRef, childBatch selectionBatchResult, refMap map[[2]int]int) []completion {
+	out := make([]completion, len(shallows))
+	for i := range shallows {
+		s := &shallows[i]
+		if s.done {
+			out[i] = completion{value: s.value, fatal: s.fatal, errors: s.errors}
+			continue
+		}
+		if s.single != nil {
+			idx, ok := refMap[[2]int{i, -1}]
+			if !ok {
+				continue
+			}
+			child := childBatch.results[idx]
+			if child.fatal {
+				out[i] = completion{fatal: !s.nullable, errors: child.errors}
+				continue
+			}
+			out[i] = completion{value: child.obj, errors: child.errors}
+			continue
+		}
+		if s.isList {
+			elemComps := make([]completion, len(s.elements))
+			childSet := map[int]bool{}
+			for j := range s.elements {
+				e := &s.elements[j]
+				if e.done {
+					elemComps[j] = completion{value: e.value, fatal: e.fatal, errors: e.errors}
+					continue
+				}
+				if e.single == nil {
+					continue
+				}
+				idx, ok := refMap[[2]int{i, j}]
+				if !ok {
+					continue
+				}
+				childSet[idx] = true
+				child := childBatch.results[idx]
+				if child.fatal {
+					elemComps[j] = completion{fatal: !e.nullable, errors: child.errors}
+				} else {
+					elemComps[j] = completion{value: child.obj, errors: child.errors}
+				}
+			}
+			firstFatal := -1
+			for j := range elemComps {
+				if elemComps[j].fatal {
+					firstFatal = j
+					break
+				}
+			}
+			if firstFatal >= 0 {
+				out[i] = completion{fatal: !tr.Nullable, errors: elemComps[firstFatal].errors}
+				continue
+			}
+			values := make([]any, len(elemComps))
+			for j := range elemComps {
+				values[j] = elemComps[j].value
+			}
+			var errs []*graphQLError
+			for j := range s.elements {
+				if s.elements[j].done {
+					errs = append(errs, s.elements[j].errors...)
+				}
+			}
+			for _, oe := range childBatch.orderedErrors {
+				if childSet[oe.instance] {
+					errs = append(errs, oe.err)
+				}
+			}
+			out[i] = completion{value: values, errors: errs}
+		}
+	}
+	return out
 }
 
 type selInstance struct {
-	obj  objectValue
-	path []any
+	obj       objectValue
+	path      []any
+	listOwner *listOwner
 }
 
 type selResult struct {
-	obj   orderedObject
-	fatal bool
+	obj    orderedObject
+	fatal  bool
+	errors []*graphQLError
+}
+
+type orderedExecError struct {
+	instance int
+	err      *graphQLError
+}
+
+type selectionBatchResult struct {
+	results       []selResult
+	orderedErrors []orderedExecError
 }
 
 type typeFields struct {
@@ -449,10 +571,10 @@ type typeFields struct {
 	err   error
 }
 
-func (ex *executor) executeSelectionBatch(instances []*selInstance, selection ast.SelectionSet) []selResult {
+func (ex *executor) executeSelectionBatch(instances []*selInstance, selection ast.SelectionSet) selectionBatchResult {
 	results := make([]selResult, len(instances))
 	if len(instances) == 0 {
-		return results
+		return selectionBatchResult{}
 	}
 	infos := map[string]*typeFields{}
 	getInfo := func(tn string) *typeFields {
@@ -472,11 +594,15 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 	active := make([]bool, len(instances))
 	failed := make([]bool, len(instances))
 	outs := make([][]any, len(instances))
+	var collectErrors []orderedExecError
 	for i, inst := range instances {
 		ti := getInfo(inst.obj.typeName)
 		if ti.err != nil {
-			ex.addError(inst.path, prefixPath(inst.path, ti.err.Error()), nil)
 			failed[i] = true
+			err := errAt(inst.path, prefixPath(inst.path, ti.err.Error()), nil)
+			results[i].fatal = true
+			results[i].errors = []*graphQLError{err}
+			collectErrors = append(collectErrors, orderedExecError{instance: i, err: err})
 			continue
 		}
 		active[i] = true
@@ -508,53 +634,188 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 			g.members = append(g.members, i)
 		}
 	}
-	for _, g := range groups {
-		var parentIdx []int
-		var parents []*selInstance
-		for _, m := range g.members {
-			if active[m] {
-				parentIdx = append(parentIdx, m)
-				parents = append(parents, instances[m])
+	type shallowOutcome struct {
+		tr         ir.TypeRef
+		slots      []slotShallow
+		panicked   bool
+		panicValue any
+		panicStack []byte
+	}
+	outcomes := make([]shallowOutcome, len(groups))
+	var wg sync.WaitGroup
+	for gi := range groups {
+		wg.Add(1)
+		go func(gi int) {
+			defer wg.Done()
+			g := groups[gi]
+			defer func() {
+				if r := recover(); r != nil {
+					outcomes[gi].panicked = true
+					outcomes[gi].panicValue = r
+					outcomes[gi].panicStack = debug.Stack()
+				}
+			}()
+			parents := make([]*selInstance, len(g.members))
+			for i, m := range g.members {
+				parents[i] = instances[m]
 			}
-		}
-		if len(parents) == 0 {
+			tr, fieldResults := ex.resolveFieldGroup(parents, g.typeName, g.cf)
+			slots := make([]valueSlot, len(parents))
+			for i, p := range parents {
+				slots[i] = valueSlot{
+					raw:  fieldResults[i].raw,
+					path: appendPath(p.path, g.responseKey),
+					err:  fieldResults[i].err,
+				}
+			}
+			outcomes[gi].tr = tr
+			outcomes[gi].slots = ex.shallowCompleteGroup(slots, tr, false, g.cf.selection)
+		}(gi)
+	}
+	wg.Wait()
+	for gi := range outcomes {
+		if !outcomes[gi].panicked {
 			continue
 		}
-		tr, fieldResults := ex.resolveFieldGroup(parents, g.typeName, g.cf)
-		slots := make([]valueSlot, len(parents))
-		for i, p := range parents {
-			slots[i] = valueSlot{
-				raw:  fieldResults[i].raw,
-				path: appendPath(p.path, g.responseKey),
-				err:  fieldResults[i].err,
-			}
+		if outcomes[gi].panicValue == http.ErrAbortHandler {
+			panic(http.ErrAbortHandler)
 		}
-		comps := ex.completeBatch(slots, tr, false, g.cf.selection)
-		for i, pidx := range parentIdx {
-			if comps[i].fatal {
-				failed[pidx] = true
-				active[pidx] = false
-				continue
+		panic(panicWithStack{value: outcomes[gi].panicValue, stack: outcomes[gi].panicStack})
+	}
+	immediateFatal := make([]bool, len(instances))
+	for gi, g := range groups {
+		for pi, pidx := range g.members {
+			if outcomes[gi].slots[pi].done && outcomes[gi].slots[pi].fatal {
+				immediateFatal[pidx] = true
 			}
-			outs[pidx][g.fieldIndex] = comps[i].value
 		}
 	}
-	for i, inst := range instances {
-		if failed[i] {
-			results[i].fatal = true
+	for i := range instances {
+		if immediateFatal[i] && instances[i].listOwner != nil {
+			instances[i].listOwner.aborted.Store(true)
+		}
+	}
+	type groupResult struct {
+		completions []completion
+		panicked    bool
+		panicValue  any
+		panicStack  []byte
+	}
+	gresults := make([]groupResult, len(groups))
+	for gi := range groups {
+		wg.Add(1)
+		go func(gi int) {
+			defer wg.Done()
+			g := groups[gi]
+			out := &outcomes[gi]
+			defer func() {
+				if r := recover(); r != nil {
+					gresults[gi].panicked = true
+					gresults[gi].panicValue = r
+					gresults[gi].panicStack = debug.Stack()
+				}
+			}()
+			var refs []childRef
+			var childInstances []*selInstance
+			for pi, pidx := range g.members {
+				s := &out.slots[pi]
+				if s.done {
+					continue
+				}
+				if immediateFatal[pidx] {
+					continue
+				}
+				if inst := instances[pidx]; inst.listOwner != nil && inst.listOwner.aborted.Load() {
+					continue
+				}
+				if s.single != nil {
+					refs = append(refs, childRef{slot: pi, elem: -1, childIdx: len(childInstances)})
+					childInstances = append(childInstances, &selInstance{obj: *s.single, path: s.path})
+					continue
+				}
+				if s.isList {
+					for j := range s.elements {
+						e := &s.elements[j]
+						if e.done || e.single == nil {
+							continue
+						}
+						refs = append(refs, childRef{slot: pi, elem: j, childIdx: len(childInstances)})
+						childInstances = append(childInstances, &selInstance{obj: *e.single, path: e.path, listOwner: s.listOwner})
+					}
+				}
+			}
+			var childBatch selectionBatchResult
+			if len(childInstances) > 0 {
+				childBatch = ex.executeSelectionBatch(childInstances, g.cf.selection)
+			}
+			refMap := map[[2]int]int{}
+			for _, r := range refs {
+				refMap[[2]int{r.slot, r.elem}] = r.childIdx
+			}
+			gresults[gi].completions = ex.finalizeShallowGroup(out.slots, out.tr, childBatch, refMap)
+		}(gi)
+	}
+	wg.Wait()
+	for gi := range gresults {
+		if !gresults[gi].panicked {
 			continue
 		}
+		if gresults[gi].panicValue == http.ErrAbortHandler {
+			panic(http.ErrAbortHandler)
+		}
+		panic(panicWithStack{value: gresults[gi].panicValue, stack: gresults[gi].panicStack})
+	}
+	for i, inst := range instances {
 		if !active[i] {
+			continue
+		}
+		fatal := immediateFatal[i]
+		var errs []*graphQLError
+		vals := make([]any, len(outs[i]))
+		for gi, g := range groups {
+			pos := -1
+			for pi, pidx := range g.members {
+				if pidx == i {
+					pos = pi
+					break
+				}
+			}
+			if pos < 0 {
+				continue
+			}
+			c := gresults[gi].completions[pos]
+			errs = append(errs, c.errors...)
+			if c.fatal {
+				fatal = true
+			}
+			vals[g.fieldIndex] = c.value
+		}
+		if fatal {
+			failed[i] = true
+			results[i].fatal = true
+			results[i].errors = errs
 			continue
 		}
 		ti := getInfo(inst.obj.typeName)
 		fields := make([]orderedField, len(ti.cfs))
 		for k, cf := range ti.cfs {
-			fields[k] = orderedField{key: cf.responseKey, value: outs[i][k]}
+			fields[k] = orderedField{key: cf.responseKey, value: vals[k]}
 		}
 		results[i].obj = orderedObject{fields: fields}
+		results[i].errors = errs
 	}
-	return results
+	ordered := append([]orderedExecError(nil), collectErrors...)
+	for gi, g := range groups {
+		for pi, pidx := range g.members {
+			if !active[pidx] {
+				continue
+			}
+			for _, err := range gresults[gi].completions[pi].errors {
+				ordered = append(ordered, orderedExecError{instance: pidx, err: err})
+			}
+		}
+	}
+	return selectionBatchResult{results: results, orderedErrors: ordered}
 }
 
 type fieldResolution struct {

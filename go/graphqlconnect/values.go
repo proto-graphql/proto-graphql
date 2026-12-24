@@ -1,6 +1,7 @@
 package graphqlconnect
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,10 +53,17 @@ func (c *compiled) encodeScalar(tr ir.TypeRef, pv protoValue) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := json.Marshal(out); err != nil {
+	b, err := json.Marshal(out)
+	if err != nil {
 		return nil, fmt.Errorf("codec for scalar %q returned a value that cannot be encoded as JSON: %w", tr.Name, err)
 	}
-	return out, nil
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var canonical any
+	if err := dec.Decode(&canonical); err != nil {
+		return nil, fmt.Errorf("codec for scalar %q returned an invalid JSON value: %w", tr.Name, err)
+	}
+	return canonical, nil
 }
 
 func encodeBuiltinScalar(name string, fd protoreflect.FieldDescriptor, v protoreflect.Value) (any, error) {
