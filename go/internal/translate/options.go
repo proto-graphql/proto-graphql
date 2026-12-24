@@ -16,6 +16,10 @@ type Options struct {
 	// ("int64", ...) or message full names ("google.type.Date", ...); values are
 	// GraphQL scalar names.
 	Scalars map[string]string
+	// Shareable lists proto message full names whose GraphQL object types are
+	// marked @shareable even without (graphql.object_type).federation.shareable.
+	// Messages not used by the translated service are ignored.
+	Shareable []string
 }
 
 // readOptions re-decodes src into dst. Descriptors compiled in-process may hold
