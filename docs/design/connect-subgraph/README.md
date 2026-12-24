@@ -248,7 +248,7 @@ flowchart LR
 - **BatchGet 形の RPC を型の field にしたときの戻り値**: 結果の一覧から、キーで照合したものである。戻り値の取り出しは書けず、書くとエラーになる。
 - **1 つのキーに複数件を返す BatchGet 形の RPC**: 型の field に使える。field は list になる。1 つのキーに 1 件を返す RPC なら、field は単一の値になる。
 - **キーに合う結果が無い親**: 単一の値の field は null を返し、list の field は空の list を返す。JS 版の runtime と同じ振る舞いである。
-- **BatchGet 形の RPC を型の field にしたときの null の可否**: 単一の値の field は、null を許す型になる。list の field は、list も要素も null を許さない型（例: `[Review!]!`）になる。結果の一覧の field に付けた null の可否の指定は、この field の型には関係しない。その指定は、response の message を型として出すときにだけ効く。
+- **BatchGet 形の RPC を型の field にしたときの null の可否**: 単一の値の field は、null を許す型になる。list の field は、list も要素も null を許さない型（例: `[Review!]!`）になる。結果の一覧の field に付けた null の可否の指定は、この field の型には関係しない。その指定は、JS 版の規則のとおり、response の message を型として出すときと、戻り値の取り出しでその field を返すときに効く。
 - **BatchGet 形でない RPC を型の field にする**: runtime は親ごとに 1 回呼ぶ。親が N 件あれば、RPC も N 回になる。
 - **空の request と response**: request が空の message なら引数は無い。response が空の message なら、戻り値は常に真の真偽値になる。
 - **streaming の RPC**: 対象外である。宣言を書くとエラーになる。

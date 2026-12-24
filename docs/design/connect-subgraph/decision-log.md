@@ -173,4 +173,4 @@
 
 - BatchGet 形の RPC の結果の一覧の field に、null の可否の指定（`output_nullability`）が付いていても、型の field の null の可否は 23 の規則で決まる。
 - **採らなかった案**: その指定があればコード生成のエラーにする形。同じ RPC を Query にも出して response の全体を返す使い方で、その指定を使えなくなる。
-- **理由**: その指定は、response の message を型として出すときの field の null の可否を決める。型の field とは、指す対象が別である。
+- **理由**: その指定は、response の message を型として出すときと、戻り値の取り出しでその field を返すときの、null の可否を決める（JS 版の規則）。型の field とは、指す対象が別である。
