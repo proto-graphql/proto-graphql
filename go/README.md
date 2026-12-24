@@ -778,6 +778,14 @@ The fields of a OneOf Input Object are the oneof members exposed in input, named
 and typed by the normal input field rules (`(graphql.field).name`, scalar
 mapping, `id`, enums, message input types, and wrappers). They are always
 nullable; `graphql` clients must supply exactly one field with a non-null value.
+Every input type in the generated schema must allow at least one finite value: a
+OneOf Input Object needs a member whose type can represent a value, and a
+non-OneOf input type cannot require a non-null, non-list field whose type only
+cycles back to it. Generation fails when an input type cannot represent any
+finite value (for example a `squash_union` message whose only member is itself,
+or a `Required.` oneof whose only member returns to the message); add a member
+that does not lead back to the type or remove the non-null or `Required.`
+requirement.
 `input_nullability: NON_NULL` and a `Required` comment on a member are
 generation errors because a OneOf Input Object field cannot be non-null;
 `input_nullability: NULLABLE` is accepted. Member deprecation works like other
@@ -874,8 +882,10 @@ fields follow the OneOf Input Object member rules above, and a field whose type
 is the message keeps the normal message field nullability rule (single or
 repeated). The squash conditions (exactly one non-synthetic oneof, no fields
 outside it, the oneof not ignored) are checked when the message is used only as
-input too, and an error is reported once even when the message is used in both
-output and input. Because the oneof is the whole message, `Input only` on a
+input too, including a request used only by an entity resolver RPC without
+resolver fields, and an error is reported once even when the message is used in
+both output and input. An entity resolver request cannot be a squash_union
+message because `batch.key_field` must be repeated outside the oneof. Because the oneof is the whole message, `Input only` on a
 squash_union oneof is an error when the message is used as output, and
 `Output only` is an error when it is used as input; member-level `Input only`
 and `Output only` comments still omit just that member. A squash_union message
