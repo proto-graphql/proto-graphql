@@ -435,6 +435,28 @@ func TestTypesGolden(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "shareable_scalar_mapped",
+			outputs: []string{p + "shareableoptions.ScalarShareable"},
+			opts: translate.Options{Scalars: map[string]string{
+				p + "shareableoptions.ScalarShareable": "Money",
+			}},
+			wantErr: true,
+		},
+		{
+			name:    "shareable_interface",
+			outputs: []string{p + "shareableoptions.InterfaceShareable"},
+			wantErr: true,
+		},
+		{
+			name:    "scalar_ignored_fields",
+			outputs: []string{p + "scalarignored.Root"},
+			inputs:  []string{p + "scalarignored.Root"},
+			opts: translate.Options{Scalars: map[string]string{
+				p + "scalarignored.ScalarInputIgnored":  "Money",
+				p + "scalarignored.ScalarObjectIgnored": "Money",
+			}},
+		},
+		{
 			name:    "enum_empty",
 			outputs: []string{p + "enumempty.Root"},
 			inputs:  []string{p + "enumempty.Root"},
@@ -639,16 +661,26 @@ func TestServiceGolden(t *testing.T) {
 		{name: "ignored_input_query_request", service: "translate.testdata.ignoredrequests.InputIgnoredQueryService", wantErr: true},
 		{name: "ignored_response_field", service: "translate.testdata.ignoredrequests.IgnoredResponseFieldService", wantErr: true},
 		{name: "ignored_response_whole", service: "translate.testdata.ignoredrequests.IgnoredResponseWholeService", wantErr: true},
-		{name: "batch_key_ignored", service: "translate.testdata.batchfields.BatchKeyIgnoredService", wantErr: true},
-		{name: "batch_key_output_only", service: "translate.testdata.batchfields.BatchKeyOutputOnlyService", wantErr: true},
+		{name: "batch_key_ignored", service: "translate.testdata.batchfields.BatchKeyIgnoredService"},
+		{name: "batch_key_output_only", service: "translate.testdata.batchfields.BatchKeyOutputOnlyService"},
+		{name: "batch_key_ignored_object", service: "translate.testdata.batchfields.BatchKeyIgnoredObjectService"},
 		{name: "batch_entity_ignored", service: "translate.testdata.batchfields.BatchEntityIgnoredService", wantErr: true},
 		{name: "batch_entity_input_only", service: "translate.testdata.batchfields.BatchEntityInputOnlyService", wantErr: true},
 		{name: "service_schema_ignore_reqresp", service: "translate.testdata.schemaignorereqresp.NormalService"},
-		{name: "binding_ignored_input_field", service: "translate.testdata.ignoredfielderrors.BindingIgnoredService", wantErr: true},
-		{name: "batch_key_ignored_enum", service: "translate.testdata.ignoredfielderrors.BatchKeyIgnoredEnumService", wantErr: true},
-		{name: "batch_key_ignored_message", service: "translate.testdata.ignoredfielderrors.BatchKeyIgnoredMessageService", wantErr: true},
+		{name: "skip_resolver_named_duplicate", service: "translate.testdata.skipresolver.DuplicateSkipResolverService", wantErr: true},
+		{name: "binding_ignored_fields", service: "translate.testdata.ignoredfielderrors.BindingIgnoredService"},
+		{name: "batch_key_unsupported_enum", service: "translate.testdata.ignoredfielderrors.BatchKeyUnsupportedEnumService", wantErr: true},
+		{name: "batch_key_unsupported_message", service: "translate.testdata.ignoredfielderrors.BatchKeyUnsupportedMessageService", wantErr: true},
 		{name: "response_field_ignored_type", service: "translate.testdata.ignoredfielderrors.ResponseFieldIgnoredService", wantErr: true},
 		{name: "batch_entity_ignored_type", service: "translate.testdata.ignoredfielderrors.BatchEntityIgnoredTypeService", wantErr: true},
+		{name: "object_batch_entity_ignored", service: "translate.testdata.ignoredfielderrors.ObjectBatchEntityIgnoredService", wantErr: true},
+		{name: "entity_resolver_ignored_request", service: "translate.testdata.ignoredfielderrors.EntityResolverIgnoredRequestService", wantErr: true},
+		{name: "entity_resolver_ignored_response", service: "translate.testdata.ignoredfielderrors.EntityResolverIgnoredResponseService", wantErr: true},
+		{name: "entity_resolver_ignored_field", service: "translate.testdata.ignoredfielderrors.EntityResolverIgnoredFieldService", wantErr: true},
+		{name: "service_scalar_ignored_fields", service: "translate.testdata.scalarignored.ScalarIgnoredService", opts: translate.Options{Scalars: map[string]string{
+			"translate.testdata.scalarignored.ScalarInputIgnored":  "Money",
+			"translate.testdata.scalarignored.ScalarObjectIgnored": "Money",
+		}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

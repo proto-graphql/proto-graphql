@@ -38,7 +38,10 @@ message ParentResponse {
 message IgnoredParentRequest {
   option (graphql.object_type).ignore = true;
 
-  string parent_id = 1 [(graphql.field).id = true];
+  string parent_id = 1 [(graphql.field) = {
+    id: true
+    ignore: true
+  }];
 }
 
 service ObjectIgnoredQueryService {

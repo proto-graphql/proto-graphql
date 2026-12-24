@@ -1,0 +1,1 @@
+translate.testdata.ignoredfielderrors.BatchKeyUnsupportedMessageService.Resolve: batch.key_field "keys" on translate.testdata.ignoredfielderrors.BatchMessageKeyRequest has unsupported element type message; use a repeated string or 32/64-bit integer field (wrapper message types are not supported)

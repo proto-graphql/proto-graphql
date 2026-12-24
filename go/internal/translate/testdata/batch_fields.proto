@@ -71,3 +71,45 @@ service BatchEntityInputOnlyService {
     };
   }
 }
+
+message ObjectBatchKeyParent {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message ObjectBatchKeyParentRequest {}
+
+message ObjectBatchKeyParentResponse {
+  ObjectBatchKeyParent parent = 1;
+}
+
+message ObjectBatchKeyItem {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message ObjectBatchKeyIgnoredRequest {
+  repeated string ids = 1 [(graphql.field) = {
+    id: true
+    ignore: true
+  }];
+  string kept = 2;
+}
+
+message ObjectBatchKeyResponse {
+  repeated ObjectBatchKeyItem items = 1;
+}
+
+service BatchKeyIgnoredObjectService {
+  rpc GetParent(ObjectBatchKeyParentRequest) returns (ObjectBatchKeyParentResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "parent", response_field: "parent" }] };
+  }
+  rpc ListItems(ObjectBatchKeyIgnoredRequest) returns (ObjectBatchKeyResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      resolvers: [{
+        parent: "ObjectBatchKeyParent"
+        field: "items"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+}

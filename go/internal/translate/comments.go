@@ -128,7 +128,11 @@ func (t *Translator) isIgnoredInputField(fd protoreflect.FieldDescriptor) bool {
 	}
 	switch fd.Kind() {
 	case protoreflect.MessageKind, protoreflect.GroupKind:
-		return t.isIgnoredInputType(fd.Message())
+		md := fd.Message()
+		if _, ok := t.scalars[string(md.FullName())]; ok {
+			return false
+		}
+		return t.isIgnoredInputType(md)
 	case protoreflect.EnumKind:
 		return t.isIgnoredType(fd.Enum())
 	default:

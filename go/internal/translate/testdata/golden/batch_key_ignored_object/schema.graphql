@@ -1,0 +1,15 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  parent: ObjectBatchKeyParent
+}
+
+type ObjectBatchKeyItem {
+  id: ID!
+}
+
+type ObjectBatchKeyParent {
+  id: ID!
+  items(kept: String!): ObjectBatchKeyItem
+}
