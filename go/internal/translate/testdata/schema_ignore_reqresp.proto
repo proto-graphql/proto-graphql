@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package translate.testdata.schemaignorereqresp;
+
+import "graphql/schema.proto";
+
+option (graphql.schema) = {
+  ignore_requests: true
+  ignore_responses: true
+};
+
+message Normal {
+  string body = 1;
+}

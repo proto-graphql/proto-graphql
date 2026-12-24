@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package translate.testdata.oneof;
+
+message Parent {
+  string normal = 1;
+
+  // Required. disallow not_set.
+  oneof required_oneof {
+    A a = 2;
+    B b = 3;
+  }
+
+  oneof optional_oneof {
+    A c = 4;
+    B d = 5;
+  }
+
+  optional string opt = 6;
+}
+
+message A {
+  string body = 1;
+}
+
+message B {
+  string image_url = 1;
+}

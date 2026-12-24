@@ -1,0 +1,28 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Holder {
+  status: Status
+  noUnspec: NoUnspecified
+  renamed: CustomStatus
+}
+
+input HolderInput {
+  status: Status
+  noUnspec: NoUnspecified
+  renamed: CustomStatus
+}
+
+enum CustomStatus {
+  ACTIVE
+}
+
+enum NoUnspecified {
+  FIRST
+  SECOND
+}
+
+enum Status {
+  OPEN
+  NEW
+}

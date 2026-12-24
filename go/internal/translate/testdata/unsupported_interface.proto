@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package translate.testdata.interface;
+
+import "graphql/schema.proto";
+
+message Iface {
+  option (graphql.object_type).interface = true;
+
+  string id = 1;
+}
+
+message Root {
+  Iface iface = 1;
+}

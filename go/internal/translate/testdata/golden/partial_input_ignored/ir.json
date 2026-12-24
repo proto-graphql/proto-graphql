@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "NoPartial",
+      "message": "translate.testdata.partial.NoPartial",
+      "fields": [
+        {
+          "name": "b",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Partial",
+      "message": "translate.testdata.partial.Partial",
+      "fields": [
+        {
+          "name": "a",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Root",
+      "message": "translate.testdata.partial.Root",
+      "fields": [
+        {
+          "name": "partial",
+          "type": {
+            "name": "Partial",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "noPartial",
+          "type": {
+            "name": "NoPartial",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "NoPartialInput",
+      "message": "translate.testdata.partial.NoPartial",
+      "fields": [
+        {
+          "name": "b",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "PartialInput",
+      "message": "translate.testdata.partial.Partial",
+      "fields": [
+        {
+          "name": "a",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "RootInput",
+      "message": "translate.testdata.partial.Root",
+      "fields": [
+        {
+          "name": "partial",
+          "type": {
+            "name": "PartialInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "noPartial",
+          "type": {
+            "name": "NoPartialInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    }
+  ]
+}

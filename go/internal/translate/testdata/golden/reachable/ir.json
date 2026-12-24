@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "OutputChild",
+      "message": "translate.testdata.reachable.OutputChild",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "OutputRoot",
+      "message": "translate.testdata.reachable.OutputRoot",
+      "fields": [
+        {
+          "name": "child",
+          "type": {
+            "name": "OutputChild",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "shared",
+          "type": {
+            "name": "Shared",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "enum",
+          "type": {
+            "name": "Status",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Shared",
+      "message": "translate.testdata.reachable.Shared",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "InputRootInput",
+      "message": "translate.testdata.reachable.InputRoot",
+      "fields": [
+        {
+          "name": "shared",
+          "type": {
+            "name": "SharedInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "only",
+          "type": {
+            "name": "OnlyInputInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "enum",
+          "type": {
+            "name": "Status",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 3
+        }
+      ]
+    },
+    {
+      "name": "OnlyInputInput",
+      "message": "translate.testdata.reachable.OnlyInput",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "SharedInput",
+      "message": "translate.testdata.reachable.Shared",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "Status",
+      "enum": "translate.testdata.reachable.Status",
+      "values": [
+        {
+          "name": "A",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
+    }
+  ]
+}

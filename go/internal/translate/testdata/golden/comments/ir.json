@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Commented",
+      "message": "translate.testdata.comments.Commented",
+      "fields": [
+        {
+          "name": "desc",
+          "description": "Hello description.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "requiredOutput",
+          "description": "Required. Output only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "outputRequired",
+          "description": "Output only. Required.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "outputOnly",
+          "description": "Output only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 4
+            }
+          }
+        },
+        {
+          "name": "requiredSecondNotBehavior",
+          "description": "Required. This is a sentence with detail.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 9
+            }
+          }
+        },
+        {
+          "name": "glued",
+          "description": "Required.Output only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 11
+            }
+          }
+        },
+        {
+          "name": "reqOneof",
+          "description": "Required. disallow not_set.",
+          "type": {
+            "name": "CommentedReqOneof",
+            "kind": "union"
+          },
+          "source": {
+            "oneof": {
+              "name": "req_oneof"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Member",
+      "message": "translate.testdata.comments.Member",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "CommentedInput",
+      "message": "translate.testdata.comments.Commented",
+      "fields": [
+        {
+          "name": "desc",
+          "description": "Hello description.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "requiredInput",
+          "description": "Required. Input only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 5
+        },
+        {
+          "name": "inputRequired",
+          "description": "Input only. Required.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 6
+        },
+        {
+          "name": "inputOnly",
+          "description": "Input only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 7
+        },
+        {
+          "name": "thirdIgnored",
+          "description": "Required. Input only. Output only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 8
+        },
+        {
+          "name": "requiredSecondNotBehavior",
+          "description": "Required. This is a sentence with detail.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 9
+        },
+        {
+          "name": "a",
+          "type": {
+            "name": "MemberInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 10
+        },
+        {
+          "name": "glued",
+          "description": "Required.Output only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 11
+        }
+      ]
+    },
+    {
+      "name": "MemberInput",
+      "message": "translate.testdata.comments.Member",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ],
+  "unions": [
+    {
+      "name": "CommentedReqOneof",
+      "description": "Required. disallow not_set.",
+      "message": "translate.testdata.comments.Commented",
+      "oneof": "req_oneof",
+      "members": [
+        {
+          "type": "Member",
+          "number": 10
+        }
+      ]
+    }
+  ]
+}

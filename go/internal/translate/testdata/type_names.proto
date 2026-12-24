@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package translate.testdata.typenames;
+
+import "graphql/schema.proto";
+
+option (graphql.schema).type_prefix = "Lx";
+
+message Root {
+  message Inner {
+    string body = 1;
+  }
+
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_A = 1;
+  }
+
+  Renamed renamed = 1;
+  RenamedEnum renamed_enum = 2;
+  Inner inner = 3;
+  Outer outer = 4;
+  Kind kind = 5;
+}
+
+message Renamed {
+  option (graphql.object_type).name = "Custom";
+
+  string body = 1;
+}
+
+enum RenamedEnum {
+  option (graphql.enum_type).name = "CustomEnum";
+
+  RENAMED_ENUM_UNSPECIFIED = 0;
+  RENAMED_ENUM_A = 1;
+}
+
+message Outer {
+  message Inner {
+    option (graphql.object_type).name = "RenamedInner";
+
+    string value = 1;
+  }
+
+  Inner inner = 1;
+}

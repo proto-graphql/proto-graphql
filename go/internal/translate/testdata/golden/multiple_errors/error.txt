@@ -1,0 +1,4 @@
+translate.testdata.multipleerrors.BadEnum: enum has no values exposed in GraphQL; keep at least one value other than BAD_ENUM_UNSPECIFIED and ignored values
+translate.testdata.multipleerrors.BadInterface: (graphql.object_type).interface is not supported; use an object type or remove the option
+translate.testdata.multipleerrors.BadMap.labels: map fields are not supported; replace the map with a repeated message field
+translate.testdata.multipleerrors.BadOneof.count: oneof member must be a message type that becomes a GraphQL object type; move scalar or enum members out of the oneof

@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "User",
+      "message": "translate.testdata.ids.User",
+      "fields": [
+        {
+          "name": "id",
+          "description": "Required.",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "numericId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "ids",
+          "type": {
+            "name": "ID",
+            "kind": "scalar",
+            "list": true
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "unchanged",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 4
+            }
+          }
+        },
+        {
+          "name": "msgId",
+          "description": "Required.",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 5
+            }
+          }
+        },
+        {
+          "name": "nullableId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 6
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "UserInput",
+      "message": "translate.testdata.ids.User",
+      "fields": [
+        {
+          "name": "id",
+          "description": "Required.",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "numericId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "number": 2
+        },
+        {
+          "name": "ids",
+          "type": {
+            "name": "ID",
+            "kind": "scalar",
+            "list": true
+          },
+          "number": 3
+        },
+        {
+          "name": "unchanged",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 4
+        },
+        {
+          "name": "msgId",
+          "description": "Required.",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "number": 5
+        },
+        {
+          "name": "nullableId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 6
+        }
+      ]
+    }
+  ]
+}

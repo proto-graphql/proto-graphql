@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package translate.testdata.enums;
+
+import "graphql/schema.proto";
+
+message Holder {
+  Status status = 1;
+  NoUnspecified no_unspec = 2;
+  Renamed renamed = 3;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_OPEN = 1;
+  STATUS_CLOSED = 2 [(graphql.enum_value).ignore = true];
+  STATUS_NEW = 3;
+}
+
+enum NoUnspecified {
+  NO_UNSPECIFIED_FIRST = 0;
+  NO_UNSPECIFIED_SECOND = 1;
+}
+
+enum Renamed {
+  option (graphql.enum_type).name = "CustomStatus";
+
+  RENAMED_UNSPECIFIED = 0;
+  RENAMED_ACTIVE = 1;
+}

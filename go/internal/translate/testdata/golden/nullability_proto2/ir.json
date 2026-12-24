@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "M",
+      "message": "translate.testdata.proto2.M",
+      "fields": [
+        {
+          "name": "req",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "opt",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "sub",
+          "type": {
+            "name": "Sub",
+            "kind": "object"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "subOpt",
+          "type": {
+            "name": "Sub",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sub",
+      "message": "translate.testdata.proto2.Sub",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "MInput",
+      "message": "translate.testdata.proto2.M",
+      "fields": [
+        {
+          "name": "req",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "opt",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 2
+        },
+        {
+          "name": "sub",
+          "type": {
+            "name": "SubInput",
+            "kind": "input"
+          },
+          "number": 3
+        },
+        {
+          "name": "subOpt",
+          "type": {
+            "name": "SubInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 4
+        }
+      ]
+    },
+    {
+      "name": "SubInput",
+      "message": "translate.testdata.proto2.Sub",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ]
+}

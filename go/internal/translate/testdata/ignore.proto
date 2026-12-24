@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package translate.testdata.ignore;
+
+import "graphql/schema.proto";
+
+message Root {
+  string kept = 1;
+  string ignored_field = 2 [(graphql.field).ignore = true];
+  IgnoredMessage ignored_message = 3;
+  IgnoredEnum ignored_enum = 4;
+  IgnoredMessage.NotIgnored nested_ok = 5;
+  PrefixedEnum pref_enum = 6;
+  InputIgnored input_ignored = 7;
+  // Output only.
+  string output_only_input = 8;
+  // Input only.
+  string input_only_output = 9;
+
+  oneof ignored_oneof {
+    option (graphql.oneof).ignore = true;
+
+    A a = 10;
+  }
+
+  oneof partial_ignore_oneof {
+    A kept_member = 11;
+    B ignored_member = 12 [(graphql.field).ignore = true];
+  }
+}
+
+message InputIgnored {
+  option (graphql.input_type).ignore = true;
+
+  string body = 1;
+}
+
+message IgnoredMessage {
+  option (graphql.object_type).ignore = true;
+
+  string body = 1;
+
+  message NotIgnored {
+    string body = 1;
+  }
+
+  oneof ignored_nested_oneof {
+    A a = 2;
+  }
+}
+
+message A {
+  string body = 1;
+}
+
+message B {
+  int32 count = 1;
+}
+
+enum IgnoredEnum {
+  option (graphql.enum_type).ignore = true;
+
+  IGNORED_ENUM_UNSPECIFIED = 0;
+  IGNORED_ENUM_FOO = 1;
+}
+
+enum PrefixedEnum {
+  PREFIXED_ENUM_UNSPECIFIED = 0;
+  PREFIXED_ENUM_FOO = 1;
+  PREFIXED_ENUM_IGNORED = 2 [(graphql.enum_value).ignore = true];
+}

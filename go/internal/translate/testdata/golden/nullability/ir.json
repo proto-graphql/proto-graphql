@@ -1,0 +1,376 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Msg",
+      "message": "translate.testdata.nullability.Msg",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Null",
+      "message": "translate.testdata.nullability.Null",
+      "fields": [
+        {
+          "name": "reqComment",
+          "description": "Required.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "implicitScalar",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "optionalScalar",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "requiredMsg",
+          "description": "Required.",
+          "type": {
+            "name": "Msg",
+            "kind": "object"
+          },
+          "source": {
+            "protoField": {
+              "number": 4
+            }
+          }
+        },
+        {
+          "name": "plainMsg",
+          "type": {
+            "name": "Msg",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 5
+            }
+          }
+        },
+        {
+          "name": "requiredEnum",
+          "description": "Required.",
+          "type": {
+            "name": "Kind",
+            "kind": "enum"
+          },
+          "source": {
+            "protoField": {
+              "number": 6
+            }
+          }
+        },
+        {
+          "name": "plainEnum",
+          "type": {
+            "name": "Kind",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 7
+            }
+          }
+        },
+        {
+          "name": "requiredScalars",
+          "description": "Required.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "list": true
+          },
+          "source": {
+            "protoField": {
+              "number": 8
+            }
+          }
+        },
+        {
+          "name": "optionalMsgs",
+          "type": {
+            "name": "Msg",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 9
+            }
+          }
+        },
+        {
+          "name": "requiredMsgs",
+          "description": "Required.",
+          "type": {
+            "name": "Msg",
+            "kind": "object",
+            "list": true
+          },
+          "source": {
+            "protoField": {
+              "number": 10
+            }
+          }
+        },
+        {
+          "name": "explicitNullable",
+          "description": "Required.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 11
+            }
+          }
+        },
+        {
+          "name": "explicitOutputNonnull",
+          "type": {
+            "name": "Msg",
+            "kind": "object"
+          },
+          "source": {
+            "protoField": {
+              "number": 12
+            }
+          }
+        },
+        {
+          "name": "explicitNonnull",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 13
+            }
+          }
+        },
+        {
+          "name": "deprecatedInput",
+          "deprecationReason": "translate.testdata.nullability.Null.deprecated_input is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 14
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "MsgInput",
+      "message": "translate.testdata.nullability.Msg",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "NullInput",
+      "message": "translate.testdata.nullability.Null",
+      "fields": [
+        {
+          "name": "reqComment",
+          "description": "Required.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "implicitScalar",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 2
+        },
+        {
+          "name": "optionalScalar",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 3
+        },
+        {
+          "name": "requiredMsg",
+          "description": "Required.",
+          "type": {
+            "name": "MsgInput",
+            "kind": "input"
+          },
+          "number": 4
+        },
+        {
+          "name": "plainMsg",
+          "type": {
+            "name": "MsgInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 5
+        },
+        {
+          "name": "requiredEnum",
+          "description": "Required.",
+          "type": {
+            "name": "Kind",
+            "kind": "enum"
+          },
+          "number": 6
+        },
+        {
+          "name": "plainEnum",
+          "type": {
+            "name": "Kind",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 7
+        },
+        {
+          "name": "requiredScalars",
+          "description": "Required.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "list": true
+          },
+          "number": 8
+        },
+        {
+          "name": "optionalMsgs",
+          "type": {
+            "name": "MsgInput",
+            "kind": "input",
+            "list": true,
+            "nullable": true
+          },
+          "number": 9
+        },
+        {
+          "name": "requiredMsgs",
+          "description": "Required.",
+          "type": {
+            "name": "MsgInput",
+            "kind": "input",
+            "list": true
+          },
+          "number": 10
+        },
+        {
+          "name": "explicitNullable",
+          "description": "Required.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 11
+        },
+        {
+          "name": "explicitOutputNonnull",
+          "type": {
+            "name": "MsgInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 12
+        },
+        {
+          "name": "explicitNonnull",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 13
+        },
+        {
+          "name": "deprecatedInput",
+          "deprecationReason": "translate.testdata.nullability.Null.deprecated_input is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 14
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "Kind",
+      "enum": "translate.testdata.nullability.Kind",
+      "values": [
+        {
+          "name": "A",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
+    }
+  ]
+}
