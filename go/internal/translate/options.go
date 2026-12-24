@@ -1,6 +1,8 @@
 package translate
 
 import (
+	"fmt"
+	"sort"
 	"strings"
 
 	"google.golang.org/protobuf/proto"
@@ -20,6 +22,103 @@ type Options struct {
 	// marked @shareable even without (graphql.object_type).federation.shareable.
 	// Messages not used by the translated service are ignored.
 	Shareable []string
+}
+
+// OptionError describes one invalid value in Options.
+type OptionError struct {
+	// Option is "scalar" or "shareable".
+	Option string
+	// Key is the proto scalar type name for a scalar mapping or the message
+	// full name for shareable.
+	Key string
+	// Value is the value written for the option: "<proto type>=<GraphQL scalar>"
+	// for scalar, or the message full name for shareable.
+	Value string
+	// Reason explains why the value is invalid, without the "Options.Scalars:"
+	// or "Options.Shareable:" prefix.
+	Reason string
+}
+
+// ValidateOptions checks the values in opts that do not depend on a translated
+// service. It returns one error per distinct problem in deterministic order.
+func ValidateOptions(opts Options) []OptionError {
+	var problems []OptionError
+	scalarKeys := make([]string, 0, len(opts.Scalars))
+	for key := range opts.Scalars {
+		scalarKeys = append(scalarKeys, key)
+	}
+	sort.Strings(scalarKeys)
+	for _, key := range scalarKeys {
+		value := opts.Scalars[key]
+		if !strings.Contains(key, ".") && !protoScalarNames[key] {
+			problems = append(problems, OptionError{
+				Option: "scalar",
+				Key:    key,
+				Value:  key + "=" + value,
+				Reason: fmt.Sprintf("key %q is not a known proto scalar type name; use a proto scalar name or a message full name containing \".\"", key),
+			})
+		}
+		if value == "" {
+			problems = append(problems, OptionError{
+				Option: "scalar",
+				Key:    key,
+				Value:  key + "=",
+				Reason: fmt.Sprintf("value for %q is empty; provide a GraphQL scalar name", key),
+			})
+			continue
+		}
+		if reason := invalidGraphQLNameReason(value); reason != "" {
+			problems = append(problems, OptionError{
+				Option: "scalar",
+				Key:    key,
+				Value:  key + "=" + value,
+				Reason: fmt.Sprintf("value %q for %q %s; use a valid GraphQL scalar name", value, key, reason),
+			})
+		}
+	}
+	shareable := append([]string(nil), opts.Shareable...)
+	sort.Strings(shareable)
+	for i, name := range shareable {
+		if i > 0 && name == shareable[i-1] {
+			continue
+		}
+		if !validProtoFullName(name) {
+			problems = append(problems, OptionError{
+				Option: "shareable",
+				Key:    name,
+				Value:  name,
+				Reason: fmt.Sprintf("%q is not a valid proto message full name; use a fully-qualified message name such as \"package.Message\"", name),
+			})
+		}
+	}
+	return problems
+}
+
+func (e OptionError) errorKey() string {
+	if e.Option == "scalar" {
+		return fmt.Sprintf("Options.Scalars[%q]", e.Key)
+	}
+	return fmt.Sprintf("Options.Shareable[%q]", e.Key)
+}
+
+func (e OptionError) translationMessage() string {
+	if e.Option == "scalar" {
+		return "Options.Scalars: " + e.Reason
+	}
+	return "Options.Shareable: " + e.Reason
+}
+
+// validateOptions records invalid option values and builds the shareable
+// lookup used when object types are created.
+func (t *Translator) validateOptions(opts Options) {
+	for _, problem := range ValidateOptions(opts) {
+		t.addError(problem.errorKey(), "%s", problem.translationMessage())
+	}
+	for _, name := range opts.Shareable {
+		if validProtoFullName(name) {
+			t.shareableOptions[name] = true
+		}
+	}
 }
 
 // readOptions re-decodes src into dst. Descriptors compiled in-process may hold

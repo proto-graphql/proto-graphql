@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package empty.v1;
+
+option go_package = "example.com/gen/empty/v1;emptyv1";
+
+message Item {
+  string id = 1;
+}

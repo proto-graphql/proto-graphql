@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package mixed.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/mixed/v1;mixedv1";
+
+message PingRequest {}
+
+message PingResponse {
+  string message = 1;
+}
+
+message GetItemRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetItemResponse {
+  Item item = 1;
+}
+
+message Item {
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+service MixedService {
+  rpc GetItem(GetItemRequest) returns (GetItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "item", response_field: "item" }]
+    };
+  }
+}
+
+service PlainService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}

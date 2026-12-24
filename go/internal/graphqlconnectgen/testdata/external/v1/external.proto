@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package external.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/external/v1;externalv1";
+
+// A record shared with other services.
+message Shared {
+  // Stable identifier.
+  string id = 1 [(graphql.field).id = true];
+  // Required.
+  Owner owner = 2;
+  // Display name shown to users.
+  string name = 3 [(graphql.field).name = "displayName"];
+  // Optional note.
+  Note note = 4;
+}
+
+message Owner {
+  string name = 1;
+}
+
+message Note {
+  string body = 1;
+}
+
+message GetSharedRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetSharedResponse {
+  Shared shared = 1;
+}
+
+service ExternalService {
+  rpc GetShared(GetSharedRequest) returns (GetSharedResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "shared", response_field: "shared" }]
+    };
+  }
+}
