@@ -107,19 +107,26 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 	if isMutation {
 		result := orderedObject{}
 		failed := false
+		var firstFatal *graphQLError
 		var errs []*graphQLError
 		for _, cf := range cfs {
 			path := []any{cf.responseKey}
 			val, fatal, ferrs := ex.executeRootField(obj, cf, path)
-			errs = append(errs, ferrs...)
 			if fatal {
+				if !failed && len(ferrs) > 0 {
+					firstFatal = ferrs[0]
+				}
 				failed = true
 				continue
 			}
+			errs = append(errs, ferrs...)
 			result.fields = append(result.fields, orderedField{key: cf.responseKey, value: val})
 		}
 		if failed {
-			return nil, errs
+			if firstFatal != nil {
+				return nil, []*graphQLError{firstFatal}
+			}
+			return nil, nil
 		}
 		return result, errs
 	}
@@ -166,17 +173,24 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 	}
 	result := orderedObject{fields: make([]orderedField, 0, len(cfs))}
 	failed := false
+	var firstFatal *graphQLError
 	var errs []*graphQLError
 	for i, cf := range cfs {
-		errs = append(errs, slots[i].errs...)
 		if slots[i].fatal {
+			if !failed && len(slots[i].errs) > 0 {
+				firstFatal = slots[i].errs[0]
+			}
 			failed = true
 			continue
 		}
+		errs = append(errs, slots[i].errs...)
 		result.fields = append(result.fields, orderedField{key: cf.responseKey, value: slots[i].value})
 	}
 	if failed {
-		return nil, errs
+		if firstFatal != nil {
+			return nil, []*graphQLError{firstFatal}
+		}
+		return nil, nil
 	}
 	return result, errs
 }
@@ -593,12 +607,32 @@ func (inst *selInstance) isPruned() bool {
 	return false
 }
 
-func (inst *selInstance) inheritOwners(fieldNullable bool) []ownerLink {
-	if len(inst.owners) == 0 {
+// localizeOwnerLinks gives a branch its own writable copies of inherited null
+// marks. The copies start with the state fixed before the branch starts, and
+// writes in the branch never affect sibling branches.
+func localizeOwnerLinks(links []ownerLink, local map[*listOwner]*listOwner) []ownerLink {
+	if len(links) == 0 {
 		return nil
 	}
-	out := make([]ownerLink, 0, len(inst.owners))
-	for _, link := range inst.owners {
+	out := make([]ownerLink, 0, len(links))
+	for _, link := range links {
+		owner := local[link.owner]
+		if owner == nil {
+			owner = &listOwner{}
+			owner.aborted.Store(link.owner.aborted.Load())
+			local[link.owner] = owner
+		}
+		out = append(out, ownerLink{owner: owner, propagate: link.propagate})
+	}
+	return out
+}
+
+func inheritOwnerLinks(links []ownerLink, fieldNullable bool) []ownerLink {
+	if len(links) == 0 {
+		return nil
+	}
+	out := make([]ownerLink, 0, len(links))
+	for _, link := range links {
 		out = append(out, ownerLink{owner: link.owner, propagate: link.propagate && !fieldNullable})
 	}
 	return out
@@ -848,6 +882,7 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 			}()
 			var refs []childRef
 			var childInstances []*selInstance
+			localOwners := map[*listOwner]*listOwner{}
 			for pi, pidx := range g.members {
 				s := &out.slots[pi]
 				if s.done {
@@ -860,12 +895,13 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 				if parent.isPruned() {
 					continue
 				}
+				parentOwners := localizeOwnerLinks(parent.owners, localOwners)
 				if s.single != nil {
 					refs = append(refs, childRef{slot: pi, elem: -1, childIdx: len(childInstances)})
 					childInstances = append(childInstances, &selInstance{
 						obj:    *s.single,
 						path:   s.path,
-						owners: parent.inheritOwners(out.tr.Nullable),
+						owners: inheritOwnerLinks(parentOwners, out.tr.Nullable),
 					})
 					continue
 				}
@@ -879,10 +915,10 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 						var owners []ownerLink
 						if s.listOwner != nil {
 							owners = append(owners, ownerLink{owner: s.listOwner, propagate: true})
-							owners = append(owners, parent.inheritOwners(out.tr.Nullable)...)
+							owners = append(owners, inheritOwnerLinks(parentOwners, out.tr.Nullable)...)
 						} else {
 							// Nullable list elements do not null their list when they fail.
-							owners = append(owners, parent.inheritOwners(true)...)
+							owners = append(owners, inheritOwnerLinks(parentOwners, true)...)
 						}
 						childInstances = append(childInstances, &selInstance{
 							obj:    *e.single,
