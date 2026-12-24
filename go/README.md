@@ -592,7 +592,16 @@ The default scalar mapping is:
 
 Other messages become object types (and input types named `<Type>Input`).
 Only types reachable from the service's RPC declarations and resolved entities
-are emitted. Field and message names default to the proto JSON/camelCase names;
+are emitted. Fields whose message or enum type is ignored are omitted from the
+affected generated types: input fields, query and object-field arguments, BatchGet
+request fields, and the fields of a message used as an input type all use the
+same rule for ignored input types, and output object types use it for ignored
+output types. `(graphql.input_type).ignore` affects only the input side; the
+message still becomes an object type when used in output. A field named
+explicitly by `bindings.request_field`, `batch.key_field`, `response_field`, or
+`batch.entity_field` must be exposed on the required side and is a generation
+error when the field or its type is ignored. Field and message names default to
+the proto JSON/camelCase names;
 `(graphql.field).name` and `(graphql.object_type).name` override them (oneof
 member fields that become union members have no field name, so
 `(graphql.field).name` does not apply there), and
@@ -742,7 +751,9 @@ enum Status {
 
 Setting more than one member of the same oneof in an input is a runtime error.
 `(graphql.object_type).squash_union = true` turns a message whose fields are
-all in exactly one oneof into a union at the message name. See
+all in exactly one oneof into a union at the message name. It is an output-type
+option: a message reached only as an input type still becomes a normal input
+type, and `squash_union` does not apply there. See
 [`proto/graphql/schema.proto`](../proto/graphql/schema.proto) for all options
 and their comments.
 
@@ -994,6 +1005,11 @@ have no `extensions`.
   `(graphql.object_type).ignore`, `(graphql.schema).ignore`, or (for request
   messages) `(graphql.input_type).ignore` is a generation error, regardless of
   the resolver parent and response form.
+- Fields whose type is ignored are omitted on the affected side; arguments,
+  input fields, and request-message fields share the same rule for ignored
+  input types. A field named by `bindings.request_field`, `batch.key_field`,
+  `response_field`, or `batch.entity_field` must be exposed and is a generation
+  error when its field or type is ignored.
 - `(graphql.field).skip_resolver = true` is a generation error when the field is
   exposed in the output schema as an object field, union member, `response_field`
   target, federation key or reference field, or `batch.entity_field`. This
