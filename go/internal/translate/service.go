@@ -476,6 +476,10 @@ func (t *Translator) resolveResponse(j *resolverJob) (ir.TypeRef, int32, bool, b
 			t.addError(ref, "%s: response_field %q on %s refers to a field with (graphql.field).federation.reference, which is not supported as response_field; remove response_field to return the whole response", ref, responseField, j.response.FullName())
 			return ir.TypeRef{}, 0, false, false
 		}
+		if t.fieldOptions(fd).GetSkipResolver() {
+			t.addSkipResolverError(fd)
+			return ir.TypeRef{}, 0, false, false
+		}
 		f, ok := t.AddOutputField(fd)
 		if !ok {
 			t.addError(ref, "%s: response field %q on %s cannot be translated as an output field; choose another response_field or remove it", ref, responseField, j.response.FullName())

@@ -506,6 +506,9 @@ func (t *Translator) validateBatchFields(ref string, request, response protorefl
 		} else if !ef.IsList() || ef.IsMap() || (ef.Kind() != protoreflect.MessageKind && ef.Kind() != protoreflect.GroupKind) {
 			report("%s: batch.entity_field %q on %s must be a repeated message field; set batch.entity_field to one", ref, b.GetEntityField(), response.FullName())
 		} else {
+			if t.fieldOptions(ef).GetSkipResolver() {
+				t.addSkipResolverError(ef)
+			}
 			entityFd = ef
 			entityMsg = ef.Message()
 		}

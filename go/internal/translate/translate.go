@@ -723,6 +723,10 @@ func (t *Translator) oneofMembers(unionFull, unionName string, od protoreflect.O
 		if isInputOnlyField(fd) || t.isIgnoredField(fd) {
 			continue
 		}
+		if t.fieldOptions(fd).GetSkipResolver() {
+			t.addSkipResolverError(fd)
+			continue
+		}
 		t.validateFieldReference(fd)
 		fieldFull := string(fd.FullName())
 		if fd.IsMap() {

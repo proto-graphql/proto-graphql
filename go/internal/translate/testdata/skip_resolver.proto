@@ -27,3 +27,89 @@ message PlainRoot {
 message UnreachableMessage {
   string value = 1 [(graphql.field).skip_resolver = true];
 }
+
+message OneofMemberRoot {
+  oneof choice {
+    OneofFirst first = 1 [(graphql.field).skip_resolver = true];
+    OneofSecond second = 2;
+  }
+}
+
+message OneofFirst {
+  string body = 1;
+}
+
+message OneofSecond {
+  string body = 1;
+}
+
+message SquashUnionRoot {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    SquashFirst first = 1 [(graphql.field).skip_resolver = true];
+    SquashSecond second = 2;
+  }
+}
+
+message SquashFirst {
+  string body = 1;
+}
+
+message SquashSecond {
+  string body = 1;
+}
+
+message ReferenceRoot {
+  string author_id = 1 [(graphql.field) = {
+    id: true
+    skip_resolver: true
+    federation: { reference: { type: "ExternalUser" key: "id" name: "author" } }
+  }];
+}
+
+message ResponseFieldRequest {}
+
+message ResponseFieldResponse {
+  string body = 1 [(graphql.field).skip_resolver = true];
+}
+
+service ResponseFieldSkipService {
+  rpc Get(ResponseFieldRequest) returns (ResponseFieldResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get", response_field: "body" }] };
+  }
+}
+
+message BatchParent {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message BatchParentGetRequest {}
+
+message BatchParentGetResponse {
+  BatchParent parent = 1;
+}
+
+message BatchEntityRequest {
+  repeated string parent_ids = 1 [(graphql.field).id = true];
+}
+
+message BatchEntityResponse {
+  repeated BatchParent parents = 1 [(graphql.field).skip_resolver = true];
+}
+
+service BatchEntitySkipService {
+  rpc GetParent(BatchParentGetRequest) returns (BatchParentGetResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "parent" }] };
+  }
+  rpc GetParents(BatchEntityRequest) returns (BatchEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "parent_ids" entity_field: "parents" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchParent"
+        field: "parents"
+        bindings: [{ request_field: "parent_ids", parent_field: "id" }]
+      }]
+    };
+  }
+}

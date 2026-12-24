@@ -392,6 +392,21 @@ func TestTypesGolden(t *testing.T) {
 			outputs: []string{p + "skipresolver.PlainRoot"},
 		},
 		{
+			name:    "skip_resolver_oneof_member",
+			outputs: []string{p + "skipresolver.OneofMemberRoot"},
+			wantErr: true,
+		},
+		{
+			name:    "skip_resolver_squash_union_member",
+			outputs: []string{p + "skipresolver.SquashUnionRoot"},
+			wantErr: true,
+		},
+		{
+			name:    "skip_resolver_reference",
+			outputs: []string{p + "skipresolver.ReferenceRoot"},
+			wantErr: true,
+		},
+		{
 			name:    "enum_empty",
 			outputs: []string{p + "enumempty.Root"},
 			inputs:  []string{p + "enumempty.Root"},
@@ -582,6 +597,8 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_err_response_kind", service: errPkg + "ResponseKindErrorsService", wantErr: true},
 		{name: "service_err_oneof_binding_duplicate", service: errPkg + "DuplicateOneofBindingService", wantErr: true},
 		{name: "service_err_overlap", service: errPkg + "OverlapService", wantErr: true},
+		{name: "skip_resolver_response_field", service: "translate.testdata.skipresolver.ResponseFieldSkipService", wantErr: true},
+		{name: "skip_resolver_batch_entity_field", service: "translate.testdata.skipresolver.BatchEntitySkipService", wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
