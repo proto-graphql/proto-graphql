@@ -11,5 +11,6 @@ require (
 
 require (
 	github.com/agnivade/levenshtein v1.2.2 // indirect
+	github.com/coder/websocket v1.8.15 // indirect
 	golang.org/x/sync v0.8.0 // indirect
 )

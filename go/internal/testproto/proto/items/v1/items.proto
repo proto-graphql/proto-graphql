@@ -79,7 +79,7 @@ message Item {
   repeated Detail detail_list = 31;
   repeated string tags = 32;
   repeated int64 scores = 33;
-  optional string opt = 34 [(graphql.field) = {output_nullability: NON_NULL}];
+  optional string opt = 34;
   oneof choice {
     Money money = 35;
     Detail detail_choice = 36;

@@ -1370,7 +1370,7 @@ const file_items_v1_items_proto_rawDesc = "" +
 	"\x05Email\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\"\x1f\n" +
 	"\x05Phone\x12\x16\n" +
-	"\x06number\x18\x01 \x01(\tR\x06number\"\xba\v\n" +
+	"\x06number\x18\x01 \x01(\tR\x06number\"\xb2\v\n" +
 	"\x04Item\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\x12\x10\n" +
 	"\x03i32\x18\x02 \x01(\x05R\x03i32\x12\x10\n" +
@@ -1406,8 +1406,8 @@ const file_items_v1_items_proto_rawDesc = "" +
 	"\vdetail_list\x18\x1f \x03(\v2\x10.items.v1.DetailR\n" +
 	"detailList\x12\x12\n" +
 	"\x04tags\x18  \x03(\tR\x04tags\x12\x16\n" +
-	"\x06scores\x18! \x03(\x03R\x06scores\x12\x1d\n" +
-	"\x03opt\x18\" \x01(\tB\x06\u0080\x01\x02X\x02H\x01R\x03opt\x88\x01\x01\x12'\n" +
+	"\x06scores\x18! \x03(\x03R\x06scores\x12\x15\n" +
+	"\x03opt\x18\" \x01(\tH\x01R\x03opt\x88\x01\x01\x12'\n" +
 	"\x05money\x18# \x01(\v2\x0f.items.v1.MoneyH\x00R\x05money\x127\n" +
 	"\rdetail_choice\x18$ \x01(\v2\x10.items.v1.DetailH\x00R\fdetailChoice\x12+\n" +
 	"\acontent\x18% \x01(\v2\x11.items.v1.ContentR\acontent\x12%\n" +

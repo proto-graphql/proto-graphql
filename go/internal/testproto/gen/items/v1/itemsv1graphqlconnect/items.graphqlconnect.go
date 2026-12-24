@@ -999,7 +999,8 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "name": "opt",
           "type": {
             "name": "String",
-            "kind": "scalar"
+            "kind": "scalar",
+            "nullable": true
           },
           "source": {
             "protoField": {
