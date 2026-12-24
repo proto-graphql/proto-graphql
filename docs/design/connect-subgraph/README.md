@@ -242,10 +242,12 @@ flowchart LR
 - **GraphQL に出る条件**: 宣言が 1 件以上ある RPC だけが出る。宣言が無い RPC は出ない。
 - **引数**: 親からの受け渡しで埋めなかった request の field が、引数になる。親の型が Mutation のときだけ、request の全体を 1 つの入力の引数にする。
 - **親の型が Query か Mutation**: 親からの受け渡しは書けない。
-- **戻り値**: 既定は response の全体である。取り出す field を書くと、その field が戻り値になる。
+- **戻り値**: 既定は response の全体である。取り出す field を書くと、その field が戻り値になる。BatchGet 形の RPC を型の field にする場合だけは別で、下の項目のとおりである。
 - **その service に無い型を親の型にする**: 親からの受け渡しが必須である。省くとエラーになる。その型のキーが、受け渡しの渡す元から決まるからである。
 - **BatchGet 形の RPC を型の field にする**: キーの一覧の field を、親の field に結ぶ。渡す先の field は、BatchGet 形の RPC の宣言と、親からの受け渡しの両方に書く。2 つが違うとエラーになる。runtime は、同じ階層の親をまとめて 1 回で呼び、結果をキーで照合して親ごとに分ける。
+- **BatchGet 形の RPC を型の field にしたときの戻り値**: 結果の一覧から、キーで照合したものである。戻り値の取り出しは書けず、書くとエラーになる。
 - **1 つのキーに複数件を返す BatchGet 形の RPC**: 型の field に使える。field は list になる。1 つのキーに 1 件を返す RPC なら、field は単一の値になる。
+- **キーに合う結果が無い親**: 単一の値の field は null を返し、list の field は空の list を返す。JS 版の runtime と同じ振る舞いである。
 - **BatchGet 形でない RPC を型の field にする**: runtime は親ごとに 1 回呼ぶ。親が N 件あれば、RPC も N 回になる。
 - **空の request と response**: request が空の message なら引数は無い。response が空の message なら、戻り値は常に真の真偽値になる。
 - **streaming の RPC**: 対象外である。宣言を書くとエラーになる。
@@ -371,6 +373,7 @@ Federation では、同じ名前の型を複数の subgraph が定義するに�
 
 ### 制約
 
+- **entity を解決する RPC は、1 つのキーに 1 件を返すものに限る。** 1 つのキーに複数件を返す BatchGet 形の RPC を指定すると、エラーになる。
 - **entity の解決には BatchGet 形の RPC が必須である。** 1 件ずつ取る RPC しか無い service は、BatchGet 形の RPC を足す必要がある。
 - **entity を返せる service は 1 つである。** キーを持つ message を、その解決の RPC を持たない service が返すと、エラーになる。
 - **複合キーは扱わない。**
@@ -397,7 +400,7 @@ scalar の対応は、JS 版の既定の表（protobuf-es 用）と同じにす�
 
 enum、message、oneof の変換も、JS 版の規則（[型の対応の文書](https://github.com/proto-graphql/proto-graphql-js/tree/main/docs/type-mapping)）のままである。
 
-符号なしの 32-bit の整数の値が、`Int` の範囲（2147483647 まで）を超えた場合は、その field が実行時のエラーになる。JS の GraphQL の実装（graphql-js）が、範囲を超えた `Int` の値をエラーにするのと同じ振る舞いである。
+`Int` に対応する型の値が、`Int` の範囲（2147483647 まで）を超えた場合は、その field が実行時のエラーになる。範囲を超えうるのは、uint32、fixed32、その 2 つの wrapper の型である。JS の GraphQL の実装（graphql-js）が、範囲を超えた `Int` の値をエラーにするのと同じ振る舞いである。
 
 custom scalar（`Int64`、`Byte`、`DateTime` など）の値の変換は、mount のときに scalar ごとに登録する。JS 版が scalar の実装を利用者に登録させるのと、同じ構造である。runtime は、次の標準の変換を同梱する。
 
@@ -433,6 +436,8 @@ flowchart LR
 - BatchGet 形の RPC の宣言に、必須の項目が欠けている
 - entity を解決する RPC が BatchGet 形でない、または照合に使うキーの field が entity のキーの field と違う
 - BatchGet 形の RPC を型の field にする宣言で、渡す先の field がキーの一覧の field と違う
+- BatchGet 形の RPC を型の field にする宣言に、親からの受け渡しが無い、または戻り値の取り出しがある
+- 1 つのキーに複数件を返す BatchGet 形の RPC を、entity を解決する RPC に指定している
 
 **コード生成で分かる誤り（service 1 つ分の subgraph を組み立てて分かるもの）**
 
@@ -541,11 +546,11 @@ flowchart LR
 | 項目 | 省略したときの既定値 |
 |---|---|
 | `resolvers.field` | RPC 名の camelCase |
-| `resolvers.response_field` | response の全体 |
+| `resolvers.response_field` | response の全体（BatchGet 形の field では書けない） |
 | `resolvers.bindings` | 無し（すべて引数になる） |
 | 参照の field の nullability | null を許す |
 
-`resolvers.bindings` を省略できるのは、親の型が Query・Mutation・その service の型のときである。その service に無い型を親の型にする宣言では、省略できない。
+`resolvers.bindings` を省略できるのは、親の型が Query・Mutation・その service の型のときである。その service に無い型を親の型にする宣言と、BatchGet 形の RPC を型の field にする宣言では、省略できない。
 
 そのほかの注意点は次のとおり。
 
@@ -572,7 +577,6 @@ flowchart LR
 | 変換結果の形式 | plugin と runtime の実装 |
 | 宣言する Federation のバージョン | スキーマの先頭の宣言 |
 | 標準の変換の細かい書式 | scalar の値の変換の実装 |
-| BatchGet 形の field での、戻り値の取り出しの扱い | 型の field の規則の確定 |
 | JS 版との適合テストの形 | 2 つの実装のずれの検査 |
 
 適合テストは、同じ proto から、Go 版と JS 版が同じスキーマと同じ実行結果を出すことを確かめるテストを指す。
