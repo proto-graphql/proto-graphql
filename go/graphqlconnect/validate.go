@@ -627,8 +627,10 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 				}
 				v.checkTypeRef(arg.Type, fd, actx)
 				v.checkScalarUsage(arg.Type, fd, actx)
-				if err := checkOneofConflict(fd, selectedOneofs, "argument "+arg.Name); err != nil {
-					v.addError("%s: %v", actx, err)
+				if od := fd.ContainingOneof(); od != nil && !od.IsSynthetic() {
+					if _, ok := selectedOneofs[od.FullName()]; !ok {
+						selectedOneofs[od.FullName()] = fd.Number()
+					}
 				}
 			}
 		}

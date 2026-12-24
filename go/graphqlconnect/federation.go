@@ -250,67 +250,6 @@ func (ex *executor) fillRequestBindings(reqMsg protoreflect.Message, parent obje
 	return nil
 }
 
-func (c *compiled) protoFieldToInput(msg protoreflect.Message, fd protoreflect.FieldDescriptor, tr ir.TypeRef) (any, error) {
-	if fd.IsList() {
-		if !tr.List {
-			return nil, fmt.Errorf("GraphQL type is not a list, but proto field %s is repeated", fd.FullName())
-		}
-		list := msg.Get(fd).List()
-		out := make([]any, 0, list.Len())
-		elemType := tr
-		elemType.List = false
-		elemType.Nullable = false
-		for i := 0; i < list.Len(); i++ {
-			v, err := c.singleProtoToInput(fd, list.Get(i), elemType)
-			if err != nil {
-				return nil, fmt.Errorf("[%d]: %w", i, err)
-			}
-			out = append(out, v)
-		}
-		return out, nil
-	}
-	if tr.List {
-		return nil, fmt.Errorf("GraphQL type is a list, but proto field %s is not repeated", fd.FullName())
-	}
-	return c.singleProtoToInput(fd, msg.Get(fd), tr)
-}
-
-func (c *compiled) singleProtoToInput(fd protoreflect.FieldDescriptor, v protoreflect.Value, tr ir.TypeRef) (any, error) {
-	switch tr.Kind {
-	case ir.KindScalar:
-		out, err := c.encodeScalar(tr, makeProtoValue(fd, v))
-		if err != nil {
-			return nil, err
-		}
-		if out == nil {
-			return nil, nil
-		}
-		return normalizeInputValue(out), nil
-	case ir.KindEnum:
-		if fd.Kind() != protoreflect.EnumKind {
-			return nil, fmt.Errorf("proto field %s is not an enum", fd.FullName())
-		}
-		e := c.enums[tr.Name]
-		if e == nil {
-			return nil, fmt.Errorf("enum %q is not defined", tr.Name)
-		}
-		n := int32(v.Enum())
-		for _, ignored := range e.Ignored {
-			if ignored == n {
-				return nil, fmt.Errorf("enum %s value number %d is ignored", tr.Name, n)
-			}
-		}
-		for _, val := range e.Values {
-			if val.Number == n {
-				return val.Name, nil
-			}
-		}
-		return nil, fmt.Errorf("enum %s has no value number %d", tr.Name, n)
-	default:
-		return nil, fmt.Errorf("unsupported binding type kind %s", tr.Kind)
-	}
-}
-
 func copyProtoFieldValue(dst protoreflect.Message, dstFD protoreflect.FieldDescriptor, src protoreflect.Message, srcFD protoreflect.FieldDescriptor) error {
 	if srcFD.IsList() {
 		if !dstFD.IsList() {
@@ -579,7 +518,6 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 	}
 	type chunkOutcome struct {
 		chunk      []string
-		chunkSet   map[string]bool
 		minParent  int
 		byToken    map[string][]protoreflect.Message
 		ferr       *fieldError
@@ -588,20 +526,29 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 		panicValue any
 		panicStack []byte
 	}
-	var chunks []*chunkOutcome
-	for _, chunk := range chunkKeys(uniqueTokens, b.MaxBatchSize) {
-		chunkSet := map[string]bool{}
-		for _, tok := range chunk {
-			chunkSet[tok] = true
+	tokenMinParent := map[string]int{}
+	for i := range keys {
+		if !keys[i].hasKey {
+			continue
 		}
+		if cur, ok := tokenMinParent[keys[i].token]; !ok || i < cur {
+			tokenMinParent[keys[i].token] = i
+		}
+	}
+	var chunks []*chunkOutcome
+	chunkByToken := map[string]*chunkOutcome{}
+	for _, chunk := range chunkKeys(uniqueTokens, b.MaxBatchSize) {
 		minParent := -1
-		for i := range keys {
-			if keys[i].hasKey && chunkSet[keys[i].token] {
-				minParent = i
-				break
+		for _, tok := range chunk {
+			if p := tokenMinParent[tok]; minParent < 0 || p < minParent {
+				minParent = p
 			}
 		}
-		chunks = append(chunks, &chunkOutcome{chunk: chunk, chunkSet: chunkSet, minParent: minParent})
+		co := &chunkOutcome{chunk: chunk, minParent: minParent}
+		chunks = append(chunks, co)
+		for _, tok := range chunk {
+			chunkByToken[tok] = co
+		}
 	}
 	var wg sync.WaitGroup
 	for _, co := range chunks {
@@ -650,44 +597,35 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 		}
 		panic(panicWithStack{value: co.panicValue, stack: co.panicStack})
 	}
-	for _, co := range chunks {
+	for i := range keys {
+		if keys[i].err != nil || !keys[i].hasKey {
+			continue
+		}
+		co := chunkByToken[keys[i].token]
 		if co.ferr != nil {
-			for i := range keys {
-				if keys[i].err == nil && keys[i].hasKey && co.chunkSet[keys[i].token] {
-					keys[i].err = co.ferr
-				}
-			}
+			keys[i].err = co.ferr
 			continue
 		}
 		if co.localErr != nil {
-			for i := range keys {
-				if keys[i].err == nil && keys[i].hasKey && co.chunkSet[keys[i].token] {
-					keys[i].err = &fieldError{message: prefixPath(paths[i], co.localErr.Error())}
-				}
-			}
+			keys[i].err = &fieldError{message: prefixPath(paths[i], co.localErr.Error())}
 			continue
 		}
-		for i := range keys {
-			if keys[i].err != nil || !keys[i].hasKey || !co.chunkSet[keys[i].token] {
-				continue
+		matches := co.byToken[keys[i].token]
+		if b.Group {
+			out := make([]any, 0, len(matches))
+			for _, m := range matches {
+				out = append(out, objectValue{msg: m, typeName: irField.Type.Name})
 			}
-			matches := co.byToken[keys[i].token]
-			if b.Group {
-				out := make([]any, 0, len(matches))
-				for _, m := range matches {
-					out = append(out, objectValue{msg: m, typeName: irField.Type.Name})
-				}
-				keys[i].result = out
-				continue
-			}
-			switch len(matches) {
-			case 0:
-				keys[i].result = nil
-			case 1:
-				keys[i].result = objectValue{msg: matches[0], typeName: irField.Type.Name}
-			default:
-				keys[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("multiple entities returned for key %q", keys[i].token))}
-			}
+			keys[i].result = out
+			continue
+		}
+		switch len(matches) {
+		case 0:
+			keys[i].result = nil
+		case 1:
+			keys[i].result = objectValue{msg: matches[0], typeName: irField.Type.Name}
+		default:
+			keys[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("multiple entities returned for key %q", keys[i].token))}
 		}
 	}
 	for i := range keys {
@@ -857,7 +795,6 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 		}
 		type chunkOutcome struct {
 			chunk      []string
-			chunkSet   map[string]bool
 			minParent  int
 			byToken    map[string][]protoreflect.Message
 			ferr       *fieldError
@@ -866,19 +803,26 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 			panicValue any
 			panicStack []byte
 		}
-		var chunks []*chunkOutcome
-		for _, chunk := range chunkKeys(uniqueTokens, resolver.Batch.MaxBatchSize) {
-			chunkSet := map[string]bool{}
-			for _, tok := range chunk {
-				chunkSet[tok] = true
+		tokenMinParent := map[string]int{}
+		for _, occ := range occs {
+			if cur, ok := tokenMinParent[occ.token]; !ok || occ.parent < cur {
+				tokenMinParent[occ.token] = occ.parent
 			}
+		}
+		var chunks []*chunkOutcome
+		chunkByToken := map[string]*chunkOutcome{}
+		for _, chunk := range chunkKeys(uniqueTokens, resolver.Batch.MaxBatchSize) {
 			minParent := -1
-			for _, occ := range occs {
-				if chunkSet[occ.token] && (minParent < 0 || occ.parent < minParent) {
-					minParent = occ.parent
+			for _, tok := range chunk {
+				if p := tokenMinParent[tok]; minParent < 0 || p < minParent {
+					minParent = p
 				}
 			}
-			chunks = append(chunks, &chunkOutcome{chunk: chunk, chunkSet: chunkSet, minParent: minParent})
+			co := &chunkOutcome{chunk: chunk, minParent: minParent}
+			chunks = append(chunks, co)
+			for _, tok := range chunk {
+				chunkByToken[tok] = co
+			}
 		}
 		var wg sync.WaitGroup
 		for _, co := range chunks {
@@ -927,44 +871,35 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 			}
 			panic(panicWithStack{value: co.panicValue, stack: co.panicStack})
 		}
-		for _, co := range chunks {
+		for _, occ := range occs {
+			if states[occ.parent].err != nil {
+				continue
+			}
+			co := chunkByToken[occ.token]
 			if co.ferr != nil {
-				for _, occ := range occs {
-					if co.chunkSet[occ.token] && states[occ.parent].err == nil {
-						states[occ.parent].err = co.ferr
-					}
-				}
+				states[occ.parent].err = co.ferr
 				continue
 			}
 			if co.localErr != nil {
-				for _, occ := range occs {
-					if co.chunkSet[occ.token] && states[occ.parent].err == nil {
-						states[occ.parent].err = &fieldError{message: prefixPath(paths[occ.parent], co.localErr.Error())}
-					}
-				}
+				states[occ.parent].err = &fieldError{message: prefixPath(paths[occ.parent], co.localErr.Error())}
 				continue
 			}
-			for _, occ := range occs {
-				if !co.chunkSet[occ.token] || states[occ.parent].err != nil {
-					continue
+			matches := co.byToken[occ.token]
+			switch len(matches) {
+			case 0:
+			case 1:
+				obj := objectValue{msg: matches[0], typeName: targetName}
+				if occ.elem < 0 {
+					states[occ.parent].scalar = obj
+				} else {
+					states[occ.parent].items[occ.elem] = obj
 				}
-				matches := co.byToken[occ.token]
-				switch len(matches) {
-				case 0:
-				case 1:
-					obj := objectValue{msg: matches[0], typeName: targetName}
-					if occ.elem < 0 {
-						states[occ.parent].scalar = obj
-					} else {
-						states[occ.parent].items[occ.elem] = obj
-					}
-				default:
-					msg := fmt.Sprintf("multiple entities returned for key %q", occ.token)
-					if occ.elem < 0 {
-						states[occ.parent].err = &fieldError{message: prefixPath(paths[occ.parent], msg)}
-					} else if states[occ.parent].items[occ.elem] == nil {
-						states[occ.parent].items[occ.elem] = listElementError{err: errors.New(msg)}
-					}
+			default:
+				msg := fmt.Sprintf("multiple entities returned for key %q", occ.token)
+				if occ.elem < 0 {
+					states[occ.parent].err = &fieldError{message: prefixPath(paths[occ.parent], msg)}
+				} else if states[occ.parent].items[occ.elem] == nil {
+					states[occ.parent].items[occ.elem] = listElementError{err: errors.New(msg)}
 				}
 			}
 		}
@@ -1115,7 +1050,6 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 	type chunkTask struct {
 		group      *entityGroup
 		chunk      []string
-		chunkSet   map[string]bool
 		minRep     int
 		byToken    map[string][]protoreflect.Message
 		ferr       *fieldError
@@ -1125,20 +1059,29 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 		panicStack []byte
 	}
 	var tasks []*chunkTask
+	taskByGroupToken := map[*entityGroup]map[string]*chunkTask{}
 	for _, group := range groups {
-		for _, chunk := range chunkKeys(group.uniqueOrder, group.resolver.Batch.MaxBatchSize) {
-			chunkSet := map[string]bool{}
-			for _, tok := range chunk {
-				chunkSet[tok] = true
+		tokenMinRep := map[string]int{}
+		for _, entry := range group.entries {
+			if cur, ok := tokenMinRep[entry.token]; !ok || entry.repIndex < cur {
+				tokenMinRep[entry.token] = entry.repIndex
 			}
+		}
+		byToken := map[string]*chunkTask{}
+		for _, chunk := range chunkKeys(group.uniqueOrder, group.resolver.Batch.MaxBatchSize) {
 			minRep := -1
-			for _, entry := range group.entries {
-				if chunkSet[entry.token] && (minRep < 0 || entry.repIndex < minRep) {
-					minRep = entry.repIndex
+			for _, tok := range chunk {
+				if rep := tokenMinRep[tok]; minRep < 0 || rep < minRep {
+					minRep = rep
 				}
 			}
-			tasks = append(tasks, &chunkTask{group: group, chunk: chunk, chunkSet: chunkSet, minRep: minRep})
+			task := &chunkTask{group: group, chunk: chunk, minRep: minRep}
+			tasks = append(tasks, task)
+			for _, tok := range chunk {
+				byToken[tok] = task
+			}
 		}
+		taskByGroupToken[group] = byToken
 	}
 	var wg sync.WaitGroup
 	for _, task := range tasks {
@@ -1187,11 +1130,10 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 		}
 		panic(panicWithStack{value: task.panicValue, stack: task.panicStack})
 	}
-	for _, task := range tasks {
-		for _, entry := range task.group.entries {
-			if !task.chunkSet[entry.token] {
-				continue
-			}
+	for _, group := range groups {
+		byToken := taskByGroupToken[group]
+		for _, entry := range group.entries {
+			task := byToken[entry.token]
 			repPath := appendPath(path, entry.repIndex)
 			if task.ferr != nil {
 				repErrs[entry.repIndex] = append(repErrs[entry.repIndex], errAt(repPath, task.ferr.message, task.ferr.extensions))
@@ -1208,7 +1150,7 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 			case 0:
 				results[entry.repIndex] = nil
 			case 1:
-				results[entry.repIndex] = objectValue{msg: matches[0], typeName: task.group.obj.Name}
+				results[entry.repIndex] = objectValue{msg: matches[0], typeName: group.obj.Name}
 			default:
 				repErrs[entry.repIndex] = append(repErrs[entry.repIndex], errAt(repPath, prefixPath(repPath, fmt.Sprintf("multiple entities returned for key %q", entry.token)), nil))
 				results[entry.repIndex] = nil
