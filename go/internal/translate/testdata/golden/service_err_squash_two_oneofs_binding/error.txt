@@ -1,0 +1,1 @@
+translate.testdata.oneofinputerrors.SquashTwoOneofsBindingRequest: squash_union requires exactly one non-synthetic oneof, found 2; declare one oneof containing every field or remove squash_union

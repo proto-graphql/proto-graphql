@@ -206,3 +206,23 @@ message SquashSelf {
     SquashBlog blog = 2;
   }
 }
+
+message InterfaceMember {
+  option (graphql.object_type).interface = true;
+
+  string id = 1;
+}
+
+message OneofInterfaceOnly {
+  oneof choice {
+    InterfaceMember member = 1;
+  }
+}
+
+message SquashInterfaceOnly {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    InterfaceMember member = 1;
+  }
+}

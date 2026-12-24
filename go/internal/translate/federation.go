@@ -565,6 +565,9 @@ func (t *Translator) addEntityRoot(md protoreflect.MessageDescriptor) {
 
 func (t *Translator) collectEntityResolver(md protoreflect.MethodDescriptor, rpcOpts *graphqlpb.GraphqlRpcOptions) {
 	ref := string(md.FullName())
+	if t.objectTypeOptions(md.Input()).GetSquashUnion() {
+		t.squashOneof(md.Input())
+	}
 	b := rpcOpts.GetBatch()
 	if b == nil {
 		t.addError(ref, "%s: (graphql.rpc).federation.entity_resolver requires (graphql.rpc).batch; declare batch with key_field, entity_field, and entity_key", ref)
