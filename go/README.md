@@ -867,7 +867,8 @@ Execution and grouping:
 - Root `Query` fields and sibling fields at the same level are resolved
   concurrently: separate RPC fields call their RPCs in parallel.
 - Root `Mutation` fields run serially in document order, including completing
-  descendants of one field before starting the next.
+  descendants of one field before starting the next. If an earlier field makes
+  `data` null, later root fields still run.
 - For a regular RPC field on an object type, the runtime calls the RPC once per
   parent object (concurrently across parents).
 - A batch RPC field groups all parents at the same field position (including
@@ -924,12 +925,23 @@ Output conversion happens per field and follows GraphQL null propagation: a
 failed non-null field nulls its nearest nullable parent, up to the whole
 `data` becoming `null` for a non-null root field. When a position becomes null
 because of a non-null failure below it, only the first error in response order
-that caused the null is reported for that position; errors at positions that
-did not become null are all reported. Errors are ordered by walking the
+among the failures that propagated to that position is reported for it, and
+errors under the nulled position are dropped. If `data` becomes `null`, only
+the first error in response order that propagated to the root is reported;
+other errors, including errors at nullable root fields that became null on
+their own, are not reported. Unless `data` becomes null, errors from separate
+failing positions are reported in response order, with each nulled position
+contributing only its first causal error. Errors are ordered by walking the
 response in selection order (fields in selection order, list elements by
-index; `_entities` in representation order). Fields under a position that
-became null are not resolved and make no RPCs, but RPCs already in flight for
-other fields are not stopped. Runtime conversion errors have no `extensions`.
+index; `_entities` in representation order).
+
+Fields under a position that became null are not resolved and make no RPCs.
+RPCs already in flight for other fields are not stopped, and in a `Mutation`
+the remaining root fields still run in order even after an earlier field makes
+`data` null. The response, errors (count, order, and `path`), and the RPC
+calls (procedures, keys, and chunks) are deterministic: they depend on the
+query and data, not on concurrent completion order. Runtime conversion errors
+have no `extensions`.
 
 - `Int`: input must be an integer in the 32-bit signed range (`-2147483648` to
   `2147483647`); a negative value cannot be stored in an unsigned proto field.
