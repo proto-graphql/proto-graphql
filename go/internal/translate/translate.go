@@ -223,6 +223,7 @@ func (t *Translator) Build() (*ir.Subgraph, error) {
 	t.addNameValidationErrors()
 	t.addCollisionErrors()
 	t.flushSkipResolverErrors()
+	t.checkInhabitableInputs()
 	if err := t.err(); err != nil {
 		return nil, err
 	}
@@ -941,9 +942,6 @@ func (t *Translator) addSquashInputMessage(m protoreflect.MessageDescriptor) {
 		return
 	}
 	fields, members := t.oneofInputFields(od)
-	if len(fields) == 0 {
-		t.addError(full, "%s: squash_union input type %q has no input fields; keep at least one oneof member exposed as input or ignore the whole message", full, name)
-	}
 	t.checkDuplicateNames("input field", name, full, members)
 	in.Fields = fields
 }
@@ -1032,6 +1030,97 @@ func (t *Translator) oneofExposesInput(od protoreflect.OneofDescriptor) bool {
 		return false
 	}
 	return t.oneofHasInputMembers(od)
+}
+
+func (t *Translator) checkInhabitableInputs() {
+	inputs := make(map[string]*ir.Input, len(t.inputs)+len(t.oneofInputs))
+	for _, in := range t.inputs {
+		inputs[in.Name] = in
+	}
+	for _, in := range t.oneofInputs {
+		inputs[in.Name] = in
+	}
+	names := make([]string, 0, len(inputs))
+	for name := range inputs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	inhabitable := map[string]bool{}
+	// A OneOf Input Object with no fields can be registered while its member
+	// conversion fails; its error is already reported, so it must not seed a
+	// second inhabitable-cycle error.
+	for _, name := range names {
+		in := inputs[name]
+		if in.OneOf && len(in.Fields) == 0 {
+			inhabitable[name] = true
+		}
+	}
+	typeInhabitable := func(tr ir.TypeRef) bool {
+		if tr.List {
+			return true
+		}
+		switch tr.Kind {
+		case ir.KindScalar, ir.KindEnum:
+			return true
+		case ir.KindInput:
+			ok, known := inhabitable[tr.Name]
+			if !known {
+				if _, exists := inputs[tr.Name]; !exists {
+					return true
+				}
+			}
+			return ok
+		default:
+			return true
+		}
+	}
+	for {
+		changed := false
+		for _, name := range names {
+			if inhabitable[name] {
+				continue
+			}
+			in := inputs[name]
+			ok := !in.OneOf
+			if in.OneOf {
+				for _, f := range in.Fields {
+					if typeInhabitable(f.Type) {
+						ok = true
+						break
+					}
+				}
+			} else {
+				for _, f := range in.Fields {
+					if f.Type.List || f.Type.Nullable {
+						continue
+					}
+					if !typeInhabitable(f.Type) {
+						ok = false
+						break
+					}
+				}
+			}
+			if ok {
+				inhabitable[name] = true
+				changed = true
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+	for _, name := range names {
+		if inhabitable[name] {
+			continue
+		}
+		in := inputs[name]
+		if in.OneOf && in.Oneof != "" {
+			full := in.Message + "." + in.Oneof
+			t.addError(full, "%s: GraphQL input type %q (proto oneof %s) cannot represent any finite value because every choice leads back to the type; add a oneof member that does not lead back to %s or remove the non-null requirement that forces the cycle", full, in.Name, full, in.Name)
+			continue
+		}
+		t.addError(in.Message, "%s: GraphQL input type %q (proto message %s) cannot represent any finite value because its required fields form a cycle; add a member that does not lead back to %s or remove the non-null requirement that forces the cycle", in.Message, in.Name, in.Message, in.Name)
+	}
 }
 
 func (t *Translator) inputField(fd protoreflect.FieldDescriptor) (*ir.InputField, bool) {

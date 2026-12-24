@@ -1,0 +1,1 @@
+translate.testdata.inhabitable.SquashSelfOnly.content: GraphQL input type "SquashSelfOnlyInput" (proto oneof translate.testdata.inhabitable.SquashSelfOnly.content) cannot represent any finite value because every choice leads back to the type; add a oneof member that does not lead back to SquashSelfOnlyInput or remove the non-null requirement that forces the cycle

@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Leaf",
+      "message": "translate.testdata.inhabitable.Leaf",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SelfObject",
+      "description": "Self-referencing message used in both output and input.",
+      "message": "translate.testdata.inhabitable.SelfObject",
+      "fields": [
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "cond",
+          "type": {
+            "name": "SelfObjectCond",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "cond"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "LeafInput",
+      "message": "translate.testdata.inhabitable.Leaf",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "SelfObjectCondInput",
+      "message": "translate.testdata.inhabitable.SelfObject",
+      "oneOf": true,
+      "oneof": "cond",
+      "fields": [
+        {
+          "name": "self",
+          "type": {
+            "name": "SelfObjectInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "leaf",
+          "type": {
+            "name": "LeafInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 3
+        }
+      ]
+    },
+    {
+      "name": "SelfObjectInput",
+      "description": "Self-referencing message used in both output and input.",
+      "message": "translate.testdata.inhabitable.SelfObject",
+      "fields": [
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "cond",
+          "type": {
+            "name": "SelfObjectCondInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "cond"
+        }
+      ]
+    }
+  ],
+  "unions": [
+    {
+      "name": "SelfObjectCond",
+      "message": "translate.testdata.inhabitable.SelfObject",
+      "oneof": "cond",
+      "members": [
+        {
+          "type": "SelfObject",
+          "number": 2
+        },
+        {
+          "type": "Leaf",
+          "number": 3
+        }
+      ]
+    }
+  ]
+}
