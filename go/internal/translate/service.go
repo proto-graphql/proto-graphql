@@ -472,6 +472,10 @@ func (t *Translator) resolveResponse(j *resolverJob) (ir.TypeRef, int32, bool, b
 			t.addMapError(fd)
 			return ir.TypeRef{}, 0, false, false
 		}
+		if refInfo := t.validateFieldReference(fd); refInfo.present {
+			t.addError(ref, "%s: response_field %q on %s refers to a field with (graphql.field).federation.reference, which is not supported as response_field; remove response_field to return the whole response", ref, responseField, j.response.FullName())
+			return ir.TypeRef{}, 0, false, false
+		}
 		f, ok := t.AddOutputField(fd)
 		if !ok {
 			t.addError(ref, "%s: response field %q on %s cannot be translated as an output field; choose another response_field or remove it", ref, responseField, j.response.FullName())
@@ -591,12 +595,17 @@ func (t *Translator) processObjectJob(j *resolverJob, obj *ir.Object) (*ir.Field
 				report("%s: binding parent_field %q %s; set parent_field to a valid GraphQL field name on %s", ref, parentField, reason, obj.Name)
 				parentOK = false
 			}
-			if parentOK && reqFd != nil && collectKeys {
-				if typ, typeOK := t.bindingKeyType(reqFd); typeOK {
-					t.addOtherKeyDecl(obj.Name, fmt.Sprintf("binding %s (%s)", j.method.FullName(), reqName), parentField, typ)
-				} else {
-					report("%s: binding request field %s cannot be converted to a GraphQL key type", ref, reqFd.FullName())
+			if parentOK && reqFd != nil {
+				if msg := t.otherKeyFieldError(ref, reqFd, false); msg != "" {
+					report("%s", msg)
 					parentOK = false
+				} else if collectKeys {
+					if typ, typeOK := t.bindingKeyType(reqFd); typeOK {
+						t.addOtherKeyDecl(obj.Name, fmt.Sprintf("binding %s (%s)", j.method.FullName(), reqName), parentField, typ)
+					} else {
+						report("%s: binding request field %s cannot be converted to a GraphQL key type", ref, reqFd.FullName())
+						parentOK = false
+					}
 				}
 			}
 		} else {
@@ -664,8 +673,11 @@ func (t *Translator) processBatchObjectJob(j *resolverJob, obj *ir.Object) (*ir.
 			} else if reason := invalidGraphQLNameReason(parentField); reason != "" {
 				report("%s: binding parent_field %q %s; set parent_field to a valid GraphQL field name on %s", ref, parentField, reason, obj.Name)
 				bindingOK = false
-			} else if bindingOK && reqFd != nil {
-				if typ, typeOK := t.bindingKeyType(reqFd); typeOK {
+			} else if bindingOK && reqFd != nil && j.batchKeyField != nil && reqFd.Number() == j.batchKeyField.Number() {
+				if msg := t.otherKeyFieldError(ref, reqFd, true); msg != "" {
+					report("%s", msg)
+					bindingOK = false
+				} else if typ, typeOK := t.bindingKeyType(reqFd); typeOK {
 					t.addOtherKeyDecl(obj.Name, fmt.Sprintf("binding %s (%s)", j.method.FullName(), reqName), parentField, typ)
 				} else {
 					report("%s: binding request field %s cannot be converted to a GraphQL key type", ref, reqFd.FullName())
