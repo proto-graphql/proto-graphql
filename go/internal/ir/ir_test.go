@@ -362,3 +362,50 @@ func TestDecodeRejectsTrailingData(t *testing.T) {
 		t.Fatal("Decode() error = nil, want an error for trailing data")
 	}
 }
+
+func TestOneOfInputRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	want := &ir.Subgraph{
+		Version: ir.Version,
+		Service: "example.v1.ExampleService",
+		Query: []*ir.Field{{
+			Name: "search",
+			Type: ir.TypeRef{Name: "Result", Kind: ir.KindObject, Nullable: true},
+			Args: []*ir.Argument{{
+				Name:  "choice",
+				Type:  ir.TypeRef{Name: "SearchRequestChoiceInput", Kind: ir.KindInput},
+				Oneof: "choice",
+			}},
+			Source: ir.FieldSource{RPC: &ir.RPCSource{Procedure: "/example.v1.ExampleService/Search"}},
+		}},
+		Inputs: []*ir.Input{{
+			Name:        "SearchRequestChoiceInput",
+			Description: "Choice.",
+			Message:     "example.v1.SearchRequest",
+			OneOf:       true,
+			Oneof:       "choice",
+			Fields: []*ir.InputField{{
+				Name:   "text",
+				Type:   ir.TypeRef{Name: "String", Kind: ir.KindScalar, Nullable: true},
+				Number: 1,
+			}},
+		}},
+	}
+	encoded, err := ir.Encode(want)
+	if err != nil {
+		t.Fatalf("Encode() error = %v", err)
+	}
+	for _, key := range []string{`"oneOf": true`, `"oneof": "choice"`} {
+		if !strings.Contains(encoded, key) {
+			t.Errorf("Encode() output is missing %s:\n%s", key, encoded)
+		}
+	}
+	got, err := ir.Decode(encoded)
+	if err != nil {
+		t.Fatalf("Decode() error = %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("decoded IR differs from original:\ngot:  %+v\nwant: %+v", got, want)
+	}
+}
