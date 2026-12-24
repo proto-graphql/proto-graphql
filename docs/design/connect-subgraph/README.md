@@ -589,10 +589,13 @@ input ContentInput @oneOf {
 | 入力の型の field | oneof のメンバー | oneof のメンバー |
 | 入力の型を使う field | oneof の名前の field | その message を型に持つ field |
 
-- request の message に oneof があれば、Query と型の field では、その oneof が引数 1 つになる。
-- OneOf Input Object の field は、null の可否の指定に依らず、常に null を許す型になる。仕様がそう定めている。渡さないことと、`null` を渡すことは別で、`null` を渡すと誤りになる。
+- request の message に oneof があれば、Query と型の field では、その oneof が引数 1 つになる。親からの受け渡しが oneof のメンバーを結ぶ場合は、その oneof の引数は出ない。
+- message の中の oneof から作る入力の field と引数の null の可否は、出力の union の field と同じに決まる。既定では null を許す。oneof に `Required` のコメントがあれば、null を許さない型になる。
+- oneof に `Output only` のコメントがあれば、その oneof は入力に出ない。`Input only` のコメントがあれば、出力に出ない。
+- OneOf Input Object の field（oneof のメンバー）は、null を許す型でなければならない。仕様がそう定めている。メンバーに、null を許さない指定（`(graphql.field).input_nullability` の `NON_NULL`、または `Required` のコメント）があると、コード生成のエラーになる。
+- OneOf Input Object の field を渡さないことと、`null` を渡すことは別で、`null` を渡すと誤りになる。
 - 出力の union のメンバーは、object 型になる message に限る。scalar や enum のメンバーがあると、コード生成のエラーになる。入力のメンバーには、scalar と enum も使える。
-- 入力に出るメンバーが 1 つも無い `squash_union` の message を入力に使うと、コード生成のエラーになる。
+- 入力に出るメンバーが 1 つも無い場合、message の中の oneof では、その field（引数）も OneOf Input Object も出さない。`squash_union` の message を入力に使っていれば、コード生成のエラーになる。
 
 subgraph のスキーマに `@oneOf` が入るので、gateway の側（composition と Router）も `@oneOf` を扱える必要がある。
 
@@ -631,6 +634,7 @@ flowchart LR
 - 1 つのキーに複数件を返す BatchGet 形の RPC を、entity を解決する RPC に指定している
 - entity を解決する RPC の request に、キーの一覧のほかに、null を許さない入力がある
 - `squash_union` の message が、oneof 1 つだけの形でない、または oneof の外に field がある
+- 入力に出る oneof のメンバーに、null を許さない指定がある
 - 使えないオプションの指定（[8 章](#8-オプションの一覧)）、使えない proto の形（[9 章](#9-扱わないものとまだ決まっていないもの)）、plugin の引数の誤り
 
 **コード生成で分かる誤り（service 1 つ分の subgraph を組み立てて分かるもの）**
@@ -646,7 +650,8 @@ flowchart LR
 - その service に無い型を指す場所どうしで、キーの名前や型が食い違う
 - object 型にならない message に、キーか「共有できる」の指定がある
 - Mutation の request や、取り出しの無い response が、scalar や union になる
-- union や、入力に使う `squash_union` の message、enum に、GraphQL に出るメンバーが 1 つも無い
+- 出力の union に、出力に出るメンバーが 1 つも無い。または、enum に、GraphQL に出る値が 1 つも無い
+- 入力に使う `squash_union` の message に、入力に出るメンバーが 1 つも無い
 
 **mount で分かる誤り**
 
@@ -786,7 +791,7 @@ mount は、誤りが 1 つでもあれば失敗し、endpoint を登録しな�
 - **ignore**: 型を ignore すると、その型を使う field も出ない。出力の型、引数、入力の型のどれでも同じである。`(graphql.input_type).ignore` は、入力の側だけに効く。
 - **`squash_union`**: 出力の型と入力の型の両方に効く（[6 章](#oneof-は出力では-union入力では-oneof-input-object-にする)）。
 - **entity のキーと「共有できる」の指定**: 出力の型だけに効く。
-- **union のメンバーになる field**: 出力では field 名も null の可否も持たないので、`(graphql.field)` の `name` と `output_nullability` は、出力に効かない。
+- **oneof のメンバーになる field**: 出力では union のメンバーになり、field 名も null の可否も持たないので、`(graphql.field)` の `name` と `output_nullability` は、出力に効かない。入力では OneOf Input Object の field になるので、`name` は効き、`input_nullability` の `NON_NULL` はエラーになる。
 
 ### plugin の引数
 

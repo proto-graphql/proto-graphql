@@ -200,6 +200,8 @@
 - 入力の oneof は、GraphQL の OneOf Input Object（`@oneOf`）にする。形は、出力の union と対称にする。
   - message の中の oneof は、oneof の名前の field 1 つになる。型の名前は、union の名前に `Input` を付ける。
   - `squash_union` を付けた message は、message そのものが OneOf Input Object になる。oneof の名前の field は挟まない。入力に出るメンバーが 1 つも無ければ、コード生成のエラーにする。
+  - message の中の oneof の field の null の可否と、入力に出すかどうかは、出力の union の field と同じに、oneof のコメントで決める。入力に出るメンバーが 1 つも無ければ、field も型も出さない。
+  - メンバーに null を許さない指定があれば、コード生成のエラーにする。OneOf Input Object の field は null を許す型でなければならず、指定を黙って無視しないためである。
 - **採らなかった案 A**: JS 版と同じく、oneof のメンバーを、通常の field として平らに出す形。
   - scalar のメンバーが、null を許さない型になる。scalar のメンバーが 2 つあると、どちらも必須なのに両方は渡せないので、呼べない field になる。
 - **採らなかった案 B**: `squash_union` を付けた message でも、oneof の名前の field を 1 つ持つ、通常の入力の型にする形。
