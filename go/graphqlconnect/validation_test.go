@@ -383,52 +383,6 @@ func TestMountScalarOptionErrors(t *testing.T) {
 	})
 }
 
-func TestMountUnsupportedIRRange(t *testing.T) {
-	t.Run("entity key", func(t *testing.T) {
-		doc := generatedItemsIR(t)
-		findObject(doc, "Item").Key = []string{"id"}
-		_, err := graphqlconnect.NewHandler(validItemsServer(t), subgraphFromIR(t, doc), defaultOptions()...)
-		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "not yet supported") {
-			t.Fatalf("error = %v", err)
-		}
-	})
-	t.Run("object without message", func(t *testing.T) {
-		doc := generatedItemsIR(t)
-		findObject(doc, "Detail").Message = ""
-		_, err := graphqlconnect.NewHandler(validItemsServer(t), subgraphFromIR(t, doc), defaultOptions()...)
-		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "not yet supported") {
-			t.Fatalf("error = %v", err)
-		}
-	})
-	t.Run("reference field", func(t *testing.T) {
-		doc := generatedItemsIR(t)
-		f := findField(findObject(doc, "Item"), "s")
-		f.Source = ir.FieldSource{Reference: &ir.ReferenceSource{Number: 1, Key: "id"}}
-		_, err := graphqlconnect.NewHandler(validItemsServer(t), subgraphFromIR(t, doc), defaultOptions()...)
-		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "not yet supported") {
-			t.Fatalf("error = %v", err)
-		}
-	})
-	t.Run("key field", func(t *testing.T) {
-		doc := generatedItemsIR(t)
-		f := findField(findObject(doc, "Item"), "s")
-		f.Source = ir.FieldSource{Key: &ir.KeySource{}}
-		_, err := graphqlconnect.NewHandler(validItemsServer(t), subgraphFromIR(t, doc), defaultOptions()...)
-		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "not yet supported") {
-			t.Fatalf("error = %v", err)
-		}
-	})
-	t.Run("rpc field on object", func(t *testing.T) {
-		doc := generatedItemsIR(t)
-		f := findField(findObject(doc, "Item"), "s")
-		f.Source = ir.FieldSource{RPC: &ir.RPCSource{Procedure: itemsv1connect.ItemServiceGetItemProcedure}}
-		_, err := graphqlconnect.NewHandler(validItemsServer(t), subgraphFromIR(t, doc), defaultOptions()...)
-		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "not yet supported") {
-			t.Fatalf("error = %v", err)
-		}
-	})
-}
-
 func TestMountSchemaBuildError(t *testing.T) {
 	doc := &ir.Subgraph{
 		Version: ir.Version,
@@ -466,6 +420,7 @@ func TestMountSchemaBuildError(t *testing.T) {
 func TestMountMultipleErrorsJoined(t *testing.T) {
 	doc := generatedItemsIR(t)
 	findObject(doc, "Item").Key = []string{"id"}
+	findObject(doc, "Item").EntityResolver = &ir.EntityResolver{Procedure: "/items.v1.ItemService/Missing"}
 	opts := []graphqlconnect.Option{
 		graphqlconnect.WithScalar("Byte", graphqlconnect.ByteBase64),
 		graphqlconnect.WithScalar("DateTime", graphqlconnect.DateTimeISO8601),
@@ -477,8 +432,8 @@ func TestMountMultipleErrorsJoined(t *testing.T) {
 		t.Fatal("expected joined errors")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "not yet supported") {
-		t.Fatalf("missing range error: %v", err)
+	if !strings.Contains(msg, "is not registered") {
+		t.Fatalf("missing procedure error: %v", err)
 	}
 	if !strings.Contains(msg, "duplicate scalar registration") {
 		t.Fatalf("missing option error: %v", err)
