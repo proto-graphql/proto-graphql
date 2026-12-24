@@ -254,7 +254,7 @@ flowchart LR
 - **streaming の RPC**: 対象外である。宣言を書くとエラーになる。
 - **RPC のエラー**: Connect のエラーは、GraphQL のエラーになる。エラーの拡張情報（`extensions`）の `code` に、Connect の code 名が入る。
 
-nullability などの型の変換の規則は、JS 版の既存の規則のままである。
+nullability などの型の変換の規則は、JS 版の既存の規則のままである。例外は、BatchGet 形の RPC を型の field にしたときの null の可否で、上の項目のとおりに決まる。
 
 ### 例: 1 つの RPC を、Query と型の両方に出す
 
