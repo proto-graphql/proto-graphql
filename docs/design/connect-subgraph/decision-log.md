@@ -32,6 +32,7 @@
 | 20 | 結果が無い親には、null か空の list を返す | 4 |
 | 21 | 複数件を返す RPC では entity を解決できない | 5 |
 | 22 | BatchGet 形の field では、戻り値の取り出しを書けない | 4 |
+| 23 | BatchGet 形の list の field は、null を許さない | 4 |
 
 ## 1. subgraph を Go の server と同じプロセスに置く
 
@@ -159,3 +160,10 @@
 
 - **採らなかった案**: 未定のまま残す形。
 - **理由**: 戻り値は、結果の一覧からキーで照合したものに決まる。response の別の field を取り出す余地が無いので、書かれていたらエラーにする。
+
+## 23. BatchGet 形の list の field は、null を許さない
+
+- 1 つのキーに複数件を返す BatchGet 形の RPC を型の field にしたとき、その field は list も要素も null を許さない型にする。単一の値の field は、結果が無い親に null を返すので、null を許す型になる。
+- **採らなかった案**: list の field を、null を許す型にする形。RPC がエラーになっても、その field だけが null になり、親の object は残る。
+- **理由**: この field は、結果が無い親にも空の list を返す。値の振る舞いと型を一致させる。2026-07 の JS 版の設計の例も、同じ指定にしていた。
+- **引き受けたこと**: RPC がエラーになると、GraphQL の規則により、親の object が null になる。
