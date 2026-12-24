@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package translate.testdata.ignorefile;
+
+import "graphql/schema.proto";
+
+option (graphql.schema).ignore = true;
+
+message IgnoredByFile {
+  string body = 1;
+}

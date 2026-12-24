@@ -1,0 +1,46 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type AllRemoved {
+  """noop field"""
+  _: Boolean
+}
+
+type Empty {
+  """noop field"""
+  _: Boolean
+}
+
+type InputEmpty {
+  """Output only."""
+  a: String!
+  """Output only."""
+  b: String!
+}
+
+type ObjectEmpty {
+  """noop field"""
+  _: Boolean
+}
+
+input AllRemovedInput {
+  """noop field"""
+  _: Boolean
+}
+
+input EmptyInput {
+  """noop field"""
+  _: Boolean
+}
+
+input InputEmptyInput {
+  """noop field"""
+  _: Boolean
+}
+
+input ObjectEmptyInput {
+  """Input only."""
+  a: String!
+  """Input only."""
+  b: String!
+}

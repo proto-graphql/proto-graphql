@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package translate.testdata.reachable;
+
+message OutputRoot {
+  OutputChild child = 1;
+  Shared shared = 2;
+  Status enum = 3;
+}
+
+message OutputChild {
+  string body = 1;
+}
+
+message Shared {
+  string body = 1;
+}
+
+message InputRoot {
+  Shared shared = 1;
+  OnlyInput only = 2;
+  Status enum = 3;
+}
+
+message OnlyInput {
+  string body = 1;
+}
+
+message Unreachable {
+  string body = 1;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_A = 1;
+}
+
+enum UnreachableEnum {
+  UNREACHABLE_ENUM_UNSPECIFIED = 0;
+  UNREACHABLE_ENUM_A = 1;
+}

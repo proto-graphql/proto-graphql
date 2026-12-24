@@ -1,0 +1,284 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "LxCustom",
+      "message": "translate.testdata.typenames.Renamed",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "LxOuter",
+      "message": "translate.testdata.typenames.Outer",
+      "fields": [
+        {
+          "name": "inner",
+          "type": {
+            "name": "LxOuterRenamedInner",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "LxOuterRenamedInner",
+      "message": "translate.testdata.typenames.Outer.Inner",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "LxRoot",
+      "message": "translate.testdata.typenames.Root",
+      "fields": [
+        {
+          "name": "renamed",
+          "type": {
+            "name": "LxCustom",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "renamedEnum",
+          "type": {
+            "name": "LxCustomEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "inner",
+          "type": {
+            "name": "LxRootInner",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "outer",
+          "type": {
+            "name": "LxOuter",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 4
+            }
+          }
+        },
+        {
+          "name": "kind",
+          "type": {
+            "name": "LxRootKind",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "LxRootInner",
+      "message": "translate.testdata.typenames.Root.Inner",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "LxCustomInput",
+      "message": "translate.testdata.typenames.Renamed",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "LxOuterInput",
+      "message": "translate.testdata.typenames.Outer",
+      "fields": [
+        {
+          "name": "inner",
+          "type": {
+            "name": "LxOuterRenamedInnerInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "LxOuterRenamedInnerInput",
+      "message": "translate.testdata.typenames.Outer.Inner",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "LxRootInnerInput",
+      "message": "translate.testdata.typenames.Root.Inner",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "LxRootInput",
+      "message": "translate.testdata.typenames.Root",
+      "fields": [
+        {
+          "name": "renamed",
+          "type": {
+            "name": "LxCustomInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "renamedEnum",
+          "type": {
+            "name": "LxCustomEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "inner",
+          "type": {
+            "name": "LxRootInnerInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 3
+        },
+        {
+          "name": "outer",
+          "type": {
+            "name": "LxOuterInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 4
+        },
+        {
+          "name": "kind",
+          "type": {
+            "name": "LxRootKind",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 5
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "LxCustomEnum",
+      "enum": "translate.testdata.typenames.RenamedEnum",
+      "values": [
+        {
+          "name": "A",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
+    },
+    {
+      "name": "LxRootKind",
+      "enum": "translate.testdata.typenames.Root.Kind",
+      "values": [
+        {
+          "name": "A",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
+    }
+  ]
+}

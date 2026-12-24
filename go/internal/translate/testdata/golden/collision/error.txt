@@ -1,0 +1,2 @@
+GraphQL type name "Same" is used by multiple proto types: translate.testdata.collision.EnumOwner, translate.testdata.collision.First, translate.testdata.collision.Second; set (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type, to make them unique
+GraphQL type name "OneofParentSharedPayload" is used by multiple proto types: translate.testdata.collision.OneofParent.shared_payload, translate.testdata.collision.OneofParentSharedPayload; set (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type, to make them unique

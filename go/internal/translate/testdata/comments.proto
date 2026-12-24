@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package translate.testdata.comments;
+
+message Commented {
+  //   Hello description.
+  string desc = 1;
+  // Required. Output only.
+  string required_output = 2;
+  // Output only. Required.
+  string output_required = 3;
+  // Output only.
+  string output_only = 4;
+  // Required. Input only.
+  string required_input = 5;
+  // Input only. Required.
+  string input_required = 6;
+  // Input only.
+  string input_only = 7;
+  // Required. Input only. Output only.
+  string third_ignored = 8;
+  // Required. This is a sentence with detail.
+  string required_second_not_behavior = 9;
+  // Required. disallow not_set.
+  oneof req_oneof {
+    Member a = 10;
+  }
+  // Required.Output only.
+  string glued = 11;
+}
+
+message Member {
+  string body = 1;
+}

@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package translate.testdata.nullability;
+
+import "graphql/schema.proto";
+
+message Null {
+  // Required.
+  string req_comment = 1;
+  string implicit_scalar = 2;
+  optional string optional_scalar = 3;
+  // Required.
+  Msg required_msg = 4;
+  Msg plain_msg = 5;
+  // Required.
+  Kind required_enum = 6;
+  Kind plain_enum = 7;
+  // Required.
+  repeated string required_scalars = 8;
+  repeated Msg optional_msgs = 9;
+  // Required.
+  repeated Msg required_msgs = 10;
+  // Required.
+  string explicit_nullable = 11 [(graphql.field) = {
+    output_nullability: NULLABLE
+    input_nullability: NON_NULL
+  }];
+  Msg explicit_output_nonnull = 12 [(graphql.field) = {
+    output_nullability: NON_NULL
+    input_nullability: NULLABLE
+  }];
+  optional string explicit_nonnull = 13 [(graphql.field) = {
+    output_nullability: NON_NULL
+    input_nullability: NON_NULL
+  }];
+  string deprecated_input = 14 [deprecated = true];
+}
+
+message Msg {
+  string body = 1;
+}
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_A = 1;
+}
