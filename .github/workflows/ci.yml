@@ -46,3 +46,15 @@ jobs:
         with:
           against: "https://github.com/${{ github.repository }}.git#branch=${{ github.base_ref }}"
         if: ${{ matrix.job == 'breaking-change' && github.event.pull_request }}
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: go vet ./...
+        working-directory: go
+      - run: go test ./...
+        working-directory: go
