@@ -2,6 +2,7 @@ package graphqlconnect_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -171,5 +172,116 @@ func TestLocalParentBatchFieldWithArgsAndUnsetKey(t *testing.T) {
 	}
 	if call.limit == nil || *call.limit != 1 {
 		t.Fatalf("limit = %v, want 1", call.limit)
+	}
+}
+
+func TestNullPositionReportsSingleCause(t *testing.T) {
+	t.Run("list with two non-null field failures", func(t *testing.T) {
+		svc := &testService{
+			listItems: func(context.Context, *itemsv1.ListItemsRequest) (*itemsv1.ListItemsResponse, error) {
+				return &itemsv1.ListItemsResponse{Items: []*itemsv1.Item{
+					{Id: "a", RequiredStatus: itemsv1.Status_STATUS_UNSPECIFIED},
+					{Id: "b", RequiredStatus: itemsv1.Status_STATUS_UNSPECIFIED},
+				}}, nil
+			},
+		}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `{ items { a: requiredStatus b: requiredStatus } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "items.0.a" {
+			t.Fatalf("path = %s, want items.0.a", got)
+		}
+	})
+
+	t.Run("list suppresses sibling nullable error", func(t *testing.T) {
+		svc := &testService{
+			listItems: func(context.Context, *itemsv1.ListItemsRequest) (*itemsv1.ListItemsResponse, error) {
+				return &itemsv1.ListItemsResponse{Items: []*itemsv1.Item{{
+					Id:             "a",
+					Statuses:       []itemsv1.Status{itemsv1.Status_STATUS_UNSPECIFIED},
+					RequiredStatus: itemsv1.Status_STATUS_UNSPECIFIED,
+				}}}, nil
+			},
+		}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `{ items { statuses requiredStatus } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "items.0.requiredStatus" {
+			t.Fatalf("path = %s, want items.0.requiredStatus", got)
+		}
+	})
+
+	t.Run("single object with two non-null field failures", func(t *testing.T) {
+		svc := &testService{
+			getItem: func(context.Context, *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+				return &itemsv1.GetItemResponse{Item: &itemsv1.Item{
+					Id:             "x",
+					RequiredStatus: itemsv1.Status_STATUS_UNSPECIFIED,
+				}}, nil
+			},
+		}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `{ item(id: "x") { a: requiredStatus b: requiredStatus } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `{"item": null}`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "item.a" {
+			t.Fatalf("path = %s, want item.a", got)
+		}
+	})
+
+	t.Run("single object suppresses sibling nullable error", func(t *testing.T) {
+		svc := &testService{
+			getItem: func(context.Context, *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+				return &itemsv1.GetItemResponse{Item: &itemsv1.Item{
+					Id:             "x",
+					Statuses:       []itemsv1.Status{itemsv1.Status_STATUS_UNSPECIFIED},
+					RequiredStatus: itemsv1.Status_STATUS_UNSPECIFIED,
+				}}, nil
+			},
+		}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `{ item(id: "x") { statuses requiredStatus } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `{"item": null}`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "item.requiredStatus" {
+			t.Fatalf("path = %s, want item.requiredStatus", got)
+		}
+	})
+}
+
+func TestLargeListSelectionResult(t *testing.T) {
+	const count = 4000
+	items := make([]*itemsv1.Item, count)
+	for i := range items {
+		items[i] = &itemsv1.Item{Id: fmt.Sprintf("id-%d", i), I32: int32(i), S: fmt.Sprintf("value-%d", i)}
+	}
+	svc := &testService{
+		listItems: func(context.Context, *itemsv1.ListItemsRequest) (*itemsv1.ListItemsResponse, error) {
+			return &itemsv1.ListItemsResponse{Items: items}, nil
+		},
+	}
+	h := buildHandler(t, svc, nil, nil)
+	resp := doGraphQL(t, h, `{
+		items { id i32 i64 u32 u64 s32 s64 s b status }
+	}`, nil, nil)
+	assertNoErrors(t, resp)
+	data := resp.Data.(map[string]any)
+	got, ok := data["items"].([]any)
+	if !ok || len(got) != count {
+		t.Fatalf("items length = %d, want %d", len(got), count)
+	}
+	last := got[count-1].(map[string]any)
+	if fmt.Sprint(last["id"]) != "id-3999" || fmt.Sprint(last["i32"]) != "3999" || fmt.Sprint(last["s"]) != "value-3999" {
+		t.Fatalf("last item = %+v", last)
 	}
 }

@@ -306,3 +306,22 @@ func TestEntitiesInlineListWithVariable(t *testing.T) {
 	}`, map[string]any{"id": "r1"}, nil)
 	assertJSONData(t, resp, `{"_entities": [{"id": "r1", "body": "b1"}]}`)
 }
+
+func TestOneofArguments(t *testing.T) {
+	svc := newTestFederationService()
+	h := buildFederationHandler(t, svc, nil)
+	resp := doGraphQL(t, h, `{ review(id: "r1") { byPick(text: "x") { id } } }`, nil, nil)
+	assertJSONData(t, resp, `{"review": {"byPick": [{"id": "r1"}]}}`)
+
+	resp = doGraphQL(t, h, `{ review(id: "r1") { byPick(text: "x", count: 1) { id } } }`, nil, nil)
+	assertJSONDataOnly(t, resp, `{"review": {"byPick": null}}`)
+	if len(resp.Errors) != 1 {
+		t.Fatalf("errors = %+v, want 1", resp.Errors)
+	}
+	if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "review.byPick" {
+		t.Fatalf("path = %s, want review.byPick", got)
+	}
+	if !strings.Contains(resp.Errors[0].Message, "oneof") {
+		t.Fatalf("message = %q, want oneof error", resp.Errors[0].Message)
+	}
+}
