@@ -377,7 +377,8 @@ type User @key(fields: "id") {
 
 A batch field must declare exactly one binding, and its `request_field` must be
 `batch.key_field`. `batch.key_field` must be a repeated string or 32/64-bit
-integer input field (not ignored and not `Output only`); `batch.entity_field`
+integer request field; it is runtime wiring and does not need to be exposed in
+GraphQL (an ignored or `Output only` field is allowed). `batch.entity_field`
 must be a repeated message output field (not ignored and not `Input only`);
 `batch.entity_key` must be a non-repeated string or integer field whose proto
 type is exactly the same as the element type of `batch.key_field` (for example,
@@ -572,7 +573,11 @@ imports it only when a type uses it. `federation.shareable` requires an output
 object type: it is a generation error on a message that becomes a `squash_union`,
 an interface, a mapped scalar, or is ignored. A message reached only as an input
 type has no object type, so `shareable` (like `federation.key`) does not apply
-there.
+there. A message with both `(graphql.object_type).ignore` and
+`federation.shareable` is an error regardless of how it is reached (request,
+response, output field, or input field); a message excluded by
+`(graphql.schema).ignore` is outside the check, so its `shareable` does not
+error.
 
 ### Type conversion highlights
 
@@ -596,12 +601,17 @@ are emitted. Fields whose message or enum type is ignored are omitted from the
 affected generated types: input fields, query and object-field arguments, BatchGet
 request fields, and the fields of a message used as an input type all use the
 same rule for ignored input types, and output object types use it for ignored
-output types. `(graphql.input_type).ignore` affects only the input side; the
-message still becomes an object type when used in output. A field named
-explicitly by `bindings.request_field`, `batch.key_field`, `response_field`, or
-`batch.entity_field` must be exposed on the required side and is a generation
-error when the field or its type is ignored. Field and message names default to
-the proto JSON/camelCase names;
+output types. A scalar-mapped message is not dropped by
+`(graphql.input_type).ignore` because it becomes a scalar.
+`(graphql.input_type).ignore` affects only the input side; the message still
+becomes an object type when used in output. Request wiring named by
+`bindings.request_field` or `batch.key_field` does not need to be exposed in
+GraphQL (ignore, `Output only`, or an ignored input type is allowed), because
+the runtime fills those fields from proto values. Response values named by
+`response_field` or `batch.entity_field` must be exposed as output; a field or
+type that is ignored there is a generation error, as is an ignored field named
+by `federation.key` for an entity. Field and message names default to the proto
+JSON/camelCase names;
 `(graphql.field).name` and `(graphql.object_type).name` override them (oneof
 member fields that become union members have no field name, so
 `(graphql.field).name` does not apply there), and
@@ -1007,9 +1017,14 @@ have no `extensions`.
   the resolver parent and response form.
 - Fields whose type is ignored are omitted on the affected side; arguments,
   input fields, and request-message fields share the same rule for ignored
-  input types. A field named by `bindings.request_field`, `batch.key_field`,
-  `response_field`, or `batch.entity_field` must be exposed and is a generation
-  error when its field or type is ignored.
+  input types. Request wiring named by `bindings.request_field` or
+  `batch.key_field` need not be exposed in GraphQL and may be ignored or
+  `Output only`. Response fields named by `response_field` or
+  `batch.entity_field` must be exposed as output and are generation errors when
+  ignored, `Input only`, or of an ignored message or enum type.
+- Combining `(graphql.object_type).ignore` with `federation.key` or
+  `federation.shareable` is a generation error; a message excluded by
+  `(graphql.schema).ignore` is outside the check.
 - `(graphql.field).skip_resolver = true` is a generation error when the field is
   exposed in the output schema as an object field, union member, `response_field`
   target, federation key or reference field, or `batch.entity_field`. This
