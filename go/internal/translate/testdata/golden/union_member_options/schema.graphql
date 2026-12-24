@@ -1,0 +1,16 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type UnionMemberA {
+  a: String!
+}
+
+type UnionMemberB {
+  b: String!
+}
+
+type UnionMemberRoot {
+  choice: UnionMemberRootChoice
+}
+
+union UnionMemberRootChoice = UnionMemberA | UnionMemberB

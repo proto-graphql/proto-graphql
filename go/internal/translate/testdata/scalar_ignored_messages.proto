@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package translate.testdata.scalarignored;
+
+import "graphql/schema.proto";
+
+message ScalarInputIgnored {
+  option (graphql.input_type).ignore = true;
+
+  string value = 1;
+}
+
+message ScalarObjectIgnored {
+  option (graphql.object_type).ignore = true;
+
+  string value = 1;
+}
+
+message Root {
+  ScalarInputIgnored input_price = 1;
+  ScalarObjectIgnored output_price = 2;
+  string kept = 3;
+}
+
+message PriceRequest {
+  ScalarInputIgnored input_price = 1;
+  ScalarObjectIgnored output_price = 2;
+  string kept = 3;
+}
+
+message PriceResponse {
+  string body = 1;
+}
+
+service ScalarIgnoredService {
+  rpc Get(PriceRequest) returns (PriceResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get" }] };
+  }
+  rpc Create(PriceRequest) returns (PriceResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "create" }] };
+  }
+}

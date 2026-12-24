@@ -377,7 +377,9 @@ type User @key(fields: "id") {
 
 A batch field must declare exactly one binding, and its `request_field` must be
 `batch.key_field`. `batch.key_field` must be a repeated string or 32/64-bit
-integer field; `batch.entity_field` must be a repeated message field;
+integer request field; it is runtime wiring and does not need to be exposed in
+GraphQL (an ignored or `Output only` field is allowed). `batch.entity_field`
+must be a repeated message output field (not ignored and not `Input only`);
 `batch.entity_key` must be a non-repeated string or integer field whose proto
 type is exactly the same as the element type of `batch.key_field` (for example,
 `int64` and `uint64` do not match). When the parent type belongs to this
@@ -397,9 +399,10 @@ returns `null`, and more than one match for the same key is an error. The
 runtime collects the parent keys at the same field position (including across
 nested lists), deduplicates them, calls the RPC in chunks of at most
 `batch.max_batch_size` keys (`0` means unlimited), and matches results by
-`batch.entity_key` regardless of response order. `batch` applies to
-object-type resolvers; a `batch` option on a `Query` or `Mutation` resolver is
-ignored.
+`batch.entity_key` regardless of response order. `batch` applies to entity
+resolution and object-type fields. A `Query` or `Mutation` field on the same RPC
+calls the RPC directly, with normal arguments and return values, so it does not
+use `batch`.
 
 For a batch field, a zero value of a proto3 field without presence (such as the
 empty string or `0`) is a key and is sent to the RPC; it is not treated as a
@@ -566,7 +569,15 @@ type Money @shareable {
 
 Shareable is not inferred: types from other subgraphs created by references or
 bindings are not shareable. `@shareable` appears in the schema and `@link`
-imports it only when a type uses it.
+imports it only when a type uses it. `federation.shareable` requires an output
+object type: it is a generation error on a message that becomes a `squash_union`,
+an interface, a mapped scalar, or is ignored. A message reached only as an input
+type has no object type, so `shareable` (like `federation.key`) does not apply
+there. A message with both `(graphql.object_type).ignore` and
+`federation.shareable` is an error regardless of how it is reached (request,
+response, output field, or input field); a message excluded by
+`(graphql.schema).ignore` is outside the check, so its `shareable` does not
+error.
 
 ### Type conversion highlights
 
@@ -586,8 +597,24 @@ The default scalar mapping is:
 
 Other messages become object types (and input types named `<Type>Input`).
 Only types reachable from the service's RPC declarations and resolved entities
-are emitted. Field and message names default to the proto JSON/camelCase names;
-`(graphql.field).name` and `(graphql.object_type).name` override them, and
+are emitted. Fields whose message or enum type is ignored are omitted from the
+affected generated types: input fields, query and object-field arguments, BatchGet
+request fields, and the fields of a message used as an input type all use the
+same rule for ignored input types, and output object types use it for ignored
+output types. A scalar-mapped message is not dropped by
+`(graphql.input_type).ignore` because it becomes a scalar.
+`(graphql.input_type).ignore` affects only the input side; the message still
+becomes an object type when used in output. Request wiring named by
+`bindings.request_field` or `batch.key_field` does not need to be exposed in
+GraphQL (ignore, `Output only`, or an ignored input type is allowed), because
+the runtime fills those fields from proto values. Response values named by
+`response_field` or `batch.entity_field` must be exposed as output; a field or
+type that is ignored there is a generation error, as is an ignored field named
+by `federation.key` for an entity. Field and message names default to the proto
+JSON/camelCase names;
+`(graphql.field).name` and `(graphql.object_type).name` override them (oneof
+member fields that become union members have no field name, so
+`(graphql.field).name` does not apply there), and
 `(graphql.schema).type_prefix` prefixes type names. Name collisions, invalid
 GraphQL names, reserved names (`Query`, `_Service`, built-in scalars, ...), and
 duplicate fields are generation errors.
@@ -627,6 +654,9 @@ Nullability is determined as follows:
   field nullable (`NULLABLE`) or non-null (`NON_NULL`) and overrides the
   defaults below. One exception: an input field that is deprecated is always
   nullable, even when `input_nullability: NON_NULL` is specified.
+- Oneof member fields that become union members have no field name or
+  nullability, so `(graphql.field).name` and `output_nullability` do not apply
+  to them.
 - Without an option, a proto3 `optional` field is nullable. A `Required`
   comment does not override `optional`; use an explicit nullability option to
   make it non-null.
@@ -731,7 +761,9 @@ enum Status {
 
 Setting more than one member of the same oneof in an input is a runtime error.
 `(graphql.object_type).squash_union = true` turns a message whose fields are
-all in exactly one oneof into a union at the message name. See
+all in exactly one oneof into a union at the message name. It is an output-type
+option: a message reached only as an input type still becomes a normal input
+type, and `squash_union` does not apply there. See
 [`proto/graphql/schema.proto`](../proto/graphql/schema.proto) for all options
 and their comments.
 
@@ -961,7 +993,8 @@ have no `extensions`.
 
 - Federation composite keys are not supported (generation error).
 - Interfaces are not supported: `(graphql.object_type).interface = true` is a
-  generation error. Oneof unions work, but `interface` does not.
+  generation error, including on request and response messages of a declared
+  RPC. Oneof unions work, but `interface` does not.
 - `map` fields are not supported (generation error).
 - Introspection (`__schema`, `__type`) is not supported at runtime.
 - Only HTTP `POST` with `application/json` is supported; there is no GET
@@ -976,14 +1009,34 @@ have no `extensions`.
 - Federation directives beyond `@key` and `@shareable` (`@requires`,
   `@provides`, `@external`, `@override`, etc.) are not emitted or supported.
 - `(graphql.schema).requests_as_inputs` and
-  `(graphql.schema).responses_as_payloads` are generation errors.
-- A `batch` option on a `Query` or `Mutation` resolver is ignored rather than
-  rejected.
+  `(graphql.schema).responses_as_payloads` are generation errors, including on
+  files holding request or response messages of declared RPCs.
+- A declared RPC's request or response message that is ignored by
+  `(graphql.object_type).ignore`, `(graphql.schema).ignore`, or (for request
+  messages) `(graphql.input_type).ignore` is a generation error, regardless of
+  the resolver parent and response form.
+- Fields whose type is ignored are omitted on the affected side; arguments,
+  input fields, and request-message fields share the same rule for ignored
+  input types. Request wiring named by `bindings.request_field` or
+  `batch.key_field` need not be exposed in GraphQL and may be ignored or
+  `Output only`. Response fields named by `response_field` or
+  `batch.entity_field` must be exposed as output and are generation errors when
+  ignored, `Input only`, or of an ignored message or enum type.
+- Combining `(graphql.object_type).ignore` with `federation.key` or
+  `federation.shareable` is a generation error; a message excluded by
+  `(graphql.schema).ignore` is outside the check.
+- `(graphql.field).skip_resolver = true` is a generation error when the field is
+  exposed in the output schema as an object field, union member, `response_field`
+  target, federation key or reference field, or `batch.entity_field`. This
+  plugin does not support hand-written resolvers. Remove the option; for a
+  regular object field or union member, `(graphql.field).ignore = true` can omit
+  the field instead, but it does not fix `response_field`, federation key, or
+  `batch.entity_field`.
 - `(graphql.schema).ignore_requests`, `(graphql.schema).ignore_responses`,
-  `(graphql.field).skip_resolver`, `(graphql.field).partial_input_nullability`,
-  and `(graphql.input_type).no_partial` have no effect in this plugin:
-  request/response messages are not implicitly ignored, no resolvers are
-  generated, and partial input types are not generated.
+  `(graphql.field).partial_input_nullability`, and
+  `(graphql.input_type).no_partial` have no effect in this plugin:
+  request/response messages are not implicitly ignored (only types reachable
+  from the service are emitted), and partial input types are not generated.
 - The HTTP handler does not limit request body size; wrap it with
   `http.MaxBytesHandler` when needed.
 

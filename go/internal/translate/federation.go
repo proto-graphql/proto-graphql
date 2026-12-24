@@ -113,7 +113,7 @@ func (t *Translator) entityKey(md protoreflect.MessageDescriptor) *entityKeyInfo
 		t.addError(full, "%s: federation key field %q is a oneof member; move the key field out of the oneof or remove (graphql.object_type).federation.key", full, name)
 		return info
 	}
-	if t.isIgnoredField(fd) || isInputOnlyField(fd) {
+	if t.isIgnoredOutputField(fd) {
 		t.addError(full, "%s: federation key field %q is not exposed in the object type; remove the ignore or Input only behavior from the key field, or remove (graphql.object_type).federation.key", full, name)
 		return info
 	}
@@ -123,30 +123,38 @@ func (t *Translator) entityKey(md protoreflect.MessageDescriptor) *entityKeyInfo
 	return info
 }
 
-// checkIgnoredEntity reports an error when a message with a federation key is
-// ignored as an object type.
+// checkIgnoredEntity reports an error when a message with federation options
+// is ignored as an object type.
 func (t *Translator) checkIgnoredEntity(md protoreflect.MessageDescriptor) {
 	opts := t.objectTypeOptions(md)
 	if !opts.GetIgnore() {
 		return
 	}
 	fed := opts.GetFederation()
-	if fed == nil || len(fed.GetKey()) == 0 {
+	if fed == nil {
 		return
 	}
 	full := string(md.FullName())
-	t.addError(full, "%s: (graphql.object_type).ignore = true cannot be combined with (graphql.object_type).federation.key; remove the ignore option or remove the federation key", full)
+	if len(fed.GetKey()) > 0 {
+		t.addError(full, "%s: (graphql.object_type).ignore = true cannot be combined with (graphql.object_type).federation.key; remove the ignore option or remove the federation key", full)
+	}
+	if fed.GetShareable() {
+		t.addError(full, "%s: (graphql.object_type).ignore = true cannot be combined with (graphql.object_type).federation.shareable; remove the ignore option or remove the federation shareable option", full)
+	}
 }
 
 // checkEntityNeedsObject reports an error when a message declares a federation
-// key but is translated as something other than an object type.
+// key or shareable flag but is translated as something other than an object
+// type.
 func (t *Translator) checkEntityNeedsObject(md protoreflect.MessageDescriptor, reason string) {
 	ek := t.entityKey(md)
-	if !ek.declared {
-		return
-	}
 	full := string(md.FullName())
-	t.addError(full, "%s: (graphql.object_type).federation.key requires an object type, but this message %s; remove the federation key or change the message so it becomes an object type", full, reason)
+	if ek.declared {
+		t.addError(full, "%s: (graphql.object_type).federation.key requires an object type, but this message %s; remove the federation key or change the message so it becomes an object type", full, reason)
+	}
+	if t.objectTypeOptions(md).GetFederation().GetShareable() {
+		t.addError(full, "%s: (graphql.object_type).federation.shareable requires an object type, but this message %s; remove the federation option or change the message so it becomes an object type", full, reason)
+	}
 }
 
 // applyObjectFederation fills the federation fields of a newly created object.
@@ -505,7 +513,12 @@ func (t *Translator) validateBatchFields(ref string, request, response protorefl
 			report("%s: batch.entity_field %q is not a field on response message %s; set batch.entity_field to a repeated message field on the response", ref, b.GetEntityField(), response.FullName())
 		} else if !ef.IsList() || ef.IsMap() || (ef.Kind() != protoreflect.MessageKind && ef.Kind() != protoreflect.GroupKind) {
 			report("%s: batch.entity_field %q on %s must be a repeated message field; set batch.entity_field to one", ref, b.GetEntityField(), response.FullName())
+		} else if t.isIgnoredOutputField(ef) {
+			report("%s: batch.entity_field %q on %s must be an output field; remove the ignore or Input only behavior from the field", ref, b.GetEntityField(), response.FullName())
 		} else {
+			if t.fieldOptions(ef).GetSkipResolver() {
+				t.addSkipResolverError(ef, false)
+			}
 			entityFd = ef
 			entityMsg = ef.Message()
 		}
@@ -525,6 +538,20 @@ func (t *Translator) validateBatchFields(ref string, request, response protorefl
 		}
 	}
 	return keyFd, entityFd, entityKeyFd
+}
+
+// batchEntityMessage returns the entity message named by batch.entity_field
+// when that field is a repeated message, even if the field itself is not
+// exposed as an output field.
+func batchEntityMessage(response protoreflect.MessageDescriptor, entityField string) protoreflect.MessageDescriptor {
+	ef := fieldByName(response, entityField)
+	if ef == nil || !ef.IsList() || ef.IsMap() {
+		return nil
+	}
+	if ef.Kind() != protoreflect.MessageKind && ef.Kind() != protoreflect.GroupKind {
+		return nil
+	}
+	return ef.Message()
 }
 
 func (t *Translator) addEntityRoot(md protoreflect.MessageDescriptor) {
@@ -563,6 +590,10 @@ func (t *Translator) collectEntityResolver(md protoreflect.MethodDescriptor, rpc
 		full := string(entityMsg.FullName())
 		t.entityResolverClaimed[full] = true
 		t.entityResolverDecls[full] = append(t.entityResolverDecls[full], ref)
+	} else if rawMsg := batchEntityMessage(md.Output(), b.GetEntityField()); rawMsg != nil {
+		full := string(rawMsg.FullName())
+		t.entityResolverClaimed[full] = true
+		t.entityResolverDecls[full] = append(t.entityResolverDecls[full], ref)
 	}
 	if keyFd != nil {
 		for i := 0; i < md.Input().Fields().Len(); i++ {
@@ -570,7 +601,7 @@ func (t *Translator) collectEntityResolver(md protoreflect.MethodDescriptor, rpc
 			if fd.Number() == keyFd.Number() {
 				continue
 			}
-			if isOutputOnlyField(fd) || t.isIgnoredField(fd) {
+			if t.isIgnoredInputField(fd) {
 				continue
 			}
 			if t.isRequiredField(fd, inputNullability) && t.deprecationReason(fd) == "" {

@@ -1,0 +1,14 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Root {
+  inputPrice: Money
+  kept: String!
+}
+
+input RootInput {
+  inputPrice: Money
+  kept: String!
+}
+
+scalar Money

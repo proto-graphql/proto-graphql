@@ -13,3 +13,33 @@ message Iface {
 message Root {
   Iface iface = 1;
 }
+
+message InterfaceRequest {
+  option (graphql.object_type).interface = true;
+
+  string id = 1;
+}
+
+message SimpleResponse {
+  string body = 1;
+}
+
+service InterfaceRequestService {
+  rpc Get(InterfaceRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get" }] };
+  }
+}
+
+message InterfaceEnvelope {
+  option (graphql.object_type).interface = true;
+
+  string body = 1;
+}
+
+message EmptyRequest {}
+
+service InterfaceResponseService {
+  rpc Get(EmptyRequest) returns (InterfaceEnvelope) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get", response_field: "body" }] };
+  }
+}

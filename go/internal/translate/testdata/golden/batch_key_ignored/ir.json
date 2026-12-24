@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "service": "translate.testdata.batchfields.BatchKeyIgnoredService",
+  "objects": [
+    {
+      "name": "BatchItem",
+      "message": "translate.testdata.batchfields.BatchItem",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.batchfields.BatchKeyIgnoredService/Resolve",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    }
+  ]
+}

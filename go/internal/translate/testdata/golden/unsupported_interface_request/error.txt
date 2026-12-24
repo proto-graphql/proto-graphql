@@ -1,0 +1,1 @@
+translate.testdata.interface.InterfaceRequest: (graphql.object_type).interface is not supported; use an object type or remove the option
