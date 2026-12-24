@@ -2,6 +2,7 @@ package graphqlconnect_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -47,7 +48,9 @@ func TestSiblingBranchesUseIndependentNullMarks(t *testing.T) {
 		}
 	})
 
-	t.Run("RPC and failure branches in both completion orders", func(t *testing.T) {
+	// This test fixes only the order in which the two RPC handlers are called;
+	// the full branch results are still joined deterministically.
+	t.Run("RPC handlers called in both orders", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 		statusField := findField(findObject(doc, "Lead"), "status")
 		statusField.Source = ir.FieldSource{RPC: &ir.RPCSource{
@@ -59,8 +62,8 @@ func TestSiblingBranchesUseIndependentNullMarks(t *testing.T) {
 			name   string
 			aFirst bool
 		}{
-			{name: "a finishes first", aFirst: true},
-			{name: "b finishes first", aFirst: false},
+			{name: "a handler returns first", aFirst: true},
+			{name: "b handler returns first", aFirst: false},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				svc := newTestFederationService()
@@ -114,6 +117,111 @@ func TestSiblingBranchesUseIndependentNullMarks(t *testing.T) {
 					t.Fatalf("CheckLead calls = %v, want 1", svc.checkLeadCalls)
 				}
 			})
+		}
+	})
+
+	const iterations = 400
+	t.Run("proto failure repeats with identical RPCs", func(t *testing.T) {
+		svc := newTestFederationService()
+		svc.listTeamsFunc = func(context.Context, *federationv1.ListTeamsRequest) (*federationv1.ListTeamsResponse, error) {
+			return &federationv1.ListTeamsResponse{Teams: []*federationv1.Team{{
+				Id: "t1",
+				Lead: &federationv1.Lead{
+					Status:  federationv1.Color_COLOR_UNSPECIFIED,
+					Product: &federationv1.Product{Id: 1, Name: "p-one"},
+				},
+			}}}, nil
+		}
+		h := buildFederationHandler(t, svc, nil)
+		query := `{ teams { a: lead { product { reviews { id } } } b: lead { status } } }`
+		first := doGraphQL(t, h, query, nil, nil)
+		assertJSONDataOnly(t, first, `{"teams": null}`)
+		if len(first.Errors) != 1 || strings.Join(pathStrings(first.Errors[0].Path), ".") != "teams.0.b.status" {
+			t.Fatalf("errors = %+v, want teams.0.b.status", first.Errors)
+		}
+		wantBody := string(first.Body)
+		svc.mu.Lock()
+		wantCalls := append([]int32(nil), svc.productReviewsCalls...)
+		svc.mu.Unlock()
+		if fmt.Sprint(wantCalls) != "[1]" {
+			t.Fatalf("ListReviewsByProduct calls = %v, want [1]", wantCalls)
+		}
+		seen := len(wantCalls)
+		mismatches := 0
+		var detail string
+		for i := 0; i < iterations; i++ {
+			resp := doGraphQL(t, h, query, nil, nil)
+			svc.mu.Lock()
+			newCalls := append([]int32(nil), svc.productReviewsCalls[seen:]...)
+			svc.mu.Unlock()
+			seen += len(newCalls)
+			if string(resp.Body) != wantBody || fmt.Sprint(newCalls) != fmt.Sprint(wantCalls) {
+				mismatches++
+				if detail == "" {
+					detail = fmt.Sprintf("iteration %d: body=%s calls=%v", i, resp.Body, newCalls)
+				}
+			}
+		}
+		if mismatches > 0 {
+			t.Fatalf("%d/%d iterations differed: %s", mismatches, iterations, detail)
+		}
+	})
+
+	t.Run("RPC failure repeats with identical RPCs", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		statusField := findField(findObject(doc, "Lead"), "status")
+		statusField.Source = ir.FieldSource{RPC: &ir.RPCSource{
+			Procedure:     federationv1connect.FederationServiceCheckLeadProcedure,
+			ResponseField: 1,
+		}}
+		svc := newTestFederationService()
+		svc.listTeamsFunc = func(context.Context, *federationv1.ListTeamsRequest) (*federationv1.ListTeamsResponse, error) {
+			return &federationv1.ListTeamsResponse{Teams: []*federationv1.Team{{
+				Id: "t1",
+				Lead: &federationv1.Lead{
+					Product: &federationv1.Product{Id: 1, Name: "p-one"},
+				},
+			}}}, nil
+		}
+		svc.checkLeadFunc = func(context.Context, *federationv1.CheckLeadRequest) (*federationv1.CheckLeadResponse, error) {
+			return &federationv1.CheckLeadResponse{Status: federationv1.Color_COLOR_UNSPECIFIED}, nil
+		}
+		h := buildFederationHandlerFromIR(t, doc, svc, defaultOptions()...)
+		query := `{ teams { a: lead { product { reviews { id } } } b: lead { status } } }`
+		first := doGraphQL(t, h, query, nil, nil)
+		assertJSONDataOnly(t, first, `{"teams": null}`)
+		if len(first.Errors) != 1 || strings.Join(pathStrings(first.Errors[0].Path), ".") != "teams.0.b.status" {
+			t.Fatalf("errors = %+v, want teams.0.b.status", first.Errors)
+		}
+		wantBody := string(first.Body)
+		svc.mu.Lock()
+		wantCalls := append([]int32(nil), svc.productReviewsCalls...)
+		wantCheckLeads := len(svc.checkLeadCalls)
+		svc.mu.Unlock()
+		if fmt.Sprint(wantCalls) != "[1]" || wantCheckLeads != 1 {
+			t.Fatalf("calls = %v, checkLead = %d, want [1], 1", wantCalls, wantCheckLeads)
+		}
+		seen := len(wantCalls)
+		seenCheckLeads := wantCheckLeads
+		mismatches := 0
+		var detail string
+		for i := 0; i < iterations; i++ {
+			resp := doGraphQL(t, h, query, nil, nil)
+			svc.mu.Lock()
+			newCalls := append([]int32(nil), svc.productReviewsCalls[seen:]...)
+			newCheckLeads := len(svc.checkLeadCalls) - seenCheckLeads
+			svc.mu.Unlock()
+			seen += len(newCalls)
+			seenCheckLeads += newCheckLeads
+			if string(resp.Body) != wantBody || fmt.Sprint(newCalls) != fmt.Sprint(wantCalls) || newCheckLeads != 1 {
+				mismatches++
+				if detail == "" {
+					detail = fmt.Sprintf("iteration %d: body=%s calls=%v checkLead=%d", i, resp.Body, newCalls, newCheckLeads)
+				}
+			}
+		}
+		if mismatches > 0 {
+			t.Fatalf("%d/%d iterations differed: %s", mismatches, iterations, detail)
 		}
 	})
 }
