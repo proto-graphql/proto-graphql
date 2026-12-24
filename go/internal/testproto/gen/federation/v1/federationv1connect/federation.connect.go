@@ -70,6 +70,9 @@ const (
 	// FederationServiceListReviewsByProductProcedure is the procedure name of the FederationService's
 	// ListReviewsByProduct RPC.
 	FederationServiceListReviewsByProductProcedure = "/federation.v1.FederationService/ListReviewsByProduct"
+	// FederationServiceCheckLeadProcedure is the procedure name of the FederationService's CheckLead
+	// RPC.
+	FederationServiceCheckLeadProcedure = "/federation.v1.FederationService/CheckLead"
 )
 
 var (
@@ -185,6 +188,13 @@ var (
 			Procedure:  FederationServiceListReviewsByProductProcedure,
 		}
 	})
+	federationServiceCheckLeadSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("CheckLead"),
+			Procedure:  FederationServiceCheckLeadProcedure,
+		}
+	})
 )
 
 // FederationServiceClient is a client for the federation.v1.FederationService service.
@@ -205,6 +215,7 @@ type FederationServiceClient interface {
 	BatchGetReviewsByRegion(context.Context, *v1.BatchGetReviewsByRegionRequest) (*v1.BatchGetReviewsByRegionResponse, error)
 	ListReviewsByPick(context.Context, *v1.ListReviewsByPickRequest) (*v1.ListReviewsByPickResponse, error)
 	ListReviewsByProduct(context.Context, *v1.ListReviewsByProductRequest) (*v1.ListReviewsByProductResponse, error)
+	CheckLead(context.Context, *v1.CheckLeadRequest) (*v1.CheckLeadResponse, error)
 }
 
 // NewFederationServiceClient constructs a client for the federation.v1.FederationService service.
@@ -231,6 +242,7 @@ type FederationServiceHandler interface {
 	BatchGetReviewsByRegion(context.Context, *v1.BatchGetReviewsByRegionRequest) (*v1.BatchGetReviewsByRegionResponse, error)
 	ListReviewsByPick(context.Context, *v1.ListReviewsByPickRequest) (*v1.ListReviewsByPickResponse, error)
 	ListReviewsByProduct(context.Context, *v1.ListReviewsByProductRequest) (*v1.ListReviewsByProductResponse, error)
+	CheckLead(context.Context, *v1.CheckLeadRequest) (*v1.CheckLeadResponse, error)
 }
 
 // RegisterFederationServiceHandler registers svc as the federation.v1.FederationService
@@ -254,6 +266,7 @@ func RegisterFederationServiceHandler(server *connect.Server, svc FederationServ
 		connect.Method{Spec: federationServiceBatchGetReviewsByRegionSpec(), Handler: adapter.batchGetReviewsByRegion},
 		connect.Method{Spec: federationServiceListReviewsByPickSpec(), Handler: adapter.listReviewsByPick},
 		connect.Method{Spec: federationServiceListReviewsByProductSpec(), Handler: adapter.listReviewsByProduct},
+		connect.Method{Spec: federationServiceCheckLeadSpec(), Handler: adapter.checkLead},
 	)
 }
 
@@ -322,6 +335,10 @@ func (UnimplementedFederationServiceHandler) ListReviewsByPick(context.Context, 
 
 func (UnimplementedFederationServiceHandler) ListReviewsByProduct(context.Context, *v1.ListReviewsByProductRequest) (*v1.ListReviewsByProductResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.ListReviewsByProduct is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) CheckLead(context.Context, *v1.CheckLeadRequest) (*v1.CheckLeadResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.CheckLead is not implemented")
 }
 
 type federationServiceClient struct {
@@ -451,6 +468,14 @@ func (c *federationServiceClient) ListReviewsByPick(ctx context.Context, req *v1
 func (c *federationServiceClient) ListReviewsByProduct(ctx context.Context, req *v1.ListReviewsByProductRequest) (*v1.ListReviewsByProductResponse, error) {
 	var res v1.ListReviewsByProductResponse
 	if err := c.client.CallUnary(ctx, federationServiceListReviewsByProductSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) CheckLead(ctx context.Context, req *v1.CheckLeadRequest) (*v1.CheckLeadResponse, error) {
+	var res v1.CheckLeadResponse
+	if err := c.client.CallUnary(ctx, federationServiceCheckLeadSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -644,6 +669,18 @@ func (h federationServiceHandler) listReviewsByProduct(ctx context.Context, _ co
 		return err
 	}
 	res, err := h.svc.ListReviewsByProduct(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) checkLead(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CheckLeadRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CheckLead(ctx, &req)
 	if err != nil {
 		return err
 	}

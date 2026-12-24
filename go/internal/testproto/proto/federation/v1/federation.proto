@@ -221,6 +221,12 @@ message ListReviewsByProductResponse {
   repeated Review reviews = 1;
 }
 
+message CheckLeadRequest {}
+
+message CheckLeadResponse {
+  Color status = 1 [(graphql.field) = { output_nullability: NON_NULL }];
+}
+
 service FederationService {
   rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
     option (graphql.rpc) = {
@@ -370,6 +376,12 @@ service FederationService {
         response_field: "reviews"
         bindings: [{ request_field: "product_id", parent_field: "id" }]
       }]
+    };
+  }
+
+  rpc CheckLead(CheckLeadRequest) returns (CheckLeadResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Lead", field: "statusCheck", response_field: "status" }]
     };
   }
 }

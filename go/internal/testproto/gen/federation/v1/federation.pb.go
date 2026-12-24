@@ -2012,6 +2012,86 @@ func (x *ListReviewsByProductResponse) GetReviews() []*Review {
 	return nil
 }
 
+type CheckLeadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckLeadRequest) Reset() {
+	*x = CheckLeadRequest{}
+	mi := &file_federation_v1_federation_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckLeadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckLeadRequest) ProtoMessage() {}
+
+func (x *CheckLeadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckLeadRequest.ProtoReflect.Descriptor instead.
+func (*CheckLeadRequest) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{39}
+}
+
+type CheckLeadResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        Color                  `protobuf:"varint,1,opt,name=status,proto3,enum=federation.v1.Color" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckLeadResponse) Reset() {
+	*x = CheckLeadResponse{}
+	mi := &file_federation_v1_federation_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckLeadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckLeadResponse) ProtoMessage() {}
+
+func (x *CheckLeadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckLeadResponse.ProtoReflect.Descriptor instead.
+func (*CheckLeadResponse) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *CheckLeadResponse) GetStatus() Color {
+	if x != nil {
+		return x.Status
+	}
+	return Color_COLOR_UNSPECIFIED
+}
+
 var File_federation_v1_federation_proto protoreflect.FileDescriptor
 
 const file_federation_v1_federation_proto_rawDesc = "" +
@@ -2150,13 +2230,16 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\n" +
 	"product_id\x18\x01 \x01(\x05R\tproductId\"O\n" +
 	"\x1cListReviewsByProductResponse\x12/\n" +
-	"\areviews\x18\x01 \x03(\v2\x15.federation.v1.ReviewR\areviews*V\n" +
+	"\areviews\x18\x01 \x03(\v2\x15.federation.v1.ReviewR\areviews\"\x12\n" +
+	"\x10CheckLeadRequest\"I\n" +
+	"\x11CheckLeadResponse\x124\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x14.federation.v1.ColorB\x06\u0080\x01\x02X\x02R\x06status*V\n" +
 	"\x05Color\x12\x15\n" +
 	"\x11COLOR_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tCOLOR_RED\x10\x01\x12\x16\n" +
 	"\n" +
 	"COLOR_BLUE\x10\x02\x1a\x06\u0080\x01\x02\b\x01\x12\x0f\n" +
-	"\vCOLOR_GREEN\x10\x032\xff\x12\n" +
+	"\vCOLOR_GREEN\x10\x032\xf2\x13\n" +
 	"\x11FederationService\x12m\n" +
 	"\tGetReview\x12\x1f.federation.v1.GetReviewRequest\x1a .federation.v1.GetReviewResponse\"\x1d\u0080\x01\x192\x17\n" +
 	"\x05Query\x12\x06review\"\x06review\x12c\n" +
@@ -2205,7 +2288,9 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\x14ListReviewsByProduct\x12*.federation.v1.ListReviewsByProductRequest\x1a+.federation.v1.ListReviewsByProductResponse\"3\u0080\x01/2-\n" +
 	"\aProduct\x12\areviews\x1a\x10\n" +
 	"\n" +
-	"product_id\x12\x02id\"\areviewsB]Z[github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/federation/v1;federationv1b\x06proto3"
+	"product_id\x12\x02id\"\areviews\x12q\n" +
+	"\tCheckLead\x12\x1f.federation.v1.CheckLeadRequest\x1a .federation.v1.CheckLeadResponse\"!\u0080\x01\x1d2\x1b\n" +
+	"\x04Lead\x12\vstatusCheck\"\x06statusB]Z[github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/federation/v1;federationv1b\x06proto3"
 
 var (
 	file_federation_v1_federation_proto_rawDescOnce sync.Once
@@ -2220,7 +2305,7 @@ func file_federation_v1_federation_proto_rawDescGZIP() []byte {
 }
 
 var file_federation_v1_federation_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_federation_v1_federation_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_federation_v1_federation_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_federation_v1_federation_proto_goTypes = []any{
 	(Color)(0),                              // 0: federation.v1.Color
 	(*Product)(nil),                         // 1: federation.v1.Product
@@ -2262,6 +2347,8 @@ var file_federation_v1_federation_proto_goTypes = []any{
 	(*ListReviewsByPickResponse)(nil),       // 37: federation.v1.ListReviewsByPickResponse
 	(*ListReviewsByProductRequest)(nil),     // 38: federation.v1.ListReviewsByProductRequest
 	(*ListReviewsByProductResponse)(nil),    // 39: federation.v1.ListReviewsByProductResponse
+	(*CheckLeadRequest)(nil),                // 40: federation.v1.CheckLeadRequest
+	(*CheckLeadResponse)(nil),               // 41: federation.v1.CheckLeadResponse
 }
 var file_federation_v1_federation_proto_depIdxs = []int32{
 	0,  // 0: federation.v1.Review.color:type_name -> federation.v1.Color
@@ -2288,43 +2375,46 @@ var file_federation_v1_federation_proto_depIdxs = []int32{
 	3,  // 21: federation.v1.BatchGetReviewsByRegionResponse.reviews:type_name -> federation.v1.Review
 	3,  // 22: federation.v1.ListReviewsByPickResponse.reviews:type_name -> federation.v1.Review
 	3,  // 23: federation.v1.ListReviewsByProductResponse.reviews:type_name -> federation.v1.Review
-	8,  // 24: federation.v1.FederationService.GetReview:input_type -> federation.v1.GetReviewRequest
-	10, // 25: federation.v1.FederationService.GetTeam:input_type -> federation.v1.GetTeamRequest
-	12, // 26: federation.v1.FederationService.GetNote:input_type -> federation.v1.GetNoteRequest
-	14, // 27: federation.v1.FederationService.ListTeams:input_type -> federation.v1.ListTeamsRequest
-	16, // 28: federation.v1.FederationService.BatchGetReviews:input_type -> federation.v1.BatchGetReviewsRequest
-	18, // 29: federation.v1.FederationService.BatchGetProducts:input_type -> federation.v1.BatchGetProductsRequest
-	20, // 30: federation.v1.FederationService.BatchGetUserReviews:input_type -> federation.v1.BatchGetUserReviewsRequest
-	22, // 31: federation.v1.FederationService.BatchGetFeaturedReview:input_type -> federation.v1.BatchGetFeaturedReviewRequest
-	24, // 32: federation.v1.FederationService.RecentReviewsByUser:input_type -> federation.v1.RecentReviewsByUserRequest
-	26, // 33: federation.v1.FederationService.ListRelatedReviews:input_type -> federation.v1.RelatedReviewsRequest
-	28, // 34: federation.v1.FederationService.ListReviewsInRegion:input_type -> federation.v1.ReviewsInRegionRequest
-	30, // 35: federation.v1.FederationService.BatchGetBigItems:input_type -> federation.v1.BatchGetBigItemsRequest
-	32, // 36: federation.v1.FederationService.ListReviewsByColor:input_type -> federation.v1.ListReviewsByColorRequest
-	34, // 37: federation.v1.FederationService.BatchGetReviewsByRegion:input_type -> federation.v1.BatchGetReviewsByRegionRequest
-	36, // 38: federation.v1.FederationService.ListReviewsByPick:input_type -> federation.v1.ListReviewsByPickRequest
-	38, // 39: federation.v1.FederationService.ListReviewsByProduct:input_type -> federation.v1.ListReviewsByProductRequest
-	9,  // 40: federation.v1.FederationService.GetReview:output_type -> federation.v1.GetReviewResponse
-	11, // 41: federation.v1.FederationService.GetTeam:output_type -> federation.v1.GetTeamResponse
-	13, // 42: federation.v1.FederationService.GetNote:output_type -> federation.v1.GetNoteResponse
-	15, // 43: federation.v1.FederationService.ListTeams:output_type -> federation.v1.ListTeamsResponse
-	17, // 44: federation.v1.FederationService.BatchGetReviews:output_type -> federation.v1.BatchGetReviewsResponse
-	19, // 45: federation.v1.FederationService.BatchGetProducts:output_type -> federation.v1.BatchGetProductsResponse
-	21, // 46: federation.v1.FederationService.BatchGetUserReviews:output_type -> federation.v1.BatchGetUserReviewsResponse
-	23, // 47: federation.v1.FederationService.BatchGetFeaturedReview:output_type -> federation.v1.BatchGetFeaturedReviewResponse
-	25, // 48: federation.v1.FederationService.RecentReviewsByUser:output_type -> federation.v1.RecentReviewsByUserResponse
-	27, // 49: federation.v1.FederationService.ListRelatedReviews:output_type -> federation.v1.RelatedReviewsResponse
-	29, // 50: federation.v1.FederationService.ListReviewsInRegion:output_type -> federation.v1.ReviewsInRegionResponse
-	31, // 51: federation.v1.FederationService.BatchGetBigItems:output_type -> federation.v1.BatchGetBigItemsResponse
-	33, // 52: federation.v1.FederationService.ListReviewsByColor:output_type -> federation.v1.ListReviewsByColorResponse
-	35, // 53: federation.v1.FederationService.BatchGetReviewsByRegion:output_type -> federation.v1.BatchGetReviewsByRegionResponse
-	37, // 54: federation.v1.FederationService.ListReviewsByPick:output_type -> federation.v1.ListReviewsByPickResponse
-	39, // 55: federation.v1.FederationService.ListReviewsByProduct:output_type -> federation.v1.ListReviewsByProductResponse
-	40, // [40:56] is the sub-list for method output_type
-	24, // [24:40] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	0,  // 24: federation.v1.CheckLeadResponse.status:type_name -> federation.v1.Color
+	8,  // 25: federation.v1.FederationService.GetReview:input_type -> federation.v1.GetReviewRequest
+	10, // 26: federation.v1.FederationService.GetTeam:input_type -> federation.v1.GetTeamRequest
+	12, // 27: federation.v1.FederationService.GetNote:input_type -> federation.v1.GetNoteRequest
+	14, // 28: federation.v1.FederationService.ListTeams:input_type -> federation.v1.ListTeamsRequest
+	16, // 29: federation.v1.FederationService.BatchGetReviews:input_type -> federation.v1.BatchGetReviewsRequest
+	18, // 30: federation.v1.FederationService.BatchGetProducts:input_type -> federation.v1.BatchGetProductsRequest
+	20, // 31: federation.v1.FederationService.BatchGetUserReviews:input_type -> federation.v1.BatchGetUserReviewsRequest
+	22, // 32: federation.v1.FederationService.BatchGetFeaturedReview:input_type -> federation.v1.BatchGetFeaturedReviewRequest
+	24, // 33: federation.v1.FederationService.RecentReviewsByUser:input_type -> federation.v1.RecentReviewsByUserRequest
+	26, // 34: federation.v1.FederationService.ListRelatedReviews:input_type -> federation.v1.RelatedReviewsRequest
+	28, // 35: federation.v1.FederationService.ListReviewsInRegion:input_type -> federation.v1.ReviewsInRegionRequest
+	30, // 36: federation.v1.FederationService.BatchGetBigItems:input_type -> federation.v1.BatchGetBigItemsRequest
+	32, // 37: federation.v1.FederationService.ListReviewsByColor:input_type -> federation.v1.ListReviewsByColorRequest
+	34, // 38: federation.v1.FederationService.BatchGetReviewsByRegion:input_type -> federation.v1.BatchGetReviewsByRegionRequest
+	36, // 39: federation.v1.FederationService.ListReviewsByPick:input_type -> federation.v1.ListReviewsByPickRequest
+	38, // 40: federation.v1.FederationService.ListReviewsByProduct:input_type -> federation.v1.ListReviewsByProductRequest
+	40, // 41: federation.v1.FederationService.CheckLead:input_type -> federation.v1.CheckLeadRequest
+	9,  // 42: federation.v1.FederationService.GetReview:output_type -> federation.v1.GetReviewResponse
+	11, // 43: federation.v1.FederationService.GetTeam:output_type -> federation.v1.GetTeamResponse
+	13, // 44: federation.v1.FederationService.GetNote:output_type -> federation.v1.GetNoteResponse
+	15, // 45: federation.v1.FederationService.ListTeams:output_type -> federation.v1.ListTeamsResponse
+	17, // 46: federation.v1.FederationService.BatchGetReviews:output_type -> federation.v1.BatchGetReviewsResponse
+	19, // 47: federation.v1.FederationService.BatchGetProducts:output_type -> federation.v1.BatchGetProductsResponse
+	21, // 48: federation.v1.FederationService.BatchGetUserReviews:output_type -> federation.v1.BatchGetUserReviewsResponse
+	23, // 49: federation.v1.FederationService.BatchGetFeaturedReview:output_type -> federation.v1.BatchGetFeaturedReviewResponse
+	25, // 50: federation.v1.FederationService.RecentReviewsByUser:output_type -> federation.v1.RecentReviewsByUserResponse
+	27, // 51: federation.v1.FederationService.ListRelatedReviews:output_type -> federation.v1.RelatedReviewsResponse
+	29, // 52: federation.v1.FederationService.ListReviewsInRegion:output_type -> federation.v1.ReviewsInRegionResponse
+	31, // 53: federation.v1.FederationService.BatchGetBigItems:output_type -> federation.v1.BatchGetBigItemsResponse
+	33, // 54: federation.v1.FederationService.ListReviewsByColor:output_type -> federation.v1.ListReviewsByColorResponse
+	35, // 55: federation.v1.FederationService.BatchGetReviewsByRegion:output_type -> federation.v1.BatchGetReviewsByRegionResponse
+	37, // 56: federation.v1.FederationService.ListReviewsByPick:output_type -> federation.v1.ListReviewsByPickResponse
+	39, // 57: federation.v1.FederationService.ListReviewsByProduct:output_type -> federation.v1.ListReviewsByProductResponse
+	41, // 58: federation.v1.FederationService.CheckLead:output_type -> federation.v1.CheckLeadResponse
+	42, // [42:59] is the sub-list for method output_type
+	25, // [25:42] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_federation_v1_federation_proto_init() }
@@ -2347,7 +2437,7 @@ func file_federation_v1_federation_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_federation_v1_federation_proto_rawDesc), len(file_federation_v1_federation_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   39,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

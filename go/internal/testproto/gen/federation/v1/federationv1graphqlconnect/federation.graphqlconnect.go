@@ -172,6 +172,19 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
               "number": 2
             }
           }
+        },
+        {
+          "name": "statusCheck",
+          "type": {
+            "name": "Color",
+            "kind": "enum"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/CheckLead",
+              "responseField": 1
+            }
+          }
         }
       ]
     },
