@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "service": "",
+  "inputs": [
+    {
+      "name": "SquashBlogInput",
+      "message": "translate.testdata.oneofinput.SquashBlog",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "SquashSelfInput",
+      "message": "translate.testdata.oneofinput.SquashSelf",
+      "oneOf": true,
+      "oneof": "content",
+      "fields": [
+        {
+          "name": "child",
+          "type": {
+            "name": "SquashSelfInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "blog",
+          "type": {
+            "name": "SquashBlogInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    }
+  ]
+}

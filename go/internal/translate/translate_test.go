@@ -530,6 +530,14 @@ func TestTypesGolden(t *testing.T) {
 			name:   "squash_input_input_only_oneof",
 			inputs: []string{p + "oneofinput.SquashInputOnly"},
 		},
+		{
+			name:   "oneof_input_squash_member",
+			inputs: []string{p + "oneofinput.SquashMemberOuter"},
+		},
+		{
+			name:   "squash_input_self_reference",
+			inputs: []string{p + "oneofinput.SquashSelf"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -619,6 +627,8 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_oneof_scalar", service: svcPkg + "OneofScalarService"},
 		{name: "service_oneof_binding", service: svcPkg + "OneofBindingService"},
 		{name: "service_oneof_input_args", service: "translate.testdata.oneofinputservices.OneofInputService"},
+		{name: "service_oneof_input_cycles", service: "translate.testdata.oneofinputcycles.OneofInputCycleService"},
+		{name: "service_squash_request_binding", service: "translate.testdata.oneofinputservices.SquashRequestBindingService"},
 		{name: "service_err_entity_resolver_oneof_required", service: "translate.testdata.oneofinputerrors.EntityResolverOneofRequiredService", wantErr: true},
 		{name: "service_mutual_fields", service: svcPkg + "MutualService"},
 		{name: "service_id_binding", service: svcPkg + "IDBindingService"},
@@ -1050,5 +1060,107 @@ func TestErrorsJoined(t *testing.T) {
 	}
 	if got := len(unwrap.Unwrap()); got != 5 {
 		t.Fatalf("joined error count = %d, want 5: %v", got, err)
+	}
+}
+
+func TestOneofInputDeclarationOrderIndependent(t *testing.T) {
+	const source = `syntax = "proto3";
+
+package translate.testdata.order;
+
+import "graphql/schema.proto";
+
+message Filter {
+  string name = 1;
+  oneof cond {
+    Filter not = 2;
+    string text = 3;
+  }
+}
+
+message Result {
+  string body = 1;
+}
+
+service OrderService {
+  rpc QueryFilter(Filter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "queryFilter" }] };
+  }
+
+  rpc CreateFilter(Filter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createFilter" }] };
+  }
+}
+`
+	const swapped = `syntax = "proto3";
+
+package translate.testdata.order;
+
+import "graphql/schema.proto";
+
+message Filter {
+  string name = 1;
+  oneof cond {
+    Filter not = 2;
+    string text = 3;
+  }
+}
+
+message Result {
+  string body = 1;
+}
+
+service OrderService {
+  rpc CreateFilter(Filter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createFilter" }] };
+  }
+
+  rpc QueryFilter(Filter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "queryFilter" }] };
+  }
+}
+`
+	compile := func(src string) protoreflect.ServiceDescriptor {
+		t.Helper()
+		dir := t.TempDir()
+		const path = "order.proto"
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(src), 0o600); err != nil {
+			t.Fatalf("write proto: %v", err)
+		}
+		compiler := protocompile.Compiler{
+			Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{
+				ImportPaths: []string{dir, "../../../proto"},
+			}),
+			SourceInfoMode: protocompile.SourceInfoStandard,
+		}
+		files, err := compiler.Compile(context.Background(), path)
+		if err != nil {
+			t.Fatalf("compile proto: %v", err)
+		}
+		svc := files[0].Services().ByName("OrderService")
+		if svc == nil {
+			t.Fatal("OrderService not found")
+		}
+		return svc
+	}
+	translateAndEncode := func(svc protoreflect.ServiceDescriptor) (string, string) {
+		t.Helper()
+		doc, err := translate.Service(svc, translate.Options{})
+		if err != nil {
+			t.Fatalf("Service() error = %v", err)
+		}
+		encoded, err := ir.Encode(doc)
+		if err != nil {
+			t.Fatalf("Encode() error = %v", err)
+		}
+		return sdl.Print(doc), encoded
+	}
+	firstSDL, firstIR := translateAndEncode(compile(source))
+	secondSDL, secondIR := translateAndEncode(compile(swapped))
+	if firstSDL != secondSDL {
+		t.Fatalf("SDL depends on RPC declaration order:\nfirst:\n%s\nsecond:\n%s", firstSDL, secondSDL)
+	}
+	if firstIR != secondIR {
+		t.Fatalf("IR depends on RPC declaration order:\nfirst:\n%s\nsecond:\n%s", firstIR, secondIR)
 	}
 }

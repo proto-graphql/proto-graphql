@@ -121,3 +121,87 @@ service OneofInputService {
     option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createSquash" }] };
   }
 }
+
+message SquashKeyRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof key {
+    string id = 1;
+    string slug = 2;
+  }
+}
+
+message SquashIgnoredRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof key {
+    string id = 1 [(graphql.field).ignore = true];
+    string slug = 2 [(graphql.field).ignore = true];
+  }
+}
+
+message SquashOutputOnlyRequest {
+  option (graphql.object_type).squash_union = true;
+
+  // Output only.
+  oneof key {
+    string id = 1;
+    string slug = 2;
+  }
+}
+
+service SquashRequestBindingService {
+  rpc GetBySquashKey(SquashKeyRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Item"
+        field: "bySquashKey"
+        response_field: "item"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc GetSquashIgnored(SquashIgnoredRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Item"
+        field: "squashIgnored"
+        response_field: "item"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc GetSquashOutputOnly(SquashOutputOnlyRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Item"
+        field: "squashOutputOnly"
+        response_field: "item"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc GetSquashRequiredMember(SquashRequiredMemberRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Item"
+        field: "squashRequiredMember"
+        response_field: "item"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message SquashRequiredMemberRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof key {
+    // Required. id.
+    string id = 1;
+    string slug = 2;
+  }
+}
