@@ -1,0 +1,641 @@
+package translate
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	"github.com/proto-graphql/proto-graphql/go/graphqlpb"
+	"github.com/proto-graphql/proto-graphql/go/internal/ir"
+)
+
+type entityKeyInfo struct {
+	declared bool
+	valid    bool
+	fd       protoreflect.FieldDescriptor
+	gqlName  string
+}
+
+type entityResolverInfo struct {
+	procedure string
+	batch     ir.Batch
+}
+
+type referenceInfo struct {
+	present bool
+	valid   bool
+	opts    *graphqlpb.GraphqlReferenceOptions
+}
+
+type pendingReference struct {
+	fd    protoreflect.FieldDescriptor
+	field *ir.Field
+	ref   *graphqlpb.GraphqlReferenceOptions
+}
+
+type keyDecl struct {
+	origin string
+	name   string
+	typ    ir.TypeRef
+}
+
+type otherSubgraphObject struct {
+	name       string
+	obj        *ir.Object
+	decls      []keyDecl
+	resolvable bool
+}
+
+// validateShareableOptions validates plugin-level message names and builds the
+// lookup used when object types are created.
+func (t *Translator) validateShareableOptions(names []string) {
+	for _, name := range names {
+		if !validProtoFullName(name) {
+			key := fmt.Sprintf("Options.Shareable[%q]", name)
+			t.addError(key, "Options.Shareable: %q is not a valid proto message full name; use a fully-qualified message name such as \"package.Message\"", name)
+			continue
+		}
+		t.shareableOptions[name] = true
+	}
+}
+
+func validProtoFullName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, part := range strings.Split(name, ".") {
+		if part == "" {
+			return false
+		}
+		for i := 0; i < len(part); i++ {
+			c := part[i]
+			if isASCIILetter(c) || c == '_' {
+				continue
+			}
+			if i > 0 && isASCIIDigit(c) {
+				continue
+			}
+			return false
+		}
+	}
+	return true
+}
+
+// entityKey reads and validates (graphql.object_type).federation.key for md.
+// The result is cached so every caller sees the same validation outcome.
+func (t *Translator) entityKey(md protoreflect.MessageDescriptor) *entityKeyInfo {
+	full := string(md.FullName())
+	if info, ok := t.entityKeys[full]; ok {
+		return info
+	}
+	info := &entityKeyInfo{}
+	t.entityKeys[full] = info
+
+	opts := t.objectTypeOptions(md)
+	fed := opts.GetFederation()
+	if fed == nil || len(fed.GetKey()) == 0 {
+		return info
+	}
+	info.declared = true
+	keys := fed.GetKey()
+	if len(keys) > 1 || strings.ContainsAny(keys[0], " \t\r\n") {
+		t.addError(full, "%s: composite federation keys are not supported; set (graphql.object_type).federation.key to exactly one string or 32/64-bit integer field name", full)
+		return info
+	}
+	name := keys[0]
+	if name == "" {
+		t.addError(full, "%s: federation key field name is empty; set (graphql.object_type).federation.key to a string or 32/64-bit integer field of the message", full)
+		return info
+	}
+	fd := md.Fields().ByName(protoreflect.Name(name))
+	if fd == nil {
+		t.addError(full, "%s: federation key field %q is not a field on %s; set (graphql.object_type).federation.key to a string or 32/64-bit integer field of the message", full, name, full)
+		return info
+	}
+	if fd.IsList() {
+		t.addError(full, "%s: federation key field %q must not be repeated; set (graphql.object_type).federation.key to a single string or 32/64-bit integer field", full, name)
+		return info
+	}
+	if !isBatchKeyKind(fd.Kind()) {
+		t.addError(full, "%s: federation key field %q has unsupported proto type %s; use a string or 32/64-bit integer field", full, name, fd.Kind())
+		return info
+	}
+	if od := fd.ContainingOneof(); od != nil && !od.IsSynthetic() {
+		t.addError(full, "%s: federation key field %q is a oneof member; move the key field out of the oneof or remove (graphql.object_type).federation.key", full, name)
+		return info
+	}
+	if t.isIgnoredField(fd) || isInputOnlyField(fd) {
+		t.addError(full, "%s: federation key field %q is not exposed in the object type; remove the ignore or Input only behavior from the key field, or remove (graphql.object_type).federation.key", full, name)
+		return info
+	}
+	info.valid = true
+	info.fd = fd
+	info.gqlName = t.fieldName(fd)
+	return info
+}
+
+// checkEntityNeedsObject reports an error when a message declares a federation
+// key but is translated as something other than an object type.
+func (t *Translator) checkEntityNeedsObject(md protoreflect.MessageDescriptor, reason string) {
+	ek := t.entityKey(md)
+	if !ek.declared {
+		return
+	}
+	full := string(md.FullName())
+	t.addError(full, "%s: (graphql.object_type).federation.key requires an object type, but this message %s; remove the federation key or change the message so it becomes an object type", full, reason)
+}
+
+// applyObjectFederation fills the federation fields of a newly created object.
+func (t *Translator) applyObjectFederation(md protoreflect.MessageDescriptor, obj *ir.Object) {
+	full := string(md.FullName())
+	if ek := t.entityKey(md); ek.valid {
+		obj.Key = []string{ek.gqlName}
+		obj.Resolvable = true
+	}
+	if t.objectTypeOptions(md).GetFederation().GetShareable() || t.shareableOptions[full] {
+		obj.Shareable = true
+	}
+	if info := t.entityResolvers[full]; info != nil {
+		obj.EntityResolver = &ir.EntityResolver{
+			Procedure: info.procedure,
+			Batch:     info.batch,
+		}
+	}
+}
+
+// validateFieldReference validates (graphql.field).federation.reference on fd.
+// Validation is cached because a field may be translated once as an object
+// field and once as an input field.
+func (t *Translator) validateFieldReference(fd protoreflect.FieldDescriptor) *referenceInfo {
+	full := string(fd.FullName())
+	if info, ok := t.references[full]; ok {
+		return info
+	}
+	info := &referenceInfo{}
+	t.references[full] = info
+
+	fed := t.fieldOptions(fd).GetFederation()
+	if fed == nil || fed.GetReference() == nil {
+		return info
+	}
+	info.present = true
+	ref := fed.GetReference()
+	info.opts = ref
+	valid := true
+	report := func(format string, args ...any) {
+		valid = false
+		t.addError(full, format, args...)
+	}
+	if ref.GetType() == "" {
+		report("%s: reference type is required; set (graphql.field).federation.reference.type to the referenced GraphQL object type name", full)
+	} else if reason := invalidGraphQLNameReason(ref.GetType()); reason != "" {
+		report("%s: GraphQL type name %q %s; set (graphql.field).federation.reference.type to a valid GraphQL object type name", full, ref.GetType(), reason)
+	}
+	if ref.GetKey() == "" {
+		report("%s: reference key is required; set (graphql.field).federation.reference.key to the referenced entity's key field name", full)
+	} else if reason := invalidGraphQLNameReason(ref.GetKey()); reason != "" {
+		report("%s: GraphQL field name %q %s; set (graphql.field).federation.reference.key to a valid GraphQL field name", full, ref.GetKey(), reason)
+	}
+	if ref.GetName() == "" {
+		report("%s: reference name is required; set (graphql.field).federation.reference.name to the GraphQL field name that replaces this field", full)
+	} else if reason := invalidGraphQLNameReason(ref.GetName()); reason != "" {
+		report("%s: GraphQL field name %q %s; set (graphql.field).federation.reference.name to a valid GraphQL field name", full, ref.GetName(), reason)
+	}
+	if fd.IsMap() || !isBatchKeyKind(fd.Kind()) {
+		report("%s: reference field must have proto type string or 32/64-bit integer; use a string or integer field to hold the key", full)
+	}
+	if od := fd.ContainingOneof(); od != nil && !od.IsSynthetic() {
+		report("%s: a reference cannot be set on a oneof member; move the field out of the oneof or remove (graphql.field).federation.reference", full)
+	}
+	if parent, ok := fd.Parent().(protoreflect.MessageDescriptor); ok {
+		if ek := t.entityKey(parent); ek.declared {
+			isKey := false
+			if ek.valid && ek.fd.Number() == fd.Number() {
+				isKey = true
+			} else if !ek.valid {
+				keys := t.objectTypeOptions(parent).GetFederation().GetKey()
+				if len(keys) == 1 && keys[0] == string(fd.Name()) {
+					isKey = true
+				}
+			}
+			if isKey {
+				report("%s: a reference cannot be set on the entity key field; remove (graphql.field).federation.reference from the key field", full)
+			}
+		}
+	}
+	info.valid = valid
+	return info
+}
+
+func (t *Translator) referenceField(fd protoreflect.FieldDescriptor, ref *graphqlpb.GraphqlReferenceOptions) *ir.Field {
+	nullable := true
+	if fd.IsList() {
+		nullable = !t.isRequiredField(fd, outputNullability)
+	} else {
+		nullable = t.fieldOptions(fd).GetOutputNullability() != graphqlpb.Nullability_NON_NULL
+	}
+	field := &ir.Field{
+		Name:              ref.GetName(),
+		Description:       description(fd),
+		DeprecationReason: t.deprecationReason(fd),
+		Type: ir.TypeRef{
+			Name:     ref.GetType(),
+			Kind:     ir.KindObject,
+			List:     fd.IsList(),
+			Nullable: nullable,
+		},
+		Source: ir.FieldSource{Reference: &ir.ReferenceSource{
+			Number: int32(fd.Number()),
+			Key:    ref.GetKey(),
+		}},
+	}
+	t.pendingReferences = append(t.pendingReferences, &pendingReference{fd: fd, field: field, ref: ref})
+	return field
+}
+
+func (t *Translator) resolvePendingReferences() {
+	if t.referencesResolved {
+		return
+	}
+	t.referencesResolved = true
+	for _, pr := range t.pendingReferences {
+		fd := pr.fd
+		fieldFull := string(fd.FullName())
+		typeName := pr.ref.GetType()
+
+		var matches []*ir.Object
+		for _, o := range t.objects {
+			if o.Message != "" && o.Name == typeName {
+				matches = append(matches, o)
+			}
+		}
+		if len(matches) > 1 {
+			// Duplicate GraphQL type names are reported by collision checks.
+			continue
+		}
+		if len(matches) == 1 {
+			obj := matches[0]
+			if len(obj.Key) == 0 {
+				t.addError(fieldFull, "%s: reference target type %q is not a federation entity in this service; add (graphql.object_type).federation.key to the entity message, or point the reference at a type from another subgraph", fieldFull, typeName)
+				continue
+			}
+			if t.service != "" && obj.EntityResolver == nil {
+				t.addError(fieldFull, "%s: reference target type %q is not resolved by this service; add a (graphql.rpc).federation.entity_resolver RPC for it, or point the reference at a type from another subgraph", fieldFull, typeName)
+				continue
+			}
+			if pr.ref.GetKey() != obj.Key[0] {
+				t.addError(fieldFull, "%s: reference key %q does not match the federation key %q of entity type %q; set (graphql.field).federation.reference.key to %q", fieldFull, pr.ref.GetKey(), obj.Key[0], typeName, obj.Key[0])
+				continue
+			}
+			ek := t.entityKeys[obj.Message]
+			if ek != nil && ek.valid && fd.Kind() != ek.fd.Kind() {
+				t.addError(fieldFull, "%s: reference field has proto kind %s, but the key field %s of entity type %q has proto kind %s; use matching proto kinds", fieldFull, fd.Kind(), ek.fd.Name(), typeName, ek.fd.Kind())
+			}
+			continue
+		}
+
+		if category, ok := reservedTypeNames[typeName]; ok {
+			t.addError(fieldFull, "%s: reference type %q collides with a %s; rename the referenced type or remove the reference", fieldFull, typeName, category)
+			continue
+		}
+		if kind := t.nonObjectTypeKind(typeName); kind != "" {
+			t.addError(fieldFull, "%s: reference type %q is a GraphQL %s in this service, not an object type; point the reference at an object type from another subgraph or an entity resolved by this service", fieldFull, typeName, kind)
+			continue
+		}
+		typ, ok := t.referenceKeyType(fd)
+		if !ok {
+			continue
+		}
+		t.addOtherKeyDecl(typeName, "reference "+fieldFull, pr.ref.GetKey(), typ)
+	}
+}
+
+func (t *Translator) referenceKeyType(fd protoreflect.FieldDescriptor) (ir.TypeRef, bool) {
+	name, kind, ok := t.resolveObjectFieldType(fd)
+	if !ok {
+		return ir.TypeRef{}, false
+	}
+	return ir.TypeRef{Name: name, Kind: kind}, true
+}
+
+func (t *Translator) bindingKeyType(fd protoreflect.FieldDescriptor) (ir.TypeRef, bool) {
+	name, kind, ok := t.resolveInputFieldType(fd)
+	if !ok {
+		return ir.TypeRef{}, false
+	}
+	return ir.TypeRef{Name: name, Kind: kind}, true
+}
+
+func (t *Translator) otherObject(name string) *otherSubgraphObject {
+	if ot, ok := t.otherObjects[name]; ok {
+		return ot
+	}
+	ot := &otherSubgraphObject{
+		name: name,
+		obj:  &ir.Object{Name: name},
+	}
+	t.otherObjects[name] = ot
+	return ot
+}
+
+func (t *Translator) addOtherKeyDecl(typeName, origin, keyName string, typ ir.TypeRef) {
+	ot := t.otherObject(typeName)
+	ot.decls = append(ot.decls, keyDecl{origin: origin, name: keyName, typ: typ})
+}
+
+func (t *Translator) nonObjectTypeKind(name string) string {
+	for _, in := range t.inputs {
+		if in.Name == name {
+			return "input type"
+		}
+	}
+	for _, e := range t.enums {
+		if e.Name == name {
+			return "enum type"
+		}
+	}
+	for _, u := range t.unions {
+		if u.Name == name {
+			return "union type"
+		}
+	}
+	if isBuiltinScalar(name) || t.usedScalars[name] || t.isScalarName(name) {
+		return "scalar type"
+	}
+	return ""
+}
+
+func keyTypeString(t ir.TypeRef) string {
+	if t.Kind == "" {
+		return t.Name
+	}
+	return fmt.Sprintf("%s (%s)", t.Name, t.Kind)
+}
+
+func describeKeyDecls(decls []keyDecl) string {
+	parts := make([]string, 0, len(decls))
+	for _, d := range decls {
+		parts = append(parts, fmt.Sprintf("%s declares key %q with type %s", d.origin, d.name, keyTypeString(d.typ)))
+	}
+	return strings.Join(parts, "; ")
+}
+
+func sameKeyType(a, b ir.TypeRef) bool {
+	return a.Name == b.Name && a.Kind == b.Kind
+}
+
+func (t *Translator) finalizeOtherObjects() {
+	if t.otherFinalized {
+		return
+	}
+	t.otherFinalized = true
+	names := make([]string, 0, len(t.otherObjects))
+	for name := range t.otherObjects {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		ot := t.otherObjects[name]
+		if len(ot.decls) == 0 {
+			continue
+		}
+		decls := append([]keyDecl(nil), ot.decls...)
+		sort.SliceStable(decls, func(i, j int) bool {
+			if decls[i].origin != decls[j].origin {
+				return decls[i].origin < decls[j].origin
+			}
+			if decls[i].name != decls[j].name {
+				return decls[i].name < decls[j].name
+			}
+			return keyTypeString(decls[i].typ) < keyTypeString(decls[j].typ)
+		})
+		namesSet := map[string]bool{}
+		for _, d := range decls {
+			namesSet[d.name] = true
+		}
+		if len(namesSet) > 1 {
+			t.addError(name, "%s: conflicting federation key field names for type %q: %s; make (graphql.field).federation.reference.key and resolvers.bindings.parent_field agree on one key field name", name, name, describeKeyDecls(decls))
+			continue
+		}
+		keyName := decls[0].name
+		typeConflict := false
+		for _, d := range decls[1:] {
+			if !sameKeyType(decls[0].typ, d.typ) {
+				typeConflict = true
+				break
+			}
+		}
+		if typeConflict {
+			t.addError(name, "%s: conflicting federation key types for key %q on type %q: %s; make the fields carrying the key map to the same GraphQL type (for example, set (graphql.field).id = true consistently)", name, keyName, name, describeKeyDecls(decls))
+			continue
+		}
+		keyType := decls[0].typ
+		ot.obj.Key = []string{keyName}
+		ot.obj.Resolvable = ot.resolvable
+		ot.obj.Shareable = false
+		ot.obj.Fields = []*ir.Field{{
+			Name:   keyName,
+			Type:   ir.TypeRef{Name: keyType.Name, Kind: keyType.Kind},
+			Source: ir.FieldSource{Key: &ir.KeySource{}},
+		}}
+	}
+}
+
+func (t *Translator) allObjects() []*ir.Object {
+	out := make([]*ir.Object, 0, len(t.objects)+len(t.otherObjects))
+	for _, o := range t.objects {
+		out = append(out, o)
+	}
+	for _, ot := range t.otherObjects {
+		if ot.obj != nil {
+			out = append(out, ot.obj)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].Message < out[j].Message
+	})
+	return out
+}
+
+// validateBatchFields checks the fields referenced by (graphql.rpc).batch.
+// It is shared by object-field batch RPCs and entity resolver RPCs.
+func (t *Translator) validateBatchFields(ref string, request, response protoreflect.MessageDescriptor, b *graphqlpb.GraphqlRpcBatchOptions, report func(string, ...any)) (keyFd, entityFd, entityKeyFd protoreflect.FieldDescriptor) {
+	if b.GetKeyField() == "" {
+		report("%s: batch.key_field is required; set (graphql.rpc).batch.key_field to a repeated string or 32/64-bit integer field on the request", ref)
+	}
+	if b.GetEntityField() == "" {
+		report("%s: batch.entity_field is required; set (graphql.rpc).batch.entity_field to a repeated message field on the response", ref)
+	}
+	if b.GetEntityKey() == "" {
+		report("%s: batch.entity_key is required; set (graphql.rpc).batch.entity_key to a non-repeated scalar field on the entity message", ref)
+	}
+	if b.GetKeyField() != "" {
+		candidate := fieldByName(request, b.GetKeyField())
+		if candidate == nil {
+			report("%s: batch.key_field %q is not a field on request message %s; set batch.key_field to a repeated string or 32/64-bit integer field on the request", ref, b.GetKeyField(), request.FullName())
+		} else if !candidate.IsList() || candidate.IsMap() {
+			report("%s: batch.key_field %q on %s must be a repeated scalar field; set batch.key_field to a repeated string or 32/64-bit integer field", ref, b.GetKeyField(), request.FullName())
+		} else if !isBatchKeyKind(candidate.Kind()) {
+			report("%s: batch.key_field %q on %s has unsupported element type %s; use a repeated string or 32/64-bit integer field (wrapper message types are not supported)", ref, b.GetKeyField(), request.FullName(), candidate.Kind())
+		} else {
+			keyFd = candidate
+		}
+	}
+	var entityMsg protoreflect.MessageDescriptor
+	if b.GetEntityField() != "" {
+		ef := fieldByName(response, b.GetEntityField())
+		if ef == nil {
+			report("%s: batch.entity_field %q is not a field on response message %s; set batch.entity_field to a repeated message field on the response", ref, b.GetEntityField(), response.FullName())
+		} else if !ef.IsList() || ef.IsMap() || (ef.Kind() != protoreflect.MessageKind && ef.Kind() != protoreflect.GroupKind) {
+			report("%s: batch.entity_field %q on %s must be a repeated message field; set batch.entity_field to one", ref, b.GetEntityField(), response.FullName())
+		} else {
+			entityFd = ef
+			entityMsg = ef.Message()
+		}
+	}
+	if b.GetEntityKey() != "" && entityMsg != nil {
+		ek := fieldByName(entityMsg, b.GetEntityKey())
+		if ek == nil {
+			report("%s: batch.entity_key %q is not a field on entity message %s; set batch.entity_key to a non-repeated scalar field matching batch.key_field", ref, b.GetEntityKey(), entityMsg.FullName())
+		} else if ek.IsList() || ek.IsMap() {
+			report("%s: batch.entity_key %q on %s must not be repeated; set batch.entity_key to a single key field", ref, b.GetEntityKey(), entityMsg.FullName())
+		} else if !isBatchKeyKind(ek.Kind()) {
+			report("%s: batch.entity_key %q on %s must have a scalar proto kind (string or 32/64-bit integer), got %s; wrapper message types are not supported", ref, b.GetEntityKey(), entityMsg.FullName(), ek.Kind())
+		} else if keyFd != nil && ek.Kind() != keyFd.Kind() {
+			report("%s: batch.entity_key %q on %s has proto kind %s, but batch.key_field %q has element kind %s; make the proto kinds match", ref, b.GetEntityKey(), entityMsg.FullName(), ek.Kind(), b.GetKeyField(), keyFd.Kind())
+		} else {
+			entityKeyFd = ek
+		}
+	}
+	return keyFd, entityFd, entityKeyFd
+}
+
+func (t *Translator) addEntityRoot(md protoreflect.MessageDescriptor) {
+	full := string(md.FullName())
+	if t.entityRootSeen[full] {
+		return
+	}
+	t.entityRootSeen[full] = true
+	t.entityRoots = append(t.entityRoots, md)
+}
+
+func (t *Translator) collectEntityResolver(md protoreflect.MethodDescriptor, rpcOpts *graphqlpb.GraphqlRpcOptions) {
+	ref := string(md.FullName())
+	b := rpcOpts.GetBatch()
+	if b == nil {
+		t.addError(ref, "%s: (graphql.rpc).federation.entity_resolver requires (graphql.rpc).batch; declare batch with key_field, entity_field, and entity_key", ref)
+		return
+	}
+	report := func(format string, args ...any) {
+		t.addError(ref, format, args...)
+	}
+	if b.GetGroup() {
+		report("%s: an entity resolver RPC cannot use batch.group = true; an entity resolver must return one entity per key; remove group", ref)
+	}
+	keyFd, entityFd, entityKeyFd := t.validateBatchFields(ref, md.Input(), md.Output(), b, report)
+	var entityMsg protoreflect.MessageDescriptor
+	if entityFd != nil {
+		entityMsg = entityFd.Message()
+		t.addEntityRoot(entityMsg)
+		ek := t.entityKey(entityMsg)
+		if !ek.declared {
+			report("%s: batch.entity_field %q message %s is not a federation entity; declare (graphql.object_type).federation.key on the message or choose an entity message", ref, b.GetEntityField(), entityMsg.FullName())
+		} else if ek.valid && b.GetEntityKey() != "" && b.GetEntityKey() != string(ek.fd.Name()) {
+			report("%s: batch.entity_key %q does not match the federation key field %q of entity message %s; set batch.entity_key to the entity's key field", ref, b.GetEntityKey(), ek.fd.Name(), entityMsg.FullName())
+		}
+		full := string(entityMsg.FullName())
+		t.entityResolverClaimed[full] = true
+		t.entityResolverDecls[full] = append(t.entityResolverDecls[full], ref)
+	}
+	if keyFd != nil {
+		for i := 0; i < md.Input().Fields().Len(); i++ {
+			fd := md.Input().Fields().Get(i)
+			if fd.Number() == keyFd.Number() {
+				continue
+			}
+			if isOutputOnlyField(fd) || t.isIgnoredField(fd) {
+				continue
+			}
+			if t.isRequiredField(fd, inputNullability) && t.deprecationReason(fd) == "" {
+				report("%s: entity resolver request field %s must be nullable in the input because entity resolution cannot set request fields other than batch.key_field %q; make the field optional or remove it", ref, fd.FullName(), b.GetKeyField())
+			}
+		}
+	}
+	if keyFd == nil || entityFd == nil || entityKeyFd == nil || b.GetEntityKey() == "" {
+		return
+	}
+	ek := t.entityKey(entityMsg)
+	if ek == nil || !ek.valid || string(ek.fd.Name()) != b.GetEntityKey() {
+		return
+	}
+	full := string(entityMsg.FullName())
+	t.entityResolvers[full] = &entityResolverInfo{
+		procedure: procedureName(md),
+		batch: ir.Batch{
+			KeyField:     int32(keyFd.Number()),
+			EntityField:  int32(entityFd.Number()),
+			EntityKey:    int32(entityKeyFd.Number()),
+			MaxBatchSize: b.GetMaxBatchSize(),
+		},
+	}
+}
+
+func (t *Translator) checkEntityResolverDecls() {
+	names := make([]string, 0, len(t.entityResolverDecls))
+	for name := range t.entityResolverDecls {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, full := range names {
+		decls := t.entityResolverDecls[full]
+		if len(decls) < 2 {
+			continue
+		}
+		if ek := t.entityKeys[full]; ek == nil || !ek.valid {
+			continue
+		}
+		sorted := append([]string(nil), decls...)
+		sort.Strings(sorted)
+		sorted = uniqueStrings(sorted)
+		if len(sorted) < 2 {
+			continue
+		}
+		t.addError(full, "%s: entity is resolved by multiple RPCs: %s; keep exactly one (graphql.rpc).federation.entity_resolver RPC per entity", full, strings.Join(sorted, ", "))
+	}
+}
+
+func (t *Translator) checkEntityCorrespondence() {
+	if t.service == "" {
+		return
+	}
+	for _, obj := range t.objects {
+		if obj.Message == "" || len(obj.Key) == 0 || obj.EntityResolver != nil {
+			continue
+		}
+		if t.entityResolverClaimed[obj.Message] {
+			continue
+		}
+		t.addError(obj.Message, "%s: entity %q is returned by this service but has no entity resolver RPC; only a service with a (graphql.rpc).federation.entity_resolver RPC can return an entity. Add an entity resolver RPC for %q, or replace the entity with an ID field and a reference", obj.Message, obj.Name, obj.Name)
+	}
+}
+
+func (t *Translator) resolveOtherParent(j *resolverJob) (*ir.Object, bool) {
+	ref := string(j.method.FullName())
+	parent := j.resolver.GetParent()
+	if reason := invalidGraphQLNameReason(parent); reason != "" {
+		t.addError(ref, "%s: GraphQL type name %q %s; set resolvers.parent to a valid GraphQL object type name", ref, parent, reason)
+		return nil, false
+	}
+	if category, ok := reservedTypeNames[parent]; ok {
+		t.addError(ref, "%s: parent type %q collides with a %s; set resolvers.parent to an object type name", ref, parent, category)
+		return nil, false
+	}
+	ot := t.otherObject(parent)
+	ot.resolvable = true
+	return ot.obj, true
+}
