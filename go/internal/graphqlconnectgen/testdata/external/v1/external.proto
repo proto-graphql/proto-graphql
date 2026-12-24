@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package external.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/external/v1;externalv1";
+
+message Shared {
+  string id = 1;
+  string name = 2;
+}
+
+message GetSharedRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetSharedResponse {
+  Shared shared = 1;
+}
+
+service ExternalService {
+  rpc GetShared(GetSharedRequest) returns (GetSharedResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "shared", response_field: "shared" }]
+    };
+  }
+}
