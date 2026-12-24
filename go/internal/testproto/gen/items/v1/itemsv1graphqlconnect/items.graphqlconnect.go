@@ -468,6 +468,15 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "requestField": 41
         },
         {
+          "name": "contentChoice",
+          "type": {
+            "name": "ContentChoiceInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "requestField": 42
+        },
+        {
           "name": "contact",
           "type": {
             "name": "CreateItemRequestContactInput",
@@ -550,6 +559,32 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "responseField": 1
         }
       }
+    },
+    {
+      "name": "previewSquash",
+      "description": "Query.previewSquash",
+      "type": {
+        "name": "Item",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "choice",
+          "type": {
+            "name": "SquashRequestInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "oneof": "choice"
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/items.v1.ItemService/PreviewSquash",
+          "responseField": 1
+        }
+      }
     }
   ],
   "mutation": [
@@ -595,6 +630,29 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "source": {
         "rpc": {
           "procedure": "/items.v1.ItemService/PickItemMutation",
+          "inputArg": true
+        }
+      }
+    },
+    {
+      "name": "createSquash",
+      "description": "Mutation.createSquash",
+      "type": {
+        "name": "CreateItemResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "SquashRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/items.v1.ItemService/CreateSquash",
           "inputArg": true
         }
       }
@@ -1219,6 +1277,48 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
   ],
   "inputs": [
     {
+      "name": "ContentChoiceInput",
+      "message": "items.v1.ContentChoice",
+      "fields": [
+        {
+          "name": "pick",
+          "type": {
+            "name": "ContentChoicePickInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "pick"
+        }
+      ]
+    },
+    {
+      "name": "ContentChoicePickInput",
+      "message": "items.v1.ContentChoice",
+      "oneOf": true,
+      "oneof": "pick",
+      "fields": [
+        {
+          "name": "content",
+          "type": {
+            "name": "ContentInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
       "name": "ContentInput",
       "message": "items.v1.Content",
       "oneOf": true,
@@ -1613,6 +1713,15 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "number": 41
         },
         {
+          "name": "contentChoice",
+          "type": {
+            "name": "ContentChoiceInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 42
+        },
+        {
           "name": "contact",
           "type": {
             "name": "CreateItemRequestContactInput",
@@ -1745,6 +1854,32 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
             "nullable": true
           },
           "number": 3
+        }
+      ]
+    },
+    {
+      "name": "SquashRequestInput",
+      "message": "items.v1.SquashRequest",
+      "oneOf": true,
+      "oneof": "choice",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "status",
+          "type": {
+            "name": "Status",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 2
         }
       ]
     }

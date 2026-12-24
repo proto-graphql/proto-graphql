@@ -167,6 +167,22 @@ func TestOneofInputVariableErrors(t *testing.T) {
 			query: `mutation M($input: CreateItemRequestInput!) { createItem(input: $input) { item { id } } }`,
 			vars:  map[string]any{"input": map[string]any{"id": "x", "content": map[string]any{"detail": nil}}},
 		},
+		{
+			name:  "squash list field two keys",
+			query: `mutation M($input: CreateItemRequestInput!) { createItem(input: $input) { item { id } } }`,
+			vars: map[string]any{"input": map[string]any{
+				"id": "x",
+				"contents": []any{map[string]any{
+					"money":  map[string]any{"currency": "USD", "units": 1, "nanos": "0"},
+					"detail": map[string]any{"note": "n"},
+				}},
+			}},
+		},
+		{
+			name:  "nullable variable in oneof literal",
+			query: `query Q($x: String) { pickItem(pick: { text: $x }) { id } }`,
+			vars:  map[string]any{"x": "hello"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -229,6 +245,10 @@ func TestOneofInputLiteralErrors(t *testing.T) {
 		{
 			name:  "squash field null value",
 			query: `mutation { createItem(input: { id: "x", content: { detail: null } }) { item { id } } }`,
+		},
+		{
+			name:  "squash list field two keys",
+			query: `mutation { createItem(input: { id: "x", contents: [{ money: { currency: "USD", units: 1, nanos: "0" }, detail: { note: "n" } }] }) { item { id } } }`,
 		},
 	}
 	for _, tc := range cases {
@@ -396,6 +416,124 @@ func TestSquashUnionInputFields(t *testing.T) {
 		}
 		if len(req.GetContents()) != 1 || req.GetContents()[0].GetDetail().GetNote() != "z" {
 			t.Fatalf("contents = %+v", req.GetContents())
+		}
+	})
+}
+
+func TestSquashRequestRPCFields(t *testing.T) {
+	t.Run("query literal", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `{ previewSquash(choice: { text: "hello" }) { id } }`, nil, nil)
+		assertNoErrors(t, resp)
+		if len(svc.previewSquashRequests) != 1 || svc.previewSquashRequests[0].GetText() != "hello" || svc.previewSquashRequests[0].GetStatus() != itemsv1.Status_STATUS_UNSPECIFIED {
+			t.Fatalf("PreviewSquash requests = %+v", svc.previewSquashRequests)
+		}
+	})
+	t.Run("query variable", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `query Q($choice: SquashRequestInput) {
+			previewSquash(choice: $choice) { id }
+		}`, map[string]any{"choice": map[string]any{"status": "OPEN"}}, nil)
+		assertNoErrors(t, resp)
+		if len(svc.previewSquashRequests) != 1 || svc.previewSquashRequests[0].GetStatus() != itemsv1.Status_STATUS_OPEN || svc.previewSquashRequests[0].GetText() != "" {
+			t.Fatalf("PreviewSquash requests = %+v", svc.previewSquashRequests)
+		}
+	})
+	t.Run("mutation literal", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `mutation { createSquash(input: { text: "hello" }) { item { id } } }`, nil, nil)
+		assertNoErrors(t, resp)
+		if len(svc.createSquashRequests) != 1 || svc.createSquashRequests[0].GetText() != "hello" || svc.createSquashRequests[0].GetStatus() != itemsv1.Status_STATUS_UNSPECIFIED {
+			t.Fatalf("CreateSquash requests = %+v", svc.createSquashRequests)
+		}
+	})
+	t.Run("mutation variable", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `mutation M($input: SquashRequestInput!) {
+			createSquash(input: $input) { item { id } }
+		}`, map[string]any{"input": map[string]any{"status": "OPEN"}}, nil)
+		assertNoErrors(t, resp)
+		if len(svc.createSquashRequests) != 1 || svc.createSquashRequests[0].GetStatus() != itemsv1.Status_STATUS_OPEN || svc.createSquashRequests[0].GetText() != "" {
+			t.Fatalf("CreateSquash requests = %+v", svc.createSquashRequests)
+		}
+	})
+}
+
+func TestOneofMemberSquashUnion(t *testing.T) {
+	t.Run("literal", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `mutation {
+			createItem(input: {
+				id: "x"
+				contentChoice: { pick: { content: { money: { currency: "USD", units: 1, nanos: "0" } } } }
+			}) { item { id } }
+		}`, nil, nil)
+		assertNoErrors(t, resp)
+		choice := svc.createRequests[0].GetContentChoice()
+		if choice.GetContent().GetMoney().GetCurrency() != "USD" || choice.GetText() != "" {
+			t.Fatalf("content choice = %+v", choice)
+		}
+	})
+	t.Run("variable", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `mutation M($input: CreateItemRequestInput!) {
+			createItem(input: $input) { item { id } }
+		}`, map[string]any{"input": map[string]any{
+			"id": "x",
+			"contentChoice": map[string]any{
+				"pick": map[string]any{"content": map[string]any{"detail": map[string]any{"note": "n"}}},
+			},
+		}}, nil)
+		assertNoErrors(t, resp)
+		choice := svc.createRequests[0].GetContentChoice()
+		if choice.GetContent().GetDetail().GetNote() != "n" || choice.GetText() != "" {
+			t.Fatalf("content choice = %+v", choice)
+		}
+	})
+}
+
+func TestOneofInputVariableDefaultValue(t *testing.T) {
+	t.Run("valid", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `query Q($pick: PickItemRequestPickInput! = { text: "hello" }) {
+			pickItem(pick: $pick) { id }
+		}`, nil, nil)
+		assertNoErrors(t, resp)
+		if len(svc.pickRequests) != 1 || svc.pickRequests[0].GetText() != "hello" {
+			t.Fatalf("pick requests = %+v", svc.pickRequests)
+		}
+	})
+	t.Run("invalid two keys", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `query Q($pick: PickItemRequestPickInput! = { text: "hello", status: OPEN }) {
+			pickItem(pick: $pick) { id }
+		}`, nil, nil)
+		if resp.HasData || len(resp.Errors) == 0 {
+			t.Fatalf("response = %s, want validation errors without data", resp.Body)
+		}
+		if len(svc.pickRequests) != 0 {
+			t.Fatalf("RPC was called despite invalid variable default")
+		}
+	})
+	t.Run("invalid null value", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `query Q($pick: PickItemRequestPickInput! = { text: null }) {
+			pickItem(pick: $pick) { id }
+		}`, nil, nil)
+		if resp.HasData || len(resp.Errors) == 0 {
+			t.Fatalf("response = %s, want validation errors without data", resp.Body)
+		}
+		if len(svc.pickRequests) != 0 {
+			t.Fatalf("RPC was called despite invalid variable default")
 		}
 	})
 }

@@ -312,6 +312,23 @@ func TestOneofArguments(t *testing.T) {
 	h := buildFederationHandler(t, svc, nil)
 	resp := doGraphQL(t, h, `{ review(id: "r1") { byPick(pick: { text: "x" }) { id } } }`, nil, nil)
 	assertJSONData(t, resp, `{"review": {"byPick": [{"id": "r1"}]}}`)
+	svc.mu.Lock()
+	if len(svc.pickRequests) != 1 || svc.pickRequests[0].GetText() != "x" || svc.pickRequests[0].GetCount() != 0 {
+		svc.mu.Unlock()
+		t.Fatalf("ListReviewsByPick requests = %+v, want text x", svc.pickRequests)
+	}
+	svc.mu.Unlock()
+
+	resp = doGraphQL(t, h, `query Q($pick: ListReviewsByPickRequestPickInput) {
+		review(id: "r1") { byPick(pick: $pick) { id } }
+	}`, map[string]any{"pick": map[string]any{"count": 2}}, nil)
+	assertJSONData(t, resp, `{"review": {"byPick": [{"id": "r1"}]}}`)
+	svc.mu.Lock()
+	if len(svc.pickRequests) != 2 || svc.pickRequests[1].GetCount() != 2 || svc.pickRequests[1].GetText() != "" {
+		svc.mu.Unlock()
+		t.Fatalf("ListReviewsByPick requests = %+v, want count 2", svc.pickRequests)
+	}
+	svc.mu.Unlock()
 
 	resp = doGraphQL(t, h, `{ review(id: "r1") { byPick(pick: { text: "x", count: 1 }) { id } } }`, nil, nil)
 	if resp.HasData || len(resp.Errors) == 0 {
