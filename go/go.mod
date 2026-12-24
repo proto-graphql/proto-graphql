@@ -1,8 +1,9 @@
 module github.com/proto-graphql/proto-graphql/go
 
-go 1.26
+go 1.26.0
 
 require (
+	connectrpc.com/connect/v2 v2.2.0
 	github.com/bufbuild/protocompile v0.14.1
 	github.com/vektah/gqlparser/v2 v2.5.67
 	google.golang.org/protobuf v1.36.12
