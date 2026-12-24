@@ -1,0 +1,4 @@
+"""A plain object."""
+type Plain {
+  name: String!
+}

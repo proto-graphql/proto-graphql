@@ -1,0 +1,51 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key", "@shareable"])
+
+"""
+A documented thing.
+Spans two lines.
+"""
+type Thing @key(fields: "id") @shareable {
+  """The identifier."""
+  id: ID!
+  oldName: String @deprecated(reason: "Use \"id\" instead")
+  tags: [String!]!
+  reviews: [Thing!]
+  """
+  Ends with a quote"
+  """
+  remark: String!
+  """Contains \"""triple quotes\""" inside."""
+  quoted: String!
+  search(query: String!): [Thing!]
+}
+
+"""Defined by another subgraph."""
+type External @key(fields: "id", resolvable: false) {
+  id: ID!
+}
+
+type Shared @shareable {
+  name: String!
+}
+
+"""Filter for things."""
+input ThingFilter {
+  """Filter by status."""
+  status: Status
+  ids: [ID!]
+}
+
+"""Life cycle status."""
+enum Status {
+  """Active item."""
+  ACTIVE
+  DEPRECATED @deprecated(reason: "Use ACTIVE instead.")
+}
+
+"""A search hit."""
+union SearchResult = Thing | External
+
+scalar DateTime
+
+scalar Int64

@@ -1,0 +1,190 @@
+// Package ir defines the intermediate representation of a subgraph that the
+// generator embeds in Go code and the runtime interprets at startup.
+package ir
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+)
+
+// Version is the IR format version. The runtime rejects any other value.
+const Version = 1
+
+type Subgraph struct {
+	Version  int       `json:"version"`
+	Service  string    `json:"service"`            // proto full name of the service
+	Query    []*Field  `json:"query,omitempty"`    // fields of Query
+	Mutation []*Field  `json:"mutation,omitempty"` // fields of Mutation
+	Objects  []*Object `json:"objects,omitempty"`
+	Inputs   []*Input  `json:"inputs,omitempty"`
+	Enums    []*Enum   `json:"enums,omitempty"`
+	Unions   []*Union  `json:"unions,omitempty"`
+	Scalars  []string  `json:"scalars,omitempty"` // custom scalars in use
+}
+
+type Object struct {
+	Name           string   `json:"name"`
+	Description    string   `json:"description,omitempty"`
+	Message        string   `json:"message,omitempty"` // proto full name; empty for a type defined by another subgraph
+	Fields         []*Field `json:"fields,omitempty"`
+	Key            []string `json:"key,omitempty"`        // GraphQL field names of the entity key; empty if not an entity
+	Resolvable     bool     `json:"resolvable,omitempty"` // meaningful only when Key is set
+	Shareable      bool     `json:"shareable,omitempty"`
+	EntityResolver *Batch   `json:"entityResolver,omitempty"` // set when this service resolves the entity
+}
+
+type Field struct {
+	Name              string      `json:"name"`
+	Description       string      `json:"description,omitempty"`
+	DeprecationReason string      `json:"deprecationReason,omitempty"`
+	Type              TypeRef     `json:"type"`
+	Args              []*Argument `json:"args,omitempty"`
+	Source            FieldSource `json:"source"`
+}
+
+type TypeKind string
+
+const (
+	KindScalar TypeKind = "scalar"
+	KindEnum   TypeKind = "enum"
+	KindObject TypeKind = "object"
+	KindUnion  TypeKind = "union"
+	KindInput  TypeKind = "input"
+)
+
+// TypeRef names a GraphQL type. List items are always non-null.
+type TypeRef struct {
+	Name     string   `json:"name"`
+	Kind     TypeKind `json:"kind"`
+	List     bool     `json:"list,omitempty"`
+	Nullable bool     `json:"nullable,omitempty"` // nullability of the field itself (of the list, when List)
+}
+
+// FieldSource says where a field's value comes from. Exactly one member is set.
+type FieldSource struct {
+	ProtoField *ProtoFieldSource `json:"protoField,omitempty"`
+	Oneof      *OneofSource      `json:"oneof,omitempty"`
+	Reference  *ReferenceSource  `json:"reference,omitempty"`
+	RPC        *RPCSource        `json:"rpc,omitempty"`
+}
+
+type ProtoFieldSource struct {
+	Number int32 `json:"number"` // proto field number on the object's message
+}
+
+type OneofSource struct {
+	Name string `json:"name"` // proto oneof name on the object's message
+}
+
+// ReferenceSource exposes an ID-holding proto field as a reference to an entity.
+type ReferenceSource struct {
+	Number int32  `json:"number"` // proto field number holding the key value
+	Key    string `json:"key"`    // GraphQL field name of the referenced entity's key
+}
+
+type RPCSource struct {
+	Procedure     string     `json:"procedure"`          // "/pkg.Service/Method"
+	InputArg      bool       `json:"inputArg,omitempty"` // the whole request is a single `input` argument
+	Bindings      []*Binding `json:"bindings,omitempty"`
+	ResponseField int32      `json:"responseField,omitempty"` // proto field number on the response; 0 = the whole response
+	ReturnsTrue   bool       `json:"returnsTrue,omitempty"`   // the response is google.protobuf.Empty; the field is Boolean and always true
+	Batch         *Batch     `json:"batch,omitempty"`         // set when a batch RPC backs a field on an object type
+}
+
+type Binding struct {
+	RequestField int32  `json:"requestField"` // proto field number on the request
+	ParentField  string `json:"parentField"`  // GraphQL field name on the parent type
+}
+
+type Batch struct {
+	Procedure    string `json:"procedure"`
+	KeyField     int32  `json:"keyField"`    // proto field number of the key list on the request
+	EntityField  int32  `json:"entityField"` // proto field number of the entity list on the response
+	EntityKey    int32  `json:"entityKey"`   // proto field number of the key on the entity message
+	Group        bool   `json:"group,omitempty"`
+	MaxBatchSize uint32 `json:"maxBatchSize,omitempty"`
+}
+
+type Argument struct {
+	Name         string  `json:"name"`
+	Description  string  `json:"description,omitempty"`
+	Type         TypeRef `json:"type"`
+	RequestField int32   `json:"requestField,omitempty"` // proto field number on the request; 0 for the `input` argument
+}
+
+type Input struct {
+	Name        string        `json:"name"`
+	Description string        `json:"description,omitempty"`
+	Message     string        `json:"message"` // proto full name
+	Fields      []*InputField `json:"fields,omitempty"`
+}
+
+type InputField struct {
+	Name        string  `json:"name"`
+	Description string  `json:"description,omitempty"`
+	Type        TypeRef `json:"type"`
+	Number      int32   `json:"number"` // proto field number
+}
+
+type Enum struct {
+	Name        string       `json:"name"`
+	Description string       `json:"description,omitempty"`
+	Enum        string       `json:"enum"` // proto full name
+	Values      []*EnumValue `json:"values,omitempty"`
+	Unspecified *int32       `json:"unspecified,omitempty"` // number of the `_UNSPECIFIED` value hidden from GraphQL
+	Ignored     []int32      `json:"ignored,omitempty"`     // numbers of values hidden by the ignore option
+}
+
+type EnumValue struct {
+	Name              string `json:"name"`
+	Number            int32  `json:"number"`
+	Description       string `json:"description,omitempty"`
+	DeprecationReason string `json:"deprecationReason,omitempty"`
+}
+
+type Union struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Message     string         `json:"message"` // proto full name of the message that owns the oneof
+	Oneof       string         `json:"oneof"`   // proto oneof name
+	Members     []*UnionMember `json:"members,omitempty"`
+}
+
+type UnionMember struct {
+	Type   string `json:"type"`   // GraphQL object type name
+	Number int32  `json:"number"` // proto field number of the oneof member
+}
+
+// Encode serializes s as indented JSON. Keys appear in struct field order.
+func Encode(s *Subgraph) (string, error) {
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// Decode parses IR JSON. Unknown keys and any version other than Version are
+// rejected.
+func Decode(data string) (*Subgraph, error) {
+	dec := json.NewDecoder(strings.NewReader(data))
+	dec.DisallowUnknownFields()
+	var s Subgraph
+	if err := dec.Decode(&s); err != nil {
+		return nil, fmt.Errorf("decode subgraph IR: %w", err)
+	}
+	var trailing json.RawMessage
+	if err := dec.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			err = errors.New("unexpected trailing JSON value")
+		}
+		return nil, fmt.Errorf("decode subgraph IR: %w", err)
+	}
+	if s.Version != Version {
+		return nil, fmt.Errorf("unsupported IR version %d (want %d)", s.Version, Version)
+	}
+	return &s, nil
+}
