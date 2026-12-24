@@ -47,9 +47,34 @@ var defaultScalarMapping = map[string]string{
 	"google.protobuf.Timestamp":     "DateTime",
 }
 
-// Types translates the given root messages and everything reachable from them.
-// outputs are translated as object types, inputs as input types.
-func Types(outputs, inputs []protoreflect.MessageDescriptor, opts Options) (*ir.Subgraph, error) {
+var protoScalarNames = map[string]bool{
+	"int32": true, "int64": true, "uint32": true, "uint64": true,
+	"sint32": true, "sint64": true, "fixed32": true, "fixed64": true,
+	"sfixed32": true, "sfixed64": true, "float": true, "double": true,
+	"string": true, "bool": true, "bytes": true,
+}
+
+// Translator accumulates translated GraphQL types. Add roots and fields to
+// it, then call Build to validate and obtain the subgraph IR.
+type Translator struct {
+	scalars      map[string]string
+	objects      map[string]*ir.Object
+	inputs       map[string]*ir.Input
+	enums        map[string]*ir.Enum
+	unions       map[string]*ir.Union
+	doneObjects  map[string]bool
+	doneInputs   map[string]bool
+	doneEnums    map[string]bool
+	doneUnions   map[string]bool
+	usedScalars  map[string]bool
+	owners       map[string][]typeOwner
+	checkedFiles map[string]bool
+	errs         []translationError
+	errSeen      map[string]bool
+}
+
+// New creates a Translator with the given options.
+func New(opts Options) *Translator {
 	scalars := make(map[string]string, len(defaultScalarMapping)+len(opts.Scalars))
 	for k, v := range defaultScalarMapping {
 		scalars[k] = v
@@ -57,7 +82,7 @@ func Types(outputs, inputs []protoreflect.MessageDescriptor, opts Options) (*ir.
 	for k, v := range opts.Scalars {
 		scalars[k] = v
 	}
-	t := &translator{
+	t := &Translator{
 		scalars:      scalars,
 		objects:      map[string]*ir.Object{},
 		inputs:       map[string]*ir.Input{},
@@ -72,12 +97,84 @@ func Types(outputs, inputs []protoreflect.MessageDescriptor, opts Options) (*ir.
 		checkedFiles: map[string]bool{},
 		errSeen:      map[string]bool{},
 	}
+	t.validateScalarOptions(opts.Scalars)
+	return t
+}
+
+// Types translates the given root messages and everything reachable from them.
+// outputs are translated as object types, inputs as input types.
+func Types(outputs, inputs []protoreflect.MessageDescriptor, opts Options) (*ir.Subgraph, error) {
+	t := New(opts)
 	for _, md := range outputs {
-		t.addObjectMessage(md)
+		t.AddOutputMessage(md)
 	}
 	for _, md := range inputs {
-		t.addInputMessage(md)
+		t.AddInputMessage(md)
 	}
+	return t.Build()
+}
+
+// AddOutputMessage adds md as an output root and returns its GraphQL type.
+// The returned TypeRef has only Name and Kind set; the caller sets List and
+// Nullable on the field it is building. It reports false when no type was
+// produced (for example, an ignored message).
+func (t *Translator) AddOutputMessage(md protoreflect.MessageDescriptor) (ir.TypeRef, bool) {
+	if t.isIgnoredType(md) {
+		t.addIgnoredRootError(md)
+		return ir.TypeRef{}, false
+	}
+	name, kind, ok := t.resolveObjectMessageType(md)
+	if !ok {
+		return ir.TypeRef{}, false
+	}
+	return ir.TypeRef{Name: name, Kind: kind}, true
+}
+
+// AddInputMessage adds md as an input root and returns its GraphQL type. The
+// returned TypeRef has only Name and Kind set; the caller sets List and
+// Nullable on the field it is building. It reports false when no type was
+// produced (for example, an ignored message).
+func (t *Translator) AddInputMessage(md protoreflect.MessageDescriptor) (ir.TypeRef, bool) {
+	if t.isIgnoredInputType(md) {
+		t.addIgnoredRootError(md)
+		return ir.TypeRef{}, false
+	}
+	name, kind, ok := t.resolveInputMessageType(md)
+	if !ok {
+		return ir.TypeRef{}, false
+	}
+	return ir.TypeRef{Name: name, Kind: kind}, true
+}
+
+// AddOutputField converts fd as an object field and returns the field. It
+// reports false when the field is ignored or filtered out.
+func (t *Translator) AddOutputField(fd protoreflect.FieldDescriptor) (*ir.Field, bool) {
+	if isInputOnlyField(fd) || t.isIgnoredField(fd) {
+		return nil, false
+	}
+	if fd.IsMap() {
+		t.addMapError(fd)
+		return nil, false
+	}
+	return t.objectField(fd)
+}
+
+// AddInputField converts fd as an input field and returns the field. It
+// reports false when the field is ignored or filtered out.
+func (t *Translator) AddInputField(fd protoreflect.FieldDescriptor) (*ir.InputField, bool) {
+	if isOutputOnlyField(fd) || t.isIgnoredField(fd) {
+		return nil, false
+	}
+	if fd.IsMap() {
+		t.addMapError(fd)
+		return nil, false
+	}
+	return t.inputField(fd)
+}
+
+// Build validates the accumulated types and returns the subgraph IR.
+func (t *Translator) Build() (*ir.Subgraph, error) {
+	t.addNameValidationErrors()
 	t.addCollisionErrors()
 	if err := t.err(); err != nil {
 		return nil, err
@@ -113,21 +210,9 @@ type translationError struct {
 	msg string
 }
 
-type translator struct {
-	scalars      map[string]string
-	objects      map[string]*ir.Object
-	inputs       map[string]*ir.Input
-	enums        map[string]*ir.Enum
-	unions       map[string]*ir.Union
-	doneObjects  map[string]bool
-	doneInputs   map[string]bool
-	doneEnums    map[string]bool
-	doneUnions   map[string]bool
-	usedScalars  map[string]bool
-	owners       map[string][]typeOwner
-	checkedFiles map[string]bool
-	errors       []translationError
-	errSeen      map[string]bool
+type namedMember struct {
+	name      string
+	protoFull string
 }
 
 func sortedByName[T any](m map[string]T, name func(T) string) []T {
@@ -141,34 +226,34 @@ func sortedByName[T any](m map[string]T, name func(T) string) []T {
 	return out
 }
 
-func (t *translator) addError(key, format string, args ...any) {
+func (t *Translator) addError(key, format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	seenKey := key + "\x00" + msg
 	if t.errSeen[seenKey] {
 		return
 	}
 	t.errSeen[seenKey] = true
-	t.errors = append(t.errors, translationError{key: key, msg: msg})
+	t.errs = append(t.errs, translationError{key: key, msg: msg})
 }
 
-func (t *translator) err() error {
-	if len(t.errors) == 0 {
+func (t *Translator) err() error {
+	if len(t.errs) == 0 {
 		return nil
 	}
-	sort.SliceStable(t.errors, func(i, j int) bool {
-		if t.errors[i].key != t.errors[j].key {
-			return t.errors[i].key < t.errors[j].key
+	sort.SliceStable(t.errs, func(i, j int) bool {
+		if t.errs[i].key != t.errs[j].key {
+			return t.errs[i].key < t.errs[j].key
 		}
-		return t.errors[i].msg < t.errors[j].msg
+		return t.errs[i].msg < t.errs[j].msg
 	})
-	errs := make([]error, len(t.errors))
-	for i, e := range t.errors {
+	errs := make([]error, len(t.errs))
+	for i, e := range t.errs {
 		errs[i] = errors.New(e.msg)
 	}
 	return errors.Join(errs...)
 }
 
-func (t *translator) registerType(name, kind, identity, protoName string) {
+func (t *Translator) registerType(name, kind, identity, protoName string) {
 	id := kind + ":" + identity
 	for _, owner := range t.owners[name] {
 		if owner.identity == id {
@@ -178,7 +263,7 @@ func (t *translator) registerType(name, kind, identity, protoName string) {
 	t.owners[name] = append(t.owners[name], typeOwner{identity: id, protoName: protoName})
 }
 
-func (t *translator) addCollisionErrors() {
+func (t *Translator) addCollisionErrors() {
 	names := make([]string, 0, len(t.owners))
 	for name := range t.owners {
 		names = append(names, name)
@@ -201,6 +286,38 @@ func (t *translator) addCollisionErrors() {
 	}
 }
 
+func (t *Translator) addNameValidationErrors() {
+	names := make([]string, 0, len(t.owners))
+	for name := range t.owners {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		owners := t.owners[name]
+		protoNames := make([]string, 0, len(owners))
+		for _, o := range owners {
+			protoNames = append(protoNames, o.protoName)
+		}
+		sort.Strings(protoNames)
+		protoNames = uniqueStrings(protoNames)
+		if reason := invalidGraphQLNameReason(name); reason != "" {
+			for _, pn := range protoNames {
+				t.addError(pn, "%s: GraphQL type name %q %s; set a different (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type", pn, name, reason)
+			}
+			continue
+		}
+		if category, ok := reservedTypeNames[name]; ok {
+			for _, pn := range protoNames {
+				t.addError(pn, "%s: GraphQL type name %q collides with a %s; set (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type, to avoid the collision", pn, name, category)
+			}
+		} else if t.usedScalars[name] {
+			for _, pn := range protoNames {
+				t.addError(pn, "%s: GraphQL type name %q collides with a custom scalar in use; set (graphql.object_type).name or (graphql.enum_type).name, or change the scalar mapping, to avoid the collision", pn, name)
+			}
+		}
+	}
+}
+
 func uniqueStrings(in []string) []string {
 	out := in[:0]
 	for i, s := range in {
@@ -211,7 +328,80 @@ func uniqueStrings(in []string) []string {
 	return out
 }
 
-func (t *translator) useScalar(name string) {
+func (t *Translator) validateScalarOptions(overrides map[string]string) {
+	if len(overrides) == 0 {
+		return
+	}
+	keys := make([]string, 0, len(overrides))
+	for key := range overrides {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := overrides[key]
+		errorKey := fmt.Sprintf("Options.Scalars[%q]", key)
+		if !strings.Contains(key, ".") && !protoScalarNames[key] {
+			t.addError(errorKey, "Options.Scalars: key %q is not a known proto scalar type name; use a proto scalar name or a message full name containing \".\"", key)
+		}
+		if value == "" {
+			t.addError(errorKey, "Options.Scalars: value for %q is empty; provide a GraphQL scalar name", key)
+			continue
+		}
+		if reason := invalidGraphQLNameReason(value); reason != "" {
+			t.addError(errorKey, "Options.Scalars: value %q for %q %s; use a valid GraphQL scalar name", value, key, reason)
+		}
+	}
+}
+
+func (t *Translator) validateFieldName(name, protoFull string) {
+	if reason := invalidGraphQLNameReason(name); reason != "" {
+		t.addError(protoFull, "%s: GraphQL field name %q %s; set (graphql.field).name or rename the proto field", protoFull, name, reason)
+	}
+}
+
+func (t *Translator) validateEnumValueName(name, protoFull string) {
+	if reason := invalidGraphQLNameReason(name); reason != "" {
+		t.addError(protoFull, "%s: GraphQL enum value name %q %s; rename the proto value so the name after prefix removal is valid", protoFull, name, reason)
+	}
+}
+
+func (t *Translator) checkDuplicateNames(kind, typeName, typeFull string, members []namedMember) {
+	grouped := map[string][]string{}
+	for _, m := range members {
+		grouped[m.name] = append(grouped[m.name], m.protoFull)
+	}
+	names := make([]string, 0, len(grouped))
+	for name := range grouped {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		protos := grouped[name]
+		if len(protos) < 2 {
+			continue
+		}
+		protoNames := append([]string(nil), protos...)
+		sort.Strings(protoNames)
+		var hint string
+		switch kind {
+		case "object field":
+			hint = "set (graphql.field).name or rename the proto fields so the names are unique"
+		case "input field":
+			hint = "set (graphql.field).name or rename the proto fields so the names are unique"
+		case "enum value":
+			hint = "rename the proto values so their names are unique after removing the enum prefix"
+		default:
+			hint = "rename the proto declarations so their names are unique"
+		}
+		plural := kind + "s"
+		if kind == "enum value" {
+			plural = "enum values"
+		}
+		t.addError(typeFull, "%s: GraphQL %s name %q is used by multiple %s: %s; %s", typeFull, kind, name, plural, strings.Join(protoNames, ", "), hint)
+	}
+}
+
+func (t *Translator) useScalar(name string) {
 	switch name {
 	case "", "Int", "Float", "String", "Boolean", "ID":
 		return
@@ -219,13 +409,13 @@ func (t *translator) useScalar(name string) {
 	t.usedScalars[name] = true
 }
 
-func (t *translator) checkFile(f protoreflect.FileDescriptor) {
+func (t *Translator) checkFile(f protoreflect.FileDescriptor) {
 	path := f.Path()
 	if t.checkedFiles[path] {
 		return
 	}
 	t.checkedFiles[path] = true
-	options := schemaOptionsOf(f)
+	options := t.schemaOptions(f)
 	if options.GetRequestsAsInputs() {
 		t.addError(path, "%s: (graphql.schema).requests_as_inputs is not supported; remove the option or translate the request type explicitly", path)
 	}
@@ -234,19 +424,64 @@ func (t *translator) checkFile(f protoreflect.FileDescriptor) {
 	}
 }
 
-func (t *translator) addInterfaceError(m protoreflect.MessageDescriptor) {
+func (t *Translator) addInterfaceError(m protoreflect.MessageDescriptor) {
 	full := string(m.FullName())
 	t.addError(full, "%s: (graphql.object_type).interface is not supported; use an object type or remove the option", full)
 }
 
-func (t *translator) addObjectMessage(m protoreflect.MessageDescriptor) {
+func (t *Translator) addIgnoredRootError(m protoreflect.MessageDescriptor) {
 	full := string(m.FullName())
-	if isIgnoredType(m) || t.doneObjects[full] {
+	t.addError(full, "%s: ignored message cannot be used as a translation root; remove the ignore option or stop using it as a root", full)
+}
+
+func (t *Translator) addMapError(fd protoreflect.FieldDescriptor) {
+	t.addError(string(fd.FullName()), "%s: map fields are not supported; replace the map with a repeated message field", fd.FullName())
+}
+
+func (t *Translator) resolveObjectMessageType(md protoreflect.MessageDescriptor) (string, ir.TypeKind, bool) {
+	if scalar, ok := t.scalars[string(md.FullName())]; ok {
+		t.useScalar(scalar)
+		return scalar, ir.KindScalar, true
+	}
+	if t.isIgnoredType(md) {
+		return "", "", false
+	}
+	options := t.objectTypeOptions(md)
+	if options.GetInterface() {
+		t.addInterfaceError(md)
+		return "", "", false
+	}
+	if options.GetSquashUnion() {
+		return t.addSquashedUnion(md), ir.KindUnion, true
+	}
+	t.addObjectMessage(md)
+	return t.gqlTypeName(md), ir.KindObject, true
+}
+
+func (t *Translator) resolveInputMessageType(md protoreflect.MessageDescriptor) (string, ir.TypeKind, bool) {
+	if scalar, ok := t.scalars[string(md.FullName())]; ok {
+		t.useScalar(scalar)
+		return scalar, ir.KindScalar, true
+	}
+	if t.isIgnoredInputType(md) {
+		return "", "", false
+	}
+	if t.objectTypeOptions(md).GetInterface() {
+		t.addInterfaceError(md)
+		return "", "", false
+	}
+	t.addInputMessage(md)
+	return t.inputTypeName(md), ir.KindInput, true
+}
+
+func (t *Translator) addObjectMessage(m protoreflect.MessageDescriptor) {
+	full := string(m.FullName())
+	if t.isIgnoredType(m) || t.doneObjects[full] {
 		return
 	}
 	t.doneObjects[full] = true
 	t.checkFile(m.ParentFile())
-	options := objectTypeOptionsOf(m)
+	options := t.objectTypeOptions(m)
 	if options.GetInterface() {
 		t.addInterfaceError(m)
 		return
@@ -255,7 +490,7 @@ func (t *translator) addObjectMessage(m protoreflect.MessageDescriptor) {
 		t.addSquashedUnion(m)
 		return
 	}
-	name := gqlTypeName(m)
+	name := t.gqlTypeName(m)
 	t.registerType(name, "object", full, full)
 
 	obj := &ir.Object{
@@ -264,44 +499,42 @@ func (t *translator) addObjectMessage(m protoreflect.MessageDescriptor) {
 		Message:     full,
 	}
 	var fields []*ir.Field
+	var members []namedMember
 	for i := 0; i < m.Fields().Len(); i++ {
 		fd := m.Fields().Get(i)
 		if o := fd.ContainingOneof(); o != nil && !o.IsSynthetic() {
 			continue
 		}
-		if isInputOnlyField(fd) || isIgnoredField(fd) {
-			continue
-		}
-		if fd.IsMap() {
-			t.addError(string(fd.FullName()), "%s: map fields are not supported; replace the map with a repeated message field", fd.FullName())
-			continue
-		}
-		field, ok := t.objectField(fd)
+		field, ok := t.AddOutputField(fd)
 		if !ok {
 			continue
 		}
 		fields = append(fields, field)
+		members = append(members, namedMember{name: field.Name, protoFull: string(fd.FullName())})
 	}
 	for i := 0; i < m.Oneofs().Len(); i++ {
 		od := m.Oneofs().Get(i)
 		if od.IsSynthetic() {
 			continue
 		}
-		if isInputOnlyField(od) || isIgnoredField(od) {
+		if isInputOnlyField(od) || t.isIgnoredField(od) {
 			continue
 		}
+		fieldName := camelCase(string(od.Name()))
+		t.validateFieldName(fieldName, string(od.FullName()))
 		unionName := t.addOneofUnion(od)
 		fields = append(fields, &ir.Field{
-			Name:              camelCase(string(od.Name())),
+			Name:              fieldName,
 			Description:       description(od),
-			DeprecationReason: deprecationReason(od),
+			DeprecationReason: t.deprecationReason(od),
 			Type: ir.TypeRef{
 				Name:     unionName,
 				Kind:     ir.KindUnion,
-				Nullable: !isRequiredField(od, outputNullability),
+				Nullable: !t.isRequiredField(od, outputNullability),
 			},
 			Source: ir.FieldSource{Oneof: &ir.OneofSource{Name: string(od.Name())}},
 		})
+		members = append(members, namedMember{name: fieldName, protoFull: string(od.FullName())})
 	}
 	if len(fields) == 0 {
 		fields = append(fields, &ir.Field{
@@ -311,57 +544,43 @@ func (t *translator) addObjectMessage(m protoreflect.MessageDescriptor) {
 			Source:      ir.FieldSource{Noop: &ir.NoopSource{}},
 		})
 	}
+	t.checkDuplicateNames("object field", name, full, members)
 	obj.Fields = fields
 	t.objects[full] = obj
 }
 
-func (t *translator) objectField(fd protoreflect.FieldDescriptor) (*ir.Field, bool) {
+func (t *Translator) objectField(fd protoreflect.FieldDescriptor) (*ir.Field, bool) {
 	name, kind, ok := t.resolveObjectFieldType(fd)
 	if !ok {
 		return nil, false
 	}
+	gqlName := t.fieldName(fd)
+	t.validateFieldName(gqlName, string(fd.FullName()))
 	return &ir.Field{
-		Name:              fieldName(fd),
+		Name:              gqlName,
 		Description:       description(fd),
-		DeprecationReason: deprecationReason(fd),
+		DeprecationReason: t.deprecationReason(fd),
 		Type: ir.TypeRef{
 			Name:     name,
 			Kind:     kind,
 			List:     fd.IsList(),
-			Nullable: !isRequiredField(fd, outputNullability),
+			Nullable: !t.isRequiredField(fd, outputNullability),
 		},
 		Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: int32(fd.Number())}},
 	}, true
 }
 
-func (t *translator) resolveObjectFieldType(fd protoreflect.FieldDescriptor) (string, ir.TypeKind, bool) {
-	if fieldOptionsOf(fd).GetId() {
+func (t *Translator) resolveObjectFieldType(fd protoreflect.FieldDescriptor) (string, ir.TypeKind, bool) {
+	if t.fieldOptions(fd).GetId() {
 		t.useScalar("ID")
 		return "ID", ir.KindScalar, true
 	}
 	switch fd.Kind() {
 	case protoreflect.MessageKind, protoreflect.GroupKind:
-		md := fd.Message()
-		if scalar, ok := t.scalars[string(md.FullName())]; ok {
-			t.useScalar(scalar)
-			return scalar, ir.KindScalar, true
-		}
-		if isIgnoredType(md) {
-			return "", "", false
-		}
-		options := objectTypeOptionsOf(md)
-		if options.GetInterface() {
-			t.addInterfaceError(md)
-			return "", "", false
-		}
-		if options.GetSquashUnion() {
-			return t.addSquashedUnion(md), ir.KindUnion, true
-		}
-		t.addObjectMessage(md)
-		return gqlTypeName(md), ir.KindObject, true
+		return t.resolveObjectMessageType(fd.Message())
 	case protoreflect.EnumKind:
 		ed := fd.Enum()
-		if isIgnoredType(ed) {
+		if t.isIgnoredType(ed) {
 			return "", "", false
 		}
 		name := t.addEnum(ed)
@@ -379,11 +598,11 @@ func (t *translator) resolveObjectFieldType(fd protoreflect.FieldDescriptor) (st
 	}
 }
 
-func (t *translator) addOneofUnion(od protoreflect.OneofDescriptor) string {
+func (t *Translator) addOneofUnion(od protoreflect.OneofDescriptor) string {
 	parent := od.Parent().(protoreflect.MessageDescriptor)
 	fullName := string(parent.FullName()) + "." + string(od.Name())
 	key := "oneof:" + fullName
-	name := unionTypeName(od)
+	name := t.unionTypeName(od)
 	if t.doneUnions[key] {
 		if u := t.unions[key]; u != nil {
 			return u.Name
@@ -398,16 +617,16 @@ func (t *translator) addOneofUnion(od protoreflect.OneofDescriptor) string {
 		Description: description(od),
 		Message:     string(parent.FullName()),
 		Oneof:       string(od.Name()),
-		Members:     t.oneofMembers(od),
+		Members:     t.oneofMembers(fullName, name, od),
 	}
 	t.unions[key] = u
 	return name
 }
 
-func (t *translator) addSquashedUnion(m protoreflect.MessageDescriptor) string {
+func (t *Translator) addSquashedUnion(m protoreflect.MessageDescriptor) string {
 	full := string(m.FullName())
 	key := "squash:" + full
-	name := squashUnionTypeName(m)
+	name := t.squashUnionTypeName(m)
 	if t.doneUnions[key] {
 		if u := t.unions[key]; u != nil {
 			return u.Name
@@ -422,31 +641,62 @@ func (t *translator) addSquashedUnion(m protoreflect.MessageDescriptor) string {
 		Description: description(m),
 		Message:     full,
 	}
-	if m.Oneofs().Len() == 0 {
-		t.addError(full, "%s: squash_union message must declare a oneof; add a oneof or remove squash_union", full)
-		t.unions[key] = u
-		return name
+	if od, ok := t.squashOneof(m); ok {
+		u.Oneof = string(od.Name())
+		u.Members = t.oneofMembers(full, name, od)
 	}
-	od := m.Oneofs().Get(0)
-	u.Oneof = string(od.Name())
-	u.Members = t.oneofMembers(od)
 	t.unions[key] = u
 	return name
 }
 
-func (t *translator) oneofMembers(od protoreflect.OneofDescriptor) []*ir.UnionMember {
+func (t *Translator) squashOneof(m protoreflect.MessageDescriptor) (protoreflect.OneofDescriptor, bool) {
+	full := string(m.FullName())
+	var oneofs []protoreflect.OneofDescriptor
+	for i := 0; i < m.Oneofs().Len(); i++ {
+		od := m.Oneofs().Get(i)
+		if !od.IsSynthetic() {
+			oneofs = append(oneofs, od)
+		}
+	}
+	if len(oneofs) != 1 {
+		t.addError(full, "%s: squash_union requires exactly one non-synthetic oneof, found %d; declare one oneof containing every field or remove squash_union", full, len(oneofs))
+		return nil, false
+	}
+	od := oneofs[0]
+	if t.isIgnoredField(od) {
+		t.addError(full, "%s: squash_union oneof %q is ignored; remove (graphql.oneof).ignore or remove squash_union", full, od.Name())
+		return nil, false
+	}
+	var outside []string
+	for i := 0; i < m.Fields().Len(); i++ {
+		fd := m.Fields().Get(i)
+		containing := fd.ContainingOneof()
+		if containing == nil || containing.Name() != od.Name() {
+			outside = append(outside, string(fd.FullName()))
+		}
+	}
+	if len(outside) > 0 {
+		sort.Strings(outside)
+		t.addError(full, "%s: squash_union message has fields outside oneof %q: %s; move every field into the oneof or remove squash_union", full, od.Name(), strings.Join(outside, ", "))
+		return nil, false
+	}
+	return od, true
+}
+
+func (t *Translator) oneofMembers(unionFull, unionName string, od protoreflect.OneofDescriptor) []*ir.UnionMember {
 	var members []*ir.UnionMember
+	seenFields := map[string][]string{}
 	for i := 0; i < od.Fields().Len(); i++ {
 		fd := od.Fields().Get(i)
-		if isIgnoredField(fd) || isInputOnlyField(fd) {
+		if isInputOnlyField(fd) || t.isIgnoredField(fd) {
 			continue
 		}
 		fieldFull := string(fd.FullName())
 		if fd.IsMap() {
-			t.addError(fieldFull, "%s: map fields are not supported; replace the map with a repeated message field", fieldFull)
+			t.addMapError(fd)
 			continue
 		}
-		if fieldOptionsOf(fd).GetId() {
+		if t.fieldOptions(fd).GetId() {
 			t.addError(fieldFull, "%s: oneof member must be a message type that becomes a GraphQL object type; (graphql.field).id maps the field to a scalar", fieldFull)
 			continue
 		}
@@ -459,10 +709,10 @@ func (t *translator) oneofMembers(od protoreflect.OneofDescriptor) []*ir.UnionMe
 			t.addError(fieldFull, "%s: oneof member %s is mapped to scalar %s; oneof members must be message types that become GraphQL object types", fieldFull, md.FullName(), scalar)
 			continue
 		}
-		if isIgnoredType(md) {
+		if t.isIgnoredType(md) {
 			continue
 		}
-		options := objectTypeOptionsOf(md)
+		options := t.objectTypeOptions(md)
 		if options.GetInterface() {
 			t.addInterfaceError(md)
 			continue
@@ -472,26 +722,44 @@ func (t *translator) oneofMembers(od protoreflect.OneofDescriptor) []*ir.UnionMe
 			continue
 		}
 		t.addObjectMessage(md)
+		typeName := t.gqlTypeName(md)
+		seenFields[typeName] = append(seenFields[typeName], fieldFull)
 		members = append(members, &ir.UnionMember{
-			Type:   gqlTypeName(md),
+			Type:   typeName,
 			Number: int32(fd.Number()),
 		})
+	}
+	if len(members) == 0 {
+		t.addError(unionFull, "%s: union %q has no members after removing ignored and input-only fields; keep at least one message member or ignore the whole union", unionFull, unionName)
+	}
+	typeNames := make([]string, 0, len(seenFields))
+	for typeName := range seenFields {
+		typeNames = append(typeNames, typeName)
+	}
+	sort.Strings(typeNames)
+	for _, typeName := range typeNames {
+		fields := seenFields[typeName]
+		if len(fields) < 2 {
+			continue
+		}
+		sort.Strings(fields)
+		t.addError(unionFull, "%s: union %q has multiple members of GraphQL type %q (%s); a union cannot contain the same type twice, which is not supported; ignore one member with (graphql.field).ignore or split the members into different types", unionFull, unionName, typeName, strings.Join(fields, ", "))
 	}
 	return members
 }
 
-func (t *translator) addInputMessage(m protoreflect.MessageDescriptor) {
+func (t *Translator) addInputMessage(m protoreflect.MessageDescriptor) {
 	full := string(m.FullName())
-	if isIgnoredInputType(m) || t.doneInputs[full] {
+	if t.isIgnoredInputType(m) || t.doneInputs[full] {
 		return
 	}
 	t.doneInputs[full] = true
 	t.checkFile(m.ParentFile())
-	if objectTypeOptionsOf(m).GetInterface() {
+	if t.objectTypeOptions(m).GetInterface() {
 		t.addInterfaceError(m)
 		return
 	}
-	name := inputTypeName(m)
+	name := t.inputTypeName(m)
 	t.registerType(name, "input", full, full)
 
 	in := &ir.Input{
@@ -500,20 +768,15 @@ func (t *translator) addInputMessage(m protoreflect.MessageDescriptor) {
 		Message:     full,
 	}
 	var fields []*ir.InputField
+	var members []namedMember
 	for i := 0; i < m.Fields().Len(); i++ {
 		fd := m.Fields().Get(i)
-		if isOutputOnlyField(fd) || isIgnoredField(fd) {
-			continue
-		}
-		if fd.IsMap() {
-			t.addError(string(fd.FullName()), "%s: map fields are not supported; replace the map with a repeated message field", fd.FullName())
-			continue
-		}
-		field, ok := t.inputField(fd)
+		field, ok := t.AddInputField(fd)
 		if !ok {
 			continue
 		}
 		fields = append(fields, field)
+		members = append(members, namedMember{name: field.Name, protoFull: string(fd.FullName())})
 	}
 	if len(fields) == 0 {
 		fields = append(fields, &ir.InputField{
@@ -523,55 +786,44 @@ func (t *translator) addInputMessage(m protoreflect.MessageDescriptor) {
 			Number:      0,
 		})
 	}
+	t.checkDuplicateNames("input field", name, full, members)
 	in.Fields = fields
 	t.inputs[full] = in
 }
 
-func (t *translator) inputField(fd protoreflect.FieldDescriptor) (*ir.InputField, bool) {
+func (t *Translator) inputField(fd protoreflect.FieldDescriptor) (*ir.InputField, bool) {
 	name, kind, ok := t.resolveInputFieldType(fd)
 	if !ok {
 		return nil, false
 	}
-	reason := deprecationReason(fd)
-	nullable := reason != "" || !isRequiredField(fd, inputNullability)
+	gqlName := t.fieldName(fd)
+	t.validateFieldName(gqlName, string(fd.FullName()))
+	reason := t.deprecationReason(fd)
 	return &ir.InputField{
-		Name:              fieldName(fd),
+		Name:              gqlName,
 		Description:       description(fd),
 		DeprecationReason: reason,
 		Type: ir.TypeRef{
 			Name:     name,
 			Kind:     kind,
 			List:     fd.IsList(),
-			Nullable: nullable,
+			Nullable: reason != "" || !t.isRequiredField(fd, inputNullability),
 		},
 		Number: int32(fd.Number()),
 	}, true
 }
 
-func (t *translator) resolveInputFieldType(fd protoreflect.FieldDescriptor) (string, ir.TypeKind, bool) {
-	if fieldOptionsOf(fd).GetId() {
+func (t *Translator) resolveInputFieldType(fd protoreflect.FieldDescriptor) (string, ir.TypeKind, bool) {
+	if t.fieldOptions(fd).GetId() {
 		t.useScalar("ID")
 		return "ID", ir.KindScalar, true
 	}
 	switch fd.Kind() {
 	case protoreflect.MessageKind, protoreflect.GroupKind:
-		md := fd.Message()
-		if scalar, ok := t.scalars[string(md.FullName())]; ok {
-			t.useScalar(scalar)
-			return scalar, ir.KindScalar, true
-		}
-		if isIgnoredInputType(md) {
-			return "", "", false
-		}
-		if objectTypeOptionsOf(md).GetInterface() {
-			t.addInterfaceError(md)
-			return "", "", false
-		}
-		t.addInputMessage(md)
-		return inputTypeName(md), ir.KindInput, true
+		return t.resolveInputMessageType(fd.Message())
 	case protoreflect.EnumKind:
 		ed := fd.Enum()
-		if isIgnoredType(ed) {
+		if t.isIgnoredType(ed) {
 			return "", "", false
 		}
 		name := t.addEnum(ed)
@@ -589,12 +841,12 @@ func (t *translator) resolveInputFieldType(fd protoreflect.FieldDescriptor) (str
 	}
 }
 
-func (t *translator) addEnum(ed protoreflect.EnumDescriptor) string {
+func (t *Translator) addEnum(ed protoreflect.EnumDescriptor) string {
 	full := string(ed.FullName())
-	if isIgnoredType(ed) {
+	if t.isIgnoredType(ed) {
 		return ""
 	}
-	name := gqlTypeName(ed)
+	name := t.gqlTypeName(ed)
 	if t.doneEnums[full] {
 		if e := t.enums[full]; e != nil {
 			return e.Name
@@ -604,6 +856,7 @@ func (t *translator) addEnum(ed protoreflect.EnumDescriptor) string {
 	t.doneEnums[full] = true
 	t.checkFile(ed.ParentFile())
 	t.registerType(name, "enum", full, full)
+	t.checkEnumAliases(ed, full)
 
 	e := &ir.Enum{
 		Name:        name,
@@ -612,9 +865,10 @@ func (t *translator) addEnum(ed protoreflect.EnumDescriptor) string {
 	}
 	prefix := constantCase(string(ed.Name())) + "_"
 	unspecifiedName := constantCase(string(ed.Name())) + "_UNSPECIFIED"
+	var emitted []namedMember
 	for i := 0; i < ed.Values().Len(); i++ {
 		vd := ed.Values().Get(i)
-		ignored := isIgnoredField(vd)
+		ignored := t.isIgnoredField(vd)
 		unspecified := vd.Number() == 0 && string(vd.Name()) == unspecifiedName
 		if ignored {
 			e.Ignored = append(e.Ignored, int32(vd.Number()))
@@ -626,22 +880,53 @@ func (t *translator) addEnum(ed protoreflect.EnumDescriptor) string {
 		if ignored || unspecified {
 			continue
 		}
+		valueName := strings.TrimPrefix(string(vd.Name()), prefix)
+		valueFull := string(vd.FullName())
+		t.validateEnumValueName(valueName, valueFull)
 		e.Values = append(e.Values, &ir.EnumValue{
-			Name:              strings.TrimPrefix(string(vd.Name()), prefix),
+			Name:              valueName,
 			Number:            int32(vd.Number()),
 			Description:       description(vd),
-			DeprecationReason: deprecationReason(vd),
+			DeprecationReason: t.deprecationReason(vd),
 		})
+		emitted = append(emitted, namedMember{name: valueName, protoFull: valueFull})
 	}
 	if len(e.Values) == 0 {
 		t.addError(full, "%s: enum has no values exposed in GraphQL; keep at least one value other than %s and ignored values", full, unspecifiedName)
 	}
+	t.checkDuplicateNames("enum value", name, full, emitted)
 	t.enums[full] = e
 	return name
 }
 
-func fieldName(fd protoreflect.FieldDescriptor) string {
-	if name := fieldOptionsOf(fd).GetName(); name != "" {
+func (t *Translator) checkEnumAliases(ed protoreflect.EnumDescriptor, full string) {
+	byNumber := map[int32][]string{}
+	for i := 0; i < ed.Values().Len(); i++ {
+		vd := ed.Values().Get(i)
+		number := int32(vd.Number())
+		byNumber[number] = append(byNumber[number], string(vd.FullName()))
+	}
+	var numbers []int
+	for number, names := range byNumber {
+		if len(names) > 1 {
+			numbers = append(numbers, int(number))
+		}
+	}
+	if len(numbers) == 0 {
+		return
+	}
+	sort.Ints(numbers)
+	parts := make([]string, 0, len(numbers))
+	for _, number := range numbers {
+		names := append([]string(nil), byNumber[int32(number)]...)
+		sort.Strings(names)
+		parts = append(parts, fmt.Sprintf("%d (%s)", number, strings.Join(names, ", ")))
+	}
+	t.addError(full, "%s: enum has multiple values with the same number (allow_alias), which is not supported: %s; give each value a distinct number or remove the alias values", full, strings.Join(parts, "; "))
+}
+
+func (t *Translator) fieldName(fd protoreflect.FieldDescriptor) string {
+	if name := t.fieldOptions(fd).GetName(); name != "" {
 		return name
 	}
 	if name := fd.JSONName(); name != "" {
