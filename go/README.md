@@ -824,12 +824,11 @@ enum Status {
 }
 ```
 
-If a binding binds a oneof member, that oneof produces no argument, the same as
-binding any member previously hid the other members. Binding two members of the
-same oneof is a generation error. An entity resolver request cannot take a
-non-null oneof either: a required oneof counts as a non-null request field and
-is a generation error just like any other non-null request field besides
-`batch.key_field`.
+If a binding binds a oneof member, that oneof produces no argument or input
+type. Binding two members of the same oneof is a generation error. An entity
+resolver request cannot take a non-null oneof either: a required oneof counts
+as a non-null request field and is a generation error just like any other
+non-null request field besides `batch.key_field`.
 
 `(graphql.object_type).squash_union = true` turns a message whose fields are all
 in exactly one oneof into a union at the message name in output, and into a
@@ -879,11 +878,15 @@ input too, and an error is reported once even when the message is used in both
 output and input. Because the oneof is the whole message, `Input only` on a
 squash_union oneof is an error when the message is used as output, and
 `Output only` is an error when it is used as input; member-level `Input only`
-and `Output only` comments still omit just that member. A squash_union message with no members exposed in input is a
-generation error, because a OneOf Input Object needs at least one field. When an
+and `Output only` comments still omit just that member. A squash_union message
+with no members exposed in input is a generation error, because a OneOf Input
+Object needs at least one field. When an
 RPC request message itself is a `squash_union`, a Mutation `input` argument has
-the message's OneOf Input Object type, and a Query, object-field, or BatchGet
-argument is a single oneof argument whose type is that message input type. See
+the message's OneOf Input Object type, and a Query or object-field argument is
+a single oneof argument whose type is that message input type. A BatchGet-shaped
+request cannot be a squash_union message: `batch.key_field` must be repeated,
+oneof members cannot be repeated, and so a field outside the oneof is
+required. See
 [`proto/graphql/schema.proto`](../proto/graphql/schema.proto) for all options
 and their comments.
 
@@ -963,9 +966,10 @@ when any check fails. Checks include:
   `protoreflect.MethodDescriptor`, it is not unary, or its descriptors do not
   match the generated definition (messages, enums, unions, input types, field
   numbers, list shapes, kinds, oneofs, OneOf Input Object membership and
-  nullability, oneof/type/message correspondence, batch/entity shapes,
-  reference targets and keys, bindings, and a bound oneof not remaining as an
-  argument).
+  nullability, oneof/type/message correspondence, flat oneof members on inputs
+  or arguments that are not OneOf Input Objects, duplicate oneof fields or
+  arguments, batch/entity shapes, reference targets and keys, bindings, and a
+  bound oneof not remaining as an argument).
 - `WithScalar`: empty name, a built-in scalar name (`String`, `Boolean`, `Int`,
   `Float`, `ID`), duplicate registration, or nil codec.
 - A custom scalar used by the schema has no codec. A built-in scalar is mapped
