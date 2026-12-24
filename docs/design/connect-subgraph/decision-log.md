@@ -33,6 +33,7 @@
 | 21 | 複数件を返す RPC では entity を解決できない | 5 |
 | 22 | BatchGet 形の field では、戻り値の取り出しを書けない | 4 |
 | 23 | BatchGet 形の list の field は、null を許さない | 4 |
+| 24 | 結果の一覧の null の指定は、型の field に関係させない | 4 |
 
 ## 1. subgraph を Go の server と同じプロセスに置く
 
@@ -167,3 +168,9 @@
 - **採らなかった案**: list の field を、null を許す型にする形。RPC がエラーになっても、その field だけが null になり、親の object は残る。
 - **理由**: この field は、結果が無い親にも空の list を返す。値の振る舞いと型を一致させる。2026-07 の JS 版の設計の例も、同じ指定にしていた。
 - **引き受けたこと**: RPC がエラーになると、GraphQL の規則により、親の object が null になる。
+
+## 24. 結果の一覧の null の指定は、型の field に関係させない
+
+- BatchGet 形の RPC の結果の一覧の field に、null の可否の指定（`output_nullability`）が付いていても、型の field の null の可否は 23 の規則で決まる。
+- **採らなかった案**: その指定があればコード生成のエラーにする形。同じ RPC を Query にも出して response の全体を返す使い方で、その指定を使えなくなる。
+- **理由**: その指定は、response の message を型として出すときの field の null の可否を決める。型の field とは、指す対象が別である。
