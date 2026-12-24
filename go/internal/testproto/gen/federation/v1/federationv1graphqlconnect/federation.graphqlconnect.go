@@ -103,6 +103,48 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
   ],
   "objects": [
     {
+      "name": "BigItem",
+      "message": "federation.v1.BigItem",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/federation.v1.FederationService/BatchGetBigItems",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    },
+    {
       "name": "Member",
       "message": "federation.v1.Member",
       "fields": [
@@ -292,6 +334,47 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           }
         },
         {
+          "name": "color",
+          "type": {
+            "name": "Color",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 6
+            }
+          }
+        },
+        {
+          "name": "colors",
+          "type": {
+            "name": "Color",
+            "kind": "enum",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 7
+            }
+          }
+        },
+        {
+          "name": "bigItem",
+          "type": {
+            "name": "BigItem",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 8,
+              "key": "id"
+            }
+          }
+        },
+        {
           "name": "relatedReviews",
           "type": {
             "name": "Review",
@@ -345,6 +428,70 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
                 }
               ],
               "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "byColors",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListReviewsByColor",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                },
+                {
+                  "requestField": 2,
+                  "parentField": "color"
+                },
+                {
+                  "requestField": 3,
+                  "parentField": "colors"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "reviewsByRegion",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "limit",
+              "type": {
+                "name": "Int",
+                "kind": "scalar",
+                "nullable": true
+              },
+              "requestField": 2
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/BatchGetReviewsByRegion",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "region"
+                }
+              ],
+              "batch": {
+                "keyField": 1,
+                "entityField": 1,
+                "entityKey": 5
+              }
             }
           }
         }
@@ -480,7 +627,8 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
               "batch": {
                 "keyField": 1,
                 "entityField": 1,
-                "entityKey": 3
+                "entityKey": 3,
+                "maxBatchSize": 2
               }
             }
           }
@@ -523,5 +671,28 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       ],
       "resolvable": true
     }
+  ],
+  "enums": [
+    {
+      "name": "Color",
+      "enum": "federation.v1.Color",
+      "values": [
+        {
+          "name": "RED",
+          "number": 1
+        },
+        {
+          "name": "GREEN",
+          "number": 3
+        }
+      ],
+      "unspecified": 0,
+      "ignored": [
+        2
+      ]
+    }
+  ],
+  "scalars": [
+    "Int64"
   ]
 }`)
