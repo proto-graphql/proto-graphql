@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +28,23 @@ type executor struct {
 	vars    map[string]any
 	httpReq *http.Request
 	errors  []*graphQLError
+}
+
+type panicWithStack struct {
+	value any
+	stack []byte
+}
+
+func (p panicWithStack) Error() string {
+	if err, ok := p.value.(error); ok {
+		return fmt.Sprintf("panic: %v\n%s", err, p.stack)
+	}
+	return fmt.Sprintf("panic: %v\n%s", p.value, p.stack)
+}
+
+func (p panicWithStack) Unwrap() error {
+	err, _ := p.value.(error)
+	return err
 }
 
 func (ex *executor) addError(path []any, message string, extensions map[string]any) {
@@ -93,7 +111,7 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 			val, fatal := ex.executeField(obj, cf, path)
 			if fatal {
 				failed = true
-				break
+				continue
 			}
 			result.fields = append(result.fields, orderedField{key: cf.responseKey, value: val})
 		}
@@ -108,6 +126,7 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 		fatal      bool
 		panicked   bool
 		panicValue any
+		panicStack []byte
 		errs       []*graphQLError
 	}
 	slots := make([]slot, len(cfs))
@@ -121,6 +140,7 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 				if r := recover(); r != nil {
 					slots[i].panicked = true
 					slots[i].panicValue = r
+					slots[i].panicStack = debug.Stack()
 				}
 				slots[i].errs = sub.errors
 			}()
@@ -133,9 +153,13 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 	}
 	wg.Wait()
 	for i := range slots {
-		if slots[i].panicked {
-			panic(slots[i].panicValue)
+		if !slots[i].panicked {
+			continue
 		}
+		if slots[i].panicValue == http.ErrAbortHandler {
+			panic(http.ErrAbortHandler)
+		}
+		panic(panicWithStack{value: slots[i].panicValue, stack: slots[i].panicStack})
 	}
 	result := orderedObject{fields: make([]orderedField, 0, len(cfs))}
 	failed := false
@@ -162,11 +186,7 @@ func (ex *executor) executeField(parent objectValue, cf *collectedField, path []
 	}
 	if name == "__schema" || name == "__type" {
 		ex.addError(path, prefixPath(path, "introspection is not supported"), nil)
-		tr := ex.fieldTypeRef(astField)
-		if tr.Nullable {
-			return nil, false
-		}
-		return nil, true
+		return nil, false
 	}
 	if parent.typeName == "_Service" {
 		if name == "sdl" {
@@ -353,6 +373,10 @@ func (c *compiled) resolveObjectField(parent objectValue, field *ir.Field) (any,
 	}
 }
 
+type listElementError struct {
+	err error
+}
+
 func (c *compiled) readProtoFieldValue(msg protoreflect.Message, fd protoreflect.FieldDescriptor, tr ir.TypeRef) (any, error) {
 	if fd.IsList() {
 		list := msg.Get(fd).List()
@@ -363,7 +387,7 @@ func (c *compiled) readProtoFieldValue(msg protoreflect.Message, fd protoreflect
 		for i := 0; i < list.Len(); i++ {
 			raw, err := c.readSingleProtoValue(fd, list.Get(i), elemType)
 			if err != nil {
-				return nil, err
+				raw = listElementError{err: err}
 			}
 			items = append(items, raw)
 		}
@@ -450,6 +474,13 @@ func (ex *executor) completeValue(raw any, tr ir.TypeRef, sel ast.SelectionSet, 
 		out := make([]any, len(items))
 		for i, item := range items {
 			itemPath := appendPath(path, i)
+			if elemErr, ok := item.(listElementError); ok {
+				ex.addError(itemPath, prefixPath(itemPath, elemErr.err.Error()), nil)
+				if tr.Nullable {
+					return nil, false
+				}
+				return nil, true
+			}
 			val, fatal := ex.completeValue(item, elemType, sel, itemPath)
 			if fatal {
 				if tr.Nullable {

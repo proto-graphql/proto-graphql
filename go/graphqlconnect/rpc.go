@@ -1,9 +1,11 @@
 package graphqlconnect
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"connectrpc.com/connect/v2"
@@ -55,6 +57,9 @@ func (s *rpcServerStream) SendHeaders() error {
 }
 
 func (s *rpcServerStream) Send(msg any) error {
+	if s.sent {
+		return errors.New("unary RPC sent more than one response message")
+	}
 	p, ok := msg.(proto.Message)
 	if !ok {
 		return fmt.Errorf("expected proto.Message, got %T", msg)
@@ -81,9 +86,11 @@ func (ex *executor) callRPC(irField *ir.Field, req *dynamicpb.Message) (proto.Me
 	for key, vals := range ex.httpReq.Header {
 		info.RequestHeader().SetValues(key, append([]string(nil), vals...))
 	}
+	info.RequestHeader().Set("Host", ex.httpReq.Host)
+	ctx := ex.httpReq.Context()
 	stream := &rpcServerStream{request: req}
-	if err := ex.c.server.Call(ex.httpReq.Context(), proc, info, stream); err != nil {
-		return nil, connectErrorToFieldError(err)
+	if err := ex.c.server.Call(ctx, proc, info, stream); err != nil {
+		return nil, connectErrorToFieldError(ctx, err)
 	}
 	if !stream.sent || stream.response == nil {
 		return nil, &fieldError{message: fmt.Sprintf("RPC %s returned no response message", proc)}
@@ -91,18 +98,36 @@ func (ex *executor) callRPC(irField *ir.Field, req *dynamicpb.Message) (proto.Me
 	return stream.response, nil
 }
 
-func connectErrorToFieldError(err error) *fieldError {
+func connectErrorToFieldError(ctx context.Context, err error) *fieldError {
 	var ce *connect.Error
 	if errors.As(err, &ce) && ce != nil {
-		name := ce.Code().String()
-		return &fieldError{
-			message:    ce.Message(),
-			extensions: map[string]any{"code": strings.ToUpper(name)},
+		if !ce.IsRemote() {
+			return fieldErrorFor(ce.Code(), ce.Message())
 		}
+		code := connect.CodeInternal
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			code = contextErrorCode(ctxErr)
+		}
+		return fieldErrorFor(code, code.String())
 	}
-	name := connect.CodeOf(err).String()
+	code := contextErrorCode(err)
+	return fieldErrorFor(code, code.String())
+}
+
+func fieldErrorFor(code connect.Code, message string) *fieldError {
 	return &fieldError{
-		message:    name,
-		extensions: map[string]any{"code": strings.ToUpper(name)},
+		message:    message,
+		extensions: map[string]any{"code": strings.ToUpper(code.String())},
+	}
+}
+
+func contextErrorCode(err error) connect.Code {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return connect.CodeCanceled
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, os.ErrDeadlineExceeded):
+		return connect.CodeDeadlineExceeded
+	default:
+		return connect.CodeUnknown
 	}
 }
