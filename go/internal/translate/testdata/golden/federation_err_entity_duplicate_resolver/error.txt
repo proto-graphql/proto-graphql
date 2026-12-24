@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.DuplicateEntity: entity is resolved by multiple RPCs: translate.testdata.federationerrors.EntityResolverDuplicateService.ResolveA, translate.testdata.federationerrors.EntityResolverDuplicateService.ResolveB; keep exactly one (graphql.rpc).federation.entity_resolver RPC per entity

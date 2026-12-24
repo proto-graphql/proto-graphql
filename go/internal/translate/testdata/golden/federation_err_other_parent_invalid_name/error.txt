@@ -1,0 +1,2 @@
+translate.testdata.federationerrors.InvalidOtherParentNameService.ListBadName: GraphQL type name "bad-name" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; set resolvers.parent to a valid GraphQL object type name
+translate.testdata.federationerrors.InvalidOtherParentNameService.ListReserved: parent type "Subscription" collides with a root operation type; set resolvers.parent to an object type name

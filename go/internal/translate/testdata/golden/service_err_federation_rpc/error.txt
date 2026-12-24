@@ -1,1 +1,0 @@
-translate.testdata.serviceerrors.FederationRPCOptionService.BatchResolve: (graphql.rpc).federation is not supported yet; remove the federation option

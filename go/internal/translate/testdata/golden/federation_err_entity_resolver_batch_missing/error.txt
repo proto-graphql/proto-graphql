@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.EntityResolverMissingBatchService.Resolve: (graphql.rpc).federation.entity_resolver requires (graphql.rpc).batch; declare batch with key_field, entity_field, and entity_key

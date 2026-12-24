@@ -1,0 +1,46 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+type Query {
+  comment(id: ID!): LocalComment
+}
+
+type Mutation {
+  createComment(input: CreateLocalCommentRequestInput!): CreateLocalCommentResponse!
+  saveComment(input: SaveLocalCommentRequestInput!): SaveLocalCommentResponse!
+}
+
+type CreateLocalCommentResponse {
+  comment: LocalComment
+}
+
+type LocalComment {
+  id: String!
+  user: LocalUser
+  body: String!
+}
+
+"""Reference to an entity resolved by the same service."""
+type LocalUser @key(fields: "id") {
+  id: ID!
+  name: String!
+}
+
+type SaveLocalCommentResponse {
+  comment: LocalComment
+}
+
+input CreateLocalCommentRequestInput {
+  body: String!
+  userId: ID!
+}
+
+input LocalCommentInput {
+  id: String!
+  userId: ID!
+  body: String!
+}
+
+input SaveLocalCommentRequestInput {
+  comment: LocalCommentInput
+}

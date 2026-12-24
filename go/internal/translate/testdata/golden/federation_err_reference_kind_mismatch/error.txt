@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.KindMismatchNote.user_id: reference field has proto kind string, but the key field id of entity type "KindMismatchUser" has proto kind int32; use matching proto kinds

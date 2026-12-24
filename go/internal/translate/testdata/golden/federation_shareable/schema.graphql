@@ -1,0 +1,25 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@shareable"])
+
+type Query {
+  shareableHolder: ShareableHolder!
+}
+
+type ShareableByArgument @shareable {
+  id: String!
+}
+
+"""Shareable object types."""
+type ShareableByOption @shareable {
+  id: String!
+}
+
+type ShareableHolder {
+  byOption: ShareableByOption
+  byArgument: ShareableByArgument
+  plain: ShareablePlain
+}
+
+type ShareablePlain {
+  id: String!
+}

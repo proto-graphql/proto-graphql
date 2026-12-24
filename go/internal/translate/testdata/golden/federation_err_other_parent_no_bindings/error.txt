@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.NoBindingParentService.ListReviews: parent type "NoBindingUser" is defined by another subgraph and requires bindings; add bindings with request_field and parent_field
