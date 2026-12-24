@@ -63,9 +63,9 @@ const (
 	inputNullability
 )
 
-func isRequiredField(desc protoreflect.Descriptor, side nullabilitySide) bool {
+func (t *Translator) isRequiredField(desc protoreflect.Descriptor, side nullabilitySide) bool {
 	if fd, ok := desc.(protoreflect.FieldDescriptor); ok {
-		options := fieldOptionsOf(fd)
+		options := t.fieldOptions(fd)
 		var nullability int32
 		if side == outputNullability {
 			nullability = int32(options.GetOutputNullability())
@@ -95,47 +95,58 @@ func hasRequiredLabel(desc protoreflect.Descriptor) bool {
 	return hasBehavior(desc, "Required")
 }
 
-func isIgnoredType(desc protoreflect.Descriptor) bool {
-	if schemaOptionsOf(desc.ParentFile()).GetIgnore() {
+func (t *Translator) isIgnoredType(desc protoreflect.Descriptor) bool {
+	if t.schemaOptions(desc.ParentFile()).GetIgnore() {
 		return true
 	}
 	switch d := desc.(type) {
 	case protoreflect.MessageDescriptor:
-		return objectTypeOptionsOf(d).GetIgnore()
+		return t.objectTypeOptions(d).GetIgnore()
 	case protoreflect.EnumDescriptor:
-		return enumTypeOptionsOf(d).GetIgnore()
+		return t.enumTypeOptions(d).GetIgnore()
 	default:
 		return false
 	}
 }
 
-func isIgnoredInputType(m protoreflect.MessageDescriptor) bool {
-	return isIgnoredType(m) || inputTypeOptionsOf(m).GetIgnore()
+func (t *Translator) isIgnoredInputType(m protoreflect.MessageDescriptor) bool {
+	return t.isIgnoredType(m) || t.inputTypeOptions(m).GetIgnore()
 }
 
-func isIgnoredField(desc protoreflect.Descriptor) bool {
+func (t *Translator) isIgnoredField(desc protoreflect.Descriptor) bool {
 	switch d := desc.(type) {
 	case protoreflect.FieldDescriptor:
-		if m := d.Message(); m != nil && isIgnoredType(m) {
+		if d.IsMap() {
+			if value := d.MapValue(); value != nil {
+				if m := value.Message(); m != nil && t.isIgnoredType(m) {
+					return true
+				}
+				if e := value.Enum(); e != nil && t.isIgnoredType(e) {
+					return true
+				}
+			}
+		} else {
+			if m := d.Message(); m != nil && t.isIgnoredType(m) {
+				return true
+			}
+			if e := d.Enum(); e != nil && t.isIgnoredType(e) {
+				return true
+			}
+		}
+		if o := d.ContainingOneof(); o != nil && !o.IsSynthetic() && t.isIgnoredField(o) {
 			return true
 		}
-		if e := d.Enum(); e != nil && isIgnoredType(e) {
-			return true
-		}
-		if o := d.ContainingOneof(); o != nil && !o.IsSynthetic() && isIgnoredField(o) {
-			return true
-		}
-		return fieldOptionsOf(d).GetIgnore()
+		return t.fieldOptions(d).GetIgnore()
 	case protoreflect.EnumValueDescriptor:
-		return enumValueOptionsOf(d).GetIgnore()
+		return t.enumValueOptions(d).GetIgnore()
 	case protoreflect.OneofDescriptor:
-		if m, ok := d.Parent().(protoreflect.MessageDescriptor); ok && isIgnoredType(m) {
+		if m, ok := d.Parent().(protoreflect.MessageDescriptor); ok && t.isIgnoredType(m) {
 			return true
 		}
 		if d.IsSynthetic() {
 			return true
 		}
-		return oneofOptionsOf(d).GetIgnore()
+		return t.oneofOptions(d).GetIgnore()
 	default:
 		return false
 	}
@@ -143,8 +154,8 @@ func isIgnoredField(desc protoreflect.Descriptor) bool {
 
 // deprecationReason returns the GraphQL @deprecated reason for desc, including
 // the reasons inherited from the containing type, enum, or file.
-func deprecationReason(desc protoreflect.Descriptor) string {
-	source := deprecationSource(desc)
+func (t *Translator) deprecationReason(desc protoreflect.Descriptor) string {
+	source := t.deprecationSource(desc)
 	if source == nil {
 		return ""
 	}
@@ -167,50 +178,50 @@ func deprecationReason(desc protoreflect.Descriptor) string {
 	}
 }
 
-func deprecationSource(desc protoreflect.Descriptor) protoreflect.Descriptor {
+func (t *Translator) deprecationSource(desc protoreflect.Descriptor) protoreflect.Descriptor {
 	switch d := desc.(type) {
 	case protoreflect.FileDescriptor:
-		if fileDeprecated(d) {
+		if t.fileDeprecated(d) {
 			return d
 		}
 		return nil
 	case protoreflect.MessageDescriptor:
-		if messageDeprecated(d) {
+		if t.messageDeprecated(d) {
 			return d
 		}
 		if parent := parentMessage(d); parent != nil {
-			return deprecationSource(parent)
+			return t.deprecationSource(parent)
 		}
-		return deprecationSource(d.ParentFile())
+		return t.deprecationSource(d.ParentFile())
 	case protoreflect.EnumDescriptor:
-		if enumDeprecated(d) {
+		if t.enumDeprecated(d) {
 			return d
 		}
 		if parent := parentMessage(d); parent != nil {
-			return deprecationSource(parent)
+			return t.deprecationSource(parent)
 		}
-		return deprecationSource(d.ParentFile())
+		return t.deprecationSource(d.ParentFile())
 	case protoreflect.FieldDescriptor:
-		if fieldDeprecated(d) {
+		if t.fieldDeprecated(d) {
 			return d
 		}
 		parent := d.Parent().(protoreflect.MessageDescriptor)
 		switch d.Kind() {
 		case protoreflect.MessageKind, protoreflect.GroupKind:
-			if source := deprecationSource(d.Message()); source != nil {
+			if source := t.deprecationSource(d.Message()); source != nil {
 				return source
 			}
 		case protoreflect.EnumKind:
-			if source := deprecationSource(d.Enum()); source != nil {
+			if source := t.deprecationSource(d.Enum()); source != nil {
 				return source
 			}
 		}
-		return deprecationSource(parent)
+		return t.deprecationSource(parent)
 	case protoreflect.OneofDescriptor:
 		if d.Fields().Len() > 0 {
 			allDeprecated := true
 			for i := 0; i < d.Fields().Len(); i++ {
-				if !fieldDeprecated(d.Fields().Get(i)) {
+				if !t.fieldDeprecated(d.Fields().Get(i)) {
 					allDeprecated = false
 					break
 				}
@@ -219,12 +230,12 @@ func deprecationSource(desc protoreflect.Descriptor) protoreflect.Descriptor {
 				return d
 			}
 		}
-		return deprecationSource(d.Parent())
+		return t.deprecationSource(d.Parent())
 	case protoreflect.EnumValueDescriptor:
-		if enumValueDeprecated(d) {
+		if t.enumValueDeprecated(d) {
 			return d
 		}
-		return deprecationSource(d.Parent())
+		return t.deprecationSource(d.Parent())
 	default:
 		return nil
 	}

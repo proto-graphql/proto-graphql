@@ -1,6 +1,8 @@
 package translate
 
 import (
+	"strings"
+
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
@@ -19,20 +21,36 @@ type Options struct {
 // readOptions re-decodes src into dst. Descriptors compiled in-process may hold
 // custom options as dynamic messages, which the generated getters cannot read
 // directly; the round trip converts them to the generated option types.
-func readOptions(src protoreflect.ProtoMessage, dst proto.Message) bool {
+func readOptions(src protoreflect.ProtoMessage, dst proto.Message) error {
 	if src == nil {
-		return false
+		return nil
+	}
+	m := src.ProtoReflect()
+	if m == nil || !m.IsValid() {
+		return nil
 	}
 	b, err := proto.Marshal(src)
 	if err != nil {
-		return false
+		return err
 	}
-	return proto.Unmarshal(b, dst) == nil
+	if len(b) == 0 {
+		return nil
+	}
+	return proto.Unmarshal(b, dst)
 }
 
-func schemaOptionsOf(f protoreflect.FileDescriptor) *graphqlpb.GraphqlSchemaOptions {
+func (t *Translator) decodeOptions(key string, src protoreflect.ProtoMessage, dst proto.Message) bool {
+	if err := readOptions(src, dst); err != nil {
+		detail := strings.Join(strings.Fields(err.Error()), " ")
+		t.addError(key, "%s: failed to decode proto options: %s; check the custom option definitions and recompile the proto files", key, detail)
+		return false
+	}
+	return true
+}
+
+func (t *Translator) schemaOptions(f protoreflect.FileDescriptor) *graphqlpb.GraphqlSchemaOptions {
 	var options descriptorpb.FileOptions
-	if !readOptions(f.Options(), &options) {
+	if !t.decodeOptions(f.Path(), f.Options(), &options) {
 		return nil
 	}
 	if !proto.HasExtension(&options, graphqlpb.E_Schema) {
@@ -42,9 +60,9 @@ func schemaOptionsOf(f protoreflect.FileDescriptor) *graphqlpb.GraphqlSchemaOpti
 	return ext
 }
 
-func objectTypeOptionsOf(m protoreflect.MessageDescriptor) *graphqlpb.GraphqlObjectTypeOptions {
+func (t *Translator) objectTypeOptions(m protoreflect.MessageDescriptor) *graphqlpb.GraphqlObjectTypeOptions {
 	var options descriptorpb.MessageOptions
-	if !readOptions(m.Options(), &options) {
+	if !t.decodeOptions(string(m.FullName()), m.Options(), &options) {
 		return nil
 	}
 	if !proto.HasExtension(&options, graphqlpb.E_ObjectType) {
@@ -54,9 +72,9 @@ func objectTypeOptionsOf(m protoreflect.MessageDescriptor) *graphqlpb.GraphqlObj
 	return ext
 }
 
-func inputTypeOptionsOf(m protoreflect.MessageDescriptor) *graphqlpb.GraphqlInputTypeOptions {
+func (t *Translator) inputTypeOptions(m protoreflect.MessageDescriptor) *graphqlpb.GraphqlInputTypeOptions {
 	var options descriptorpb.MessageOptions
-	if !readOptions(m.Options(), &options) {
+	if !t.decodeOptions(string(m.FullName()), m.Options(), &options) {
 		return nil
 	}
 	if !proto.HasExtension(&options, graphqlpb.E_InputType) {
@@ -66,9 +84,9 @@ func inputTypeOptionsOf(m protoreflect.MessageDescriptor) *graphqlpb.GraphqlInpu
 	return ext
 }
 
-func fieldOptionsOf(f protoreflect.FieldDescriptor) *graphqlpb.GraphqlFieldOptions {
+func (t *Translator) fieldOptions(f protoreflect.FieldDescriptor) *graphqlpb.GraphqlFieldOptions {
 	var options descriptorpb.FieldOptions
-	if !readOptions(f.Options(), &options) {
+	if !t.decodeOptions(string(f.FullName()), f.Options(), &options) {
 		return nil
 	}
 	if !proto.HasExtension(&options, graphqlpb.E_Field) {
@@ -78,9 +96,9 @@ func fieldOptionsOf(f protoreflect.FieldDescriptor) *graphqlpb.GraphqlFieldOptio
 	return ext
 }
 
-func oneofOptionsOf(o protoreflect.OneofDescriptor) *graphqlpb.GraphqlOneofOptions {
+func (t *Translator) oneofOptions(o protoreflect.OneofDescriptor) *graphqlpb.GraphqlOneofOptions {
 	var options descriptorpb.OneofOptions
-	if !readOptions(o.Options(), &options) {
+	if !t.decodeOptions(string(o.FullName()), o.Options(), &options) {
 		return nil
 	}
 	if !proto.HasExtension(&options, graphqlpb.E_Oneof) {
@@ -90,9 +108,9 @@ func oneofOptionsOf(o protoreflect.OneofDescriptor) *graphqlpb.GraphqlOneofOptio
 	return ext
 }
 
-func enumTypeOptionsOf(e protoreflect.EnumDescriptor) *graphqlpb.GraphqlEnumOptions {
+func (t *Translator) enumTypeOptions(e protoreflect.EnumDescriptor) *graphqlpb.GraphqlEnumOptions {
 	var options descriptorpb.EnumOptions
-	if !readOptions(e.Options(), &options) {
+	if !t.decodeOptions(string(e.FullName()), e.Options(), &options) {
 		return nil
 	}
 	if !proto.HasExtension(&options, graphqlpb.E_EnumType) {
@@ -102,9 +120,9 @@ func enumTypeOptionsOf(e protoreflect.EnumDescriptor) *graphqlpb.GraphqlEnumOpti
 	return ext
 }
 
-func enumValueOptionsOf(v protoreflect.EnumValueDescriptor) *graphqlpb.GraphqlEnumValueOptions {
+func (t *Translator) enumValueOptions(v protoreflect.EnumValueDescriptor) *graphqlpb.GraphqlEnumValueOptions {
 	var options descriptorpb.EnumValueOptions
-	if !readOptions(v.Options(), &options) {
+	if !t.decodeOptions(string(v.FullName()), v.Options(), &options) {
 		return nil
 	}
 	if !proto.HasExtension(&options, graphqlpb.E_EnumValue) {
@@ -114,41 +132,41 @@ func enumValueOptionsOf(v protoreflect.EnumValueDescriptor) *graphqlpb.GraphqlEn
 	return ext
 }
 
-func fileDeprecated(f protoreflect.FileDescriptor) bool {
+func (t *Translator) fileDeprecated(f protoreflect.FileDescriptor) bool {
 	var options descriptorpb.FileOptions
-	if !readOptions(f.Options(), &options) {
+	if !t.decodeOptions(f.Path(), f.Options(), &options) {
 		return false
 	}
 	return options.GetDeprecated()
 }
 
-func messageDeprecated(m protoreflect.MessageDescriptor) bool {
+func (t *Translator) messageDeprecated(m protoreflect.MessageDescriptor) bool {
 	var options descriptorpb.MessageOptions
-	if !readOptions(m.Options(), &options) {
+	if !t.decodeOptions(string(m.FullName()), m.Options(), &options) {
 		return false
 	}
 	return options.GetDeprecated()
 }
 
-func fieldDeprecated(f protoreflect.FieldDescriptor) bool {
+func (t *Translator) fieldDeprecated(f protoreflect.FieldDescriptor) bool {
 	var options descriptorpb.FieldOptions
-	if !readOptions(f.Options(), &options) {
+	if !t.decodeOptions(string(f.FullName()), f.Options(), &options) {
 		return false
 	}
 	return options.GetDeprecated()
 }
 
-func enumDeprecated(e protoreflect.EnumDescriptor) bool {
+func (t *Translator) enumDeprecated(e protoreflect.EnumDescriptor) bool {
 	var options descriptorpb.EnumOptions
-	if !readOptions(e.Options(), &options) {
+	if !t.decodeOptions(string(e.FullName()), e.Options(), &options) {
 		return false
 	}
 	return options.GetDeprecated()
 }
 
-func enumValueDeprecated(v protoreflect.EnumValueDescriptor) bool {
+func (t *Translator) enumValueDeprecated(v protoreflect.EnumValueDescriptor) bool {
 	var options descriptorpb.EnumValueOptions
-	if !readOptions(v.Options(), &options) {
+	if !t.decodeOptions(string(v.FullName()), v.Options(), &options) {
 		return false
 	}
 	return options.GetDeprecated()
