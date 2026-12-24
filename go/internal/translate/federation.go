@@ -48,19 +48,6 @@ type otherSubgraphObject struct {
 	resolvable bool
 }
 
-// validateShareableOptions validates plugin-level message names and builds the
-// lookup used when object types are created.
-func (t *Translator) validateShareableOptions(names []string) {
-	for _, name := range names {
-		if !validProtoFullName(name) {
-			key := fmt.Sprintf("Options.Shareable[%q]", name)
-			t.addError(key, "Options.Shareable: %q is not a valid proto message full name; use a fully-qualified message name such as \"package.Message\"", name)
-			continue
-		}
-		t.shareableOptions[name] = true
-	}
-}
-
 func validProtoFullName(name string) bool {
 	if name == "" {
 		return false
