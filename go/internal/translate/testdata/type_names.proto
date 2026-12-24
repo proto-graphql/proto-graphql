@@ -4,7 +4,7 @@ package translate.testdata.typenames;
 
 import "graphql/schema.proto";
 
-option (graphql.schema).type_prefix = "Lx";
+option (graphql.schema).type_prefix = "Api";
 
 message Root {
   message Inner {

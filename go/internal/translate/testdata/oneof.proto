@@ -17,6 +17,14 @@ message Parent {
   }
 
   optional string opt = 6;
+
+  oneof option_2 {
+    A numbered_option = 7;
+  }
+
+  oneof line_1_text {
+    B numbered_member = 8;
+  }
 }
 
 message A {

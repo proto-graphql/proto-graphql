@@ -1,0 +1,101 @@
+syntax = "proto3";
+
+package translate.testdata.reserved;
+
+import "google/protobuf/timestamp.proto";
+import "graphql/schema.proto";
+
+message Root {
+  google.protobuf.Timestamp ts = 1;
+  ScalarName scalar_name = 2;
+  BuiltinName builtin = 3;
+  FloatName float_name = 11;
+  StringName string_name = 12;
+  BooleanName boolean_name = 13;
+  IDName id_name = 14;
+  QueryType query = 4;
+  MutationType mutation = 5;
+  SubscriptionType subscription = 6;
+  AnyType any = 7;
+  ServiceType service = 8;
+  EntityType entity = 9;
+  FieldSetType field_set = 10;
+}
+
+message ScalarName {
+  option (graphql.object_type).name = "DateTime";
+
+  string body = 1;
+}
+
+message BuiltinName {
+  option (graphql.object_type).name = "Int";
+
+  string body = 1;
+}
+
+message FloatName {
+  option (graphql.object_type).name = "Float";
+
+  string body = 1;
+}
+
+message StringName {
+  option (graphql.object_type).name = "String";
+
+  string body = 1;
+}
+
+message BooleanName {
+  option (graphql.object_type).name = "Boolean";
+
+  string body = 1;
+}
+
+message IDName {
+  option (graphql.object_type).name = "ID";
+
+  string body = 1;
+}
+
+message QueryType {
+  option (graphql.object_type).name = "Query";
+
+  string body = 1;
+}
+
+message MutationType {
+  option (graphql.object_type).name = "Mutation";
+
+  string body = 1;
+}
+
+message SubscriptionType {
+  option (graphql.object_type).name = "Subscription";
+
+  string body = 1;
+}
+
+message AnyType {
+  option (graphql.object_type).name = "_Any";
+
+  string body = 1;
+}
+
+message ServiceType {
+  option (graphql.object_type).name = "_Service";
+
+  string body = 1;
+}
+
+message EntityType {
+  option (graphql.object_type).name = "_Entity";
+
+  string body = 1;
+}
+
+message FieldSetType {
+  option (graphql.object_type).name = "FieldSet";
+
+  string body = 1;
+}

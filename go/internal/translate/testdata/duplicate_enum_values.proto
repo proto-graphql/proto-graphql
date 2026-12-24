@@ -1,0 +1,12 @@
+syntax = "proto2";
+
+package translate.testdata.dupenums;
+
+message Root {
+  optional Dup value = 1;
+}
+
+enum Dup {
+  DUP_A = 0;
+  A = 1;
+}

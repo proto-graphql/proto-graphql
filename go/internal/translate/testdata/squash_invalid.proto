@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package translate.testdata.squashinvalid;
+
+import "graphql/schema.proto";
+
+message Root {
+  Member member = 1;
+  NoOneof no_oneof = 2;
+  TwoOneofs two_oneofs = 3;
+  OutsideField outside_field = 4;
+  IgnoredOneof ignored_oneof = 5;
+  OnlyOptional only_optional = 6;
+}
+
+message Member {
+  string body = 1;
+}
+
+message NoOneof {
+  option (graphql.object_type).squash_union = true;
+
+  string a = 1;
+}
+
+message TwoOneofs {
+  option (graphql.object_type).squash_union = true;
+
+  oneof a {
+    Member x = 1;
+  }
+
+  oneof b {
+    Member y = 2;
+  }
+}
+
+message OutsideField {
+  option (graphql.object_type).squash_union = true;
+
+  string extra = 1;
+
+  oneof content {
+    Member x = 2;
+  }
+}
+
+message IgnoredOneof {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    option (graphql.oneof).ignore = true;
+
+    Member x = 1;
+  }
+}
+
+message OnlyOptional {
+  option (graphql.object_type).squash_union = true;
+
+  optional string opt = 1;
+}

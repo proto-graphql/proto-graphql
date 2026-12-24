@@ -16,6 +16,10 @@ message Root {
   string output_only_input = 8;
   // Input only.
   string input_only_output = 9;
+  repeated IgnoredMessage repeated_ignored = 13;
+  map<string, IgnoredMessage> ignored_map = 14;
+  map<string, IgnoredEnum> ignored_enum_map = 15;
+  repeated IgnoredEnum repeated_ignored_enum = 18;
 
   oneof ignored_oneof {
     option (graphql.oneof).ignore = true;
@@ -26,6 +30,11 @@ message Root {
   oneof partial_ignore_oneof {
     A kept_member = 11;
     B ignored_member = 12 [(graphql.field).ignore = true];
+  }
+
+  oneof ignored_type_oneof {
+    IgnoredMessage ignored_type_member = 16;
+    A kept_type_member = 17;
   }
 }
 

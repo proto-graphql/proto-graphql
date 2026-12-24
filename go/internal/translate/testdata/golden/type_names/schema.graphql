@@ -1,58 +1,58 @@
 extend schema
   @link(url: "https://specs.apollo.dev/federation/v2.0")
 
-type LxCustom {
+type ApiCustom {
   body: String!
 }
 
-type LxOuter {
-  inner: LxOuterRenamedInner
+type ApiOuter {
+  inner: ApiOuterRenamedInner
 }
 
-type LxOuterRenamedInner {
+type ApiOuterRenamedInner {
   value: String!
 }
 
-type LxRoot {
-  renamed: LxCustom
-  renamedEnum: LxCustomEnum
-  inner: LxRootInner
-  outer: LxOuter
-  kind: LxRootKind
+type ApiRoot {
+  renamed: ApiCustom
+  renamedEnum: ApiCustomEnum
+  inner: ApiRootInner
+  outer: ApiOuter
+  kind: ApiRootKind
 }
 
-type LxRootInner {
+type ApiRootInner {
   body: String!
 }
 
-input LxCustomInput {
+input ApiCustomInput {
   body: String!
 }
 
-input LxOuterInput {
-  inner: LxOuterRenamedInnerInput
+input ApiOuterInput {
+  inner: ApiOuterRenamedInnerInput
 }
 
-input LxOuterRenamedInnerInput {
+input ApiOuterRenamedInnerInput {
   value: String!
 }
 
-input LxRootInnerInput {
+input ApiRootInnerInput {
   body: String!
 }
 
-input LxRootInput {
-  renamed: LxCustomInput
-  renamedEnum: LxCustomEnum
-  inner: LxRootInnerInput
-  outer: LxOuterInput
-  kind: LxRootKind
+input ApiRootInput {
+  renamed: ApiCustomInput
+  renamedEnum: ApiCustomEnum
+  inner: ApiRootInnerInput
+  outer: ApiOuterInput
+  kind: ApiRootKind
 }
 
-enum LxCustomEnum {
+enum ApiCustomEnum {
   A
 }
 
-enum LxRootKind {
+enum ApiRootKind {
   A
 }
