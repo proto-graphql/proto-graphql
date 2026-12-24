@@ -977,13 +977,17 @@ have no `extensions`.
   `@provides`, `@external`, `@override`, etc.) are not emitted or supported.
 - `(graphql.schema).requests_as_inputs` and
   `(graphql.schema).responses_as_payloads` are generation errors.
+- `(graphql.field).skip_resolver = true` is a generation error when the field is
+  exposed as an object field: this plugin does not support hand-written
+  resolvers. Remove the option or set `(graphql.field).ignore = true` to omit
+  the field from the schema.
 - A `batch` option on a `Query` or `Mutation` resolver is ignored rather than
   rejected.
 - `(graphql.schema).ignore_requests`, `(graphql.schema).ignore_responses`,
-  `(graphql.field).skip_resolver`, `(graphql.field).partial_input_nullability`,
-  and `(graphql.input_type).no_partial` have no effect in this plugin:
-  request/response messages are not implicitly ignored, no resolvers are
-  generated, and partial input types are not generated.
+  `(graphql.field).partial_input_nullability`, and
+  `(graphql.input_type).no_partial` have no effect in this plugin:
+  request/response messages are not implicitly ignored (only types reachable
+  from the service are emitted), and partial input types are not generated.
 - The HTTP handler does not limit request body size; wrap it with
   `http.MaxBytesHandler` when needed.
 
