@@ -1,7 +1,6 @@
 package graphqlconnect
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -241,19 +240,7 @@ func (ex *executor) fillRequestBindings(reqMsg protoreflect.Message, parent obje
 			if pfd.HasPresence() && !parent.msg.Has(pfd) {
 				continue
 			}
-			tr := parentField.Type
-			if tr.Kind == ir.KindScalar || tr.Kind == ir.KindEnum {
-				val, err := ex.c.protoFieldToInput(parent.msg, pfd, tr)
-				if err != nil {
-					return fmt.Errorf("binding %q: %w", parentField.Name, err)
-				}
-				if val == nil {
-					continue
-				}
-				if err := ex.c.setInputField(reqMsg, reqFD, tr, val); err != nil {
-					return fmt.Errorf("binding %q: %w", parentField.Name, err)
-				}
-			} else if err := copyProtoFieldValue(reqMsg, reqFD, parent.msg, pfd); err != nil {
+			if err := copyProtoFieldValue(reqMsg, reqFD, parent.msg, pfd); err != nil {
 				return fmt.Errorf("binding %q: %w", parentField.Name, err)
 			}
 		default:
@@ -382,49 +369,136 @@ func convertProtoValueForCopy(srcFD protoreflect.FieldDescriptor, v protoreflect
 	}
 }
 
-func (ex *executor) parentKeyGraphQLValue(parent objectValue, objDef *ir.Object, fieldName string) (ir.TypeRef, any, bool, error) {
+func (ex *executor) batchKeyProtoValue(parent objectValue, objDef *ir.Object, fieldName string, keyFD protoreflect.FieldDescriptor) (protoreflect.Value, bool, error) {
 	fieldIR := objectFieldIR(objDef, fieldName)
 	if fieldIR == nil {
-		return ir.TypeRef{}, nil, false, fmt.Errorf("parent field %q is not defined on object type %q", fieldName, objDef.Name)
+		return protoreflect.Value{}, false, fmt.Errorf("parent field %q is not defined on object type %q", fieldName, objDef.Name)
 	}
-	tr := fieldIR.Type
+	if fieldIR.Source.ProtoField != nil {
+		if parent.msg == nil {
+			return protoreflect.Value{}, false, fmt.Errorf("object %s has no proto message", parent.typeName)
+		}
+		pfd := parent.msg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(fieldIR.Source.ProtoField.Number))
+		if pfd == nil {
+			return protoreflect.Value{}, false, fmt.Errorf("proto field number %d is not found on %s", fieldIR.Source.ProtoField.Number, parent.msg.Descriptor().FullName())
+		}
+		if pfd.IsList() || pfd.IsMap() {
+			return protoreflect.Value{}, false, fmt.Errorf("parent key field %q must not be repeated", fieldName)
+		}
+		if pfd.HasPresence() && !parent.msg.Has(pfd) {
+			return protoreflect.Value{}, false, nil
+		}
+		pv, err := convertProtoKeyValueForRequest(pfd, parent.msg.Get(pfd), keyFD)
+		if err != nil {
+			return protoreflect.Value{}, false, err
+		}
+		return pv, true, nil
+	}
 	if fieldIR.Source.Key != nil {
 		if parent.keys == nil {
-			return tr, nil, false, fmt.Errorf("object %s holds no key value", parent.typeName)
+			return protoreflect.Value{}, false, fmt.Errorf("object %s holds no key value", parent.typeName)
 		}
 		val, ok := parent.keys[fieldName]
 		if !ok || val == nil {
-			return tr, nil, false, nil
+			return protoreflect.Value{}, false, nil
 		}
-		return tr, val, true, nil
+		if fieldIR.Type.Kind != ir.KindScalar {
+			return protoreflect.Value{}, false, fmt.Errorf("parent key field %q must have a scalar type", fieldName)
+		}
+		tr := fieldIR.Type
+		tr.List = false
+		pv, err := ex.c.convertNonListInput(tr, keyFD, normalizeInputValue(val))
+		if err != nil {
+			return protoreflect.Value{}, false, err
+		}
+		return pv, true, nil
 	}
-	if fieldIR.Source.ProtoField == nil {
-		return tr, nil, false, fmt.Errorf("parent field %q is not backed by a proto field or key", fieldName)
+	return protoreflect.Value{}, false, fmt.Errorf("parent field %q is not backed by a proto field or key", fieldName)
+}
+
+func convertProtoKeyValueForRequest(srcFD protoreflect.FieldDescriptor, v protoreflect.Value, dstFD protoreflect.FieldDescriptor) (protoreflect.Value, error) {
+	srcKind := srcFD.Kind()
+	dstKind := dstFD.Kind()
+	if srcKind == protoreflect.StringKind || dstKind == protoreflect.StringKind {
+		if srcKind != protoreflect.StringKind || dstKind != protoreflect.StringKind {
+			return protoreflect.Value{}, fmt.Errorf("key proto kind %s does not match %s", srcKind, dstKind)
+		}
+		return protoreflect.ValueOfString(v.String()), nil
 	}
-	if parent.msg == nil {
-		return tr, nil, false, fmt.Errorf("object %s has no proto message", parent.typeName)
+	srcSigned := isSignedKeyKind(srcKind)
+	srcUnsigned := isUnsignedKeyKind(srcKind)
+	dstSigned := isSignedKeyKind(dstKind)
+	dstUnsigned := isUnsignedKeyKind(dstKind)
+	if (!srcSigned && !srcUnsigned) || (!dstSigned && !dstUnsigned) {
+		return protoreflect.Value{}, fmt.Errorf("key proto kind %s or %s is not a string or integer", srcKind, dstKind)
 	}
-	fd := parent.msg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(fieldIR.Source.ProtoField.Number))
-	if fd == nil {
-		return tr, nil, false, fmt.Errorf("proto field number %d is not found on %s", fieldIR.Source.ProtoField.Number, parent.msg.Descriptor().FullName())
+	if srcSigned {
+		n := v.Int()
+		if dstSigned {
+			switch dstKind {
+			case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
+				if n < -1<<31 || n > 1<<31-1 {
+					return protoreflect.Value{}, fmt.Errorf("integer %d is out of range for %s", n, dstKind)
+				}
+				return protoreflect.ValueOfInt32(int32(n)), nil
+			default:
+				return protoreflect.ValueOfInt64(n), nil
+			}
+		}
+		if n < 0 {
+			return protoreflect.Value{}, fmt.Errorf("negative integer %d cannot be stored in %s", n, dstKind)
+		}
+		return convertUintKey(uint64(n), dstKind)
 	}
-	if fd.IsList() || fd.IsMap() {
-		return tr, nil, false, fmt.Errorf("parent key field %q must not be repeated", fieldName)
+	u := v.Uint()
+	if dstUnsigned {
+		return convertUintKey(u, dstKind)
 	}
-	if fd.HasPresence() && !parent.msg.Has(fd) {
-		return tr, nil, false, nil
+	switch dstKind {
+	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
+		if u > 1<<31-1 {
+			return protoreflect.Value{}, fmt.Errorf("integer %d is out of range for %s", u, dstKind)
+		}
+		return protoreflect.ValueOfInt32(int32(u)), nil
+	default:
+		if u > 1<<63-1 {
+			return protoreflect.Value{}, fmt.Errorf("integer %d is out of range for %s", u, dstKind)
+		}
+		return protoreflect.ValueOfInt64(int64(u)), nil
 	}
-	if tr.Kind != ir.KindScalar {
-		return tr, nil, false, fmt.Errorf("parent key field %q must have a scalar type", fieldName)
+}
+
+func convertUintKey(u uint64, dstKind protoreflect.Kind) (protoreflect.Value, error) {
+	switch dstKind {
+	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
+		if u > 1<<32-1 {
+			return protoreflect.Value{}, fmt.Errorf("integer %d is out of range for %s", u, dstKind)
+		}
+		return protoreflect.ValueOfUint32(uint32(u)), nil
+	default:
+		return protoreflect.ValueOfUint64(u), nil
 	}
-	out, err := ex.c.encodeScalar(tr, protoValue{fd: fd, v: parent.msg.Get(fd)})
-	if err != nil {
-		return tr, nil, false, err
+}
+
+func isSignedKeyKind(k protoreflect.Kind) bool {
+	switch k {
+	case protoreflect.Int32Kind, protoreflect.Int64Kind,
+		protoreflect.Sint32Kind, protoreflect.Sint64Kind,
+		protoreflect.Sfixed32Kind, protoreflect.Sfixed64Kind:
+		return true
+	default:
+		return false
 	}
-	if out == nil {
-		return tr, nil, false, nil
+}
+
+func isUnsignedKeyKind(k protoreflect.Kind) bool {
+	switch k {
+	case protoreflect.Uint32Kind, protoreflect.Uint64Kind,
+		protoreflect.Fixed32Kind, protoreflect.Fixed64Kind:
+		return true
+	default:
+		return false
 	}
-	return tr, out, true, nil
 }
 
 func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Object, irField *ir.Field, cf *collectedField) []fieldResolution {
@@ -475,23 +549,12 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 	}
 	keys := make([]parentKey, len(parents))
 	for i, p := range parents {
-		keyType, keyVal, present, err := ex.parentKeyGraphQLValue(p.obj, objDef, keyBinding.ParentField)
+		pv, present, err := ex.batchKeyProtoValue(p.obj, objDef, keyBinding.ParentField, keyFD)
 		if err != nil {
 			keys[i].err = &fieldError{message: prefixPath(paths[i], err.Error())}
 			continue
 		}
 		if !present {
-			continue
-		}
-		if keyType.List {
-			keys[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("parent key field %q must not be repeated", keyBinding.ParentField))}
-			continue
-		}
-		tr := keyType
-		tr.List = false
-		pv, err := ex.c.convertNonListInput(tr, keyFD, normalizeInputValue(keyVal))
-		if err != nil {
-			keys[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("key conversion failed: %v", err))}
 			continue
 		}
 		token, err := protoKeyToken(keyFD, pv)
@@ -514,39 +577,101 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 			uniqueTokens = append(uniqueTokens, keys[i].token)
 		}
 	}
+	type chunkOutcome struct {
+		chunk      []string
+		chunkSet   map[string]bool
+		minParent  int
+		byToken    map[string][]protoreflect.Message
+		ferr       *fieldError
+		localErr   error
+		panicked   bool
+		panicValue any
+		panicStack []byte
+	}
+	var chunks []*chunkOutcome
 	for _, chunk := range chunkKeys(uniqueTokens, b.MaxBatchSize) {
 		chunkSet := map[string]bool{}
 		for _, tok := range chunk {
 			chunkSet[tok] = true
 		}
-		req := proto.Clone(baseReq)
-		list := req.ProtoReflect().Mutable(keyFD).List()
-		for _, tok := range chunk {
-			list.Append(uniqueVals[tok])
+		minParent := -1
+		for i := range keys {
+			if keys[i].hasKey && chunkSet[keys[i].token] {
+				minParent = i
+				break
+			}
 		}
-		resp, ferr := ex.callProcedure(rpc.Procedure, req)
-		if ferr != nil {
+		chunks = append(chunks, &chunkOutcome{chunk: chunk, chunkSet: chunkSet, minParent: minParent})
+	}
+	var wg sync.WaitGroup
+	for _, co := range chunks {
+		wg.Add(1)
+		go func(co *chunkOutcome) {
+			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					co.panicked = true
+					co.panicValue = r
+					co.panicStack = debug.Stack()
+				}
+			}()
+			req := proto.Clone(baseReq)
+			list := req.ProtoReflect().Mutable(keyFD).List()
+			for _, tok := range co.chunk {
+				list.Append(uniqueVals[tok])
+			}
+			resp, ferr := ex.callProcedure(rpc.Procedure, req)
+			if ferr != nil {
+				co.ferr = ferr
+				return
+			}
+			byToken, err := batchResponseByKey(resp, b.EntityField, b.EntityKey)
+			if err != nil {
+				co.localErr = err
+				return
+			}
+			co.byToken = byToken
+		}(co)
+	}
+	wg.Wait()
+	panicChunk := -1
+	for ci, co := range chunks {
+		if !co.panicked {
+			continue
+		}
+		if panicChunk < 0 || co.minParent < chunks[panicChunk].minParent {
+			panicChunk = ci
+		}
+	}
+	if panicChunk >= 0 {
+		co := chunks[panicChunk]
+		if co.panicValue == http.ErrAbortHandler {
+			panic(http.ErrAbortHandler)
+		}
+		panic(panicWithStack{value: co.panicValue, stack: co.panicStack})
+	}
+	for _, co := range chunks {
+		if co.ferr != nil {
 			for i := range keys {
-				if keys[i].err == nil && keys[i].hasKey && chunkSet[keys[i].token] {
-					keys[i].err = ferr
+				if keys[i].err == nil && keys[i].hasKey && co.chunkSet[keys[i].token] {
+					keys[i].err = co.ferr
 				}
 			}
 			continue
 		}
-		byToken, err := batchResponseByKey(resp, b.EntityField, b.EntityKey)
-		if err != nil {
+		if co.localErr != nil {
 			for i := range keys {
-				if keys[i].err == nil && keys[i].hasKey && chunkSet[keys[i].token] {
-					keys[i].err = &fieldError{message: prefixPath(paths[i], err.Error())}
+				if keys[i].err == nil && keys[i].hasKey && co.chunkSet[keys[i].token] {
+					keys[i].err = &fieldError{message: prefixPath(paths[i], co.localErr.Error())}
 				}
 			}
 			continue
 		}
 		for i := range keys {
-			if keys[i].err != nil || !keys[i].hasKey || !chunkSet[keys[i].token] {
+			if keys[i].err != nil || !keys[i].hasKey || !co.chunkSet[keys[i].token] {
 				continue
 			}
-			matches := byToken[keys[i].token]
+			matches := co.byToken[keys[i].token]
 			if b.Group {
 				out := make([]any, 0, len(matches))
 				for _, m := range matches {
@@ -730,39 +855,100 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 				uniqueTokens = append(uniqueTokens, occ.token)
 			}
 		}
+		type chunkOutcome struct {
+			chunk      []string
+			chunkSet   map[string]bool
+			minParent  int
+			byToken    map[string][]protoreflect.Message
+			ferr       *fieldError
+			localErr   error
+			panicked   bool
+			panicValue any
+			panicStack []byte
+		}
+		var chunks []*chunkOutcome
 		for _, chunk := range chunkKeys(uniqueTokens, resolver.Batch.MaxBatchSize) {
 			chunkSet := map[string]bool{}
 			for _, tok := range chunk {
 				chunkSet[tok] = true
 			}
-			req := dynamicpb.NewMessage(method.Input())
-			list := req.Mutable(reqKeyFD).List()
-			for _, tok := range chunk {
-				list.Append(uniqueVals[tok])
+			minParent := -1
+			for _, occ := range occs {
+				if chunkSet[occ.token] && (minParent < 0 || occ.parent < minParent) {
+					minParent = occ.parent
+				}
 			}
-			resp, ferr := ex.callProcedure(resolver.Procedure, req)
-			if ferr != nil {
+			chunks = append(chunks, &chunkOutcome{chunk: chunk, chunkSet: chunkSet, minParent: minParent})
+		}
+		var wg sync.WaitGroup
+		for _, co := range chunks {
+			wg.Add(1)
+			go func(co *chunkOutcome) {
+				defer wg.Done()
+				defer func() {
+					if r := recover(); r != nil {
+						co.panicked = true
+						co.panicValue = r
+						co.panicStack = debug.Stack()
+					}
+				}()
+				req := dynamicpb.NewMessage(method.Input())
+				list := req.Mutable(reqKeyFD).List()
+				for _, tok := range co.chunk {
+					list.Append(uniqueVals[tok])
+				}
+				resp, ferr := ex.callProcedure(resolver.Procedure, req)
+				if ferr != nil {
+					co.ferr = ferr
+					return
+				}
+				byToken, err := batchResponseByKey(resp, resolver.Batch.EntityField, resolver.Batch.EntityKey)
+				if err != nil {
+					co.localErr = err
+					return
+				}
+				co.byToken = byToken
+			}(co)
+		}
+		wg.Wait()
+		panicChunk := -1
+		for ci, co := range chunks {
+			if !co.panicked {
+				continue
+			}
+			if panicChunk < 0 || co.minParent < chunks[panicChunk].minParent {
+				panicChunk = ci
+			}
+		}
+		if panicChunk >= 0 {
+			co := chunks[panicChunk]
+			if co.panicValue == http.ErrAbortHandler {
+				panic(http.ErrAbortHandler)
+			}
+			panic(panicWithStack{value: co.panicValue, stack: co.panicStack})
+		}
+		for _, co := range chunks {
+			if co.ferr != nil {
 				for _, occ := range occs {
-					if chunkSet[occ.token] && states[occ.parent].err == nil {
-						states[occ.parent].err = ferr
+					if co.chunkSet[occ.token] && states[occ.parent].err == nil {
+						states[occ.parent].err = co.ferr
 					}
 				}
 				continue
 			}
-			byToken, err := batchResponseByKey(resp, resolver.Batch.EntityField, resolver.Batch.EntityKey)
-			if err != nil {
+			if co.localErr != nil {
 				for _, occ := range occs {
-					if chunkSet[occ.token] && states[occ.parent].err == nil {
-						states[occ.parent].err = &fieldError{message: prefixPath(paths[occ.parent], err.Error())}
+					if co.chunkSet[occ.token] && states[occ.parent].err == nil {
+						states[occ.parent].err = &fieldError{message: prefixPath(paths[occ.parent], co.localErr.Error())}
 					}
 				}
 				continue
 			}
 			for _, occ := range occs {
-				if !chunkSet[occ.token] || states[occ.parent].err != nil {
+				if !co.chunkSet[occ.token] || states[occ.parent].err != nil {
 					continue
 				}
-				matches := byToken[occ.token]
+				matches := co.byToken[occ.token]
 				switch len(matches) {
 				case 0:
 				case 1:
@@ -797,27 +983,28 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 	return results
 }
 
-func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, *fieldError) {
+func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*graphQLError, *fieldError) {
 	astArg := astField.Arguments.ForName("representations")
 	if astArg == nil {
-		return nil, &fieldError{message: prefixPath(path, "argument \"representations\" is required")}
+		return nil, nil, &fieldError{message: prefixPath(path, "argument \"representations\" is required")}
 	}
 	val, present, err := ex.evalValue(astArg.Value)
 	if err != nil {
-		return nil, &fieldError{message: prefixPath(path, "argument error: "+err.Error())}
+		return nil, nil, &fieldError{message: prefixPath(path, "argument error: "+err.Error())}
 	}
 	if !present || val == nil {
-		return nil, &fieldError{message: prefixPath(path, "argument \"representations\": non-null argument is missing or null")}
+		return nil, nil, &fieldError{message: prefixPath(path, "argument \"representations\": non-null argument is missing or null")}
 	}
 	reps, ok := val.([]any)
 	if !ok {
 		if m, isMap := val.(map[string]any); isMap {
 			reps = []any{m}
 		} else {
-			return nil, &fieldError{message: prefixPath(path, "argument \"representations\": expected a list")}
+			return nil, nil, &fieldError{message: prefixPath(path, "argument \"representations\": expected a list")}
 		}
 	}
 	results := make([]any, len(reps))
+	repErrs := make([][]*graphQLError, len(reps))
 	type entityEntry struct {
 		repIndex int
 		token    string
@@ -838,57 +1025,62 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, *fiel
 		repPath := appendPath(path, i)
 		m, ok := rawRep.(map[string]any)
 		if !ok {
-			ex.addError(repPath, prefixPath(repPath, "representation must be an object"), nil)
+			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, "representation must be an object"), nil))
 			continue
 		}
 		rawTypeName, ok := m["__typename"]
 		if !ok {
-			ex.addError(repPath, prefixPath(repPath, "representation is missing __typename"), nil)
+			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, "representation is missing __typename"), nil))
 			continue
 		}
 		typeName, ok := rawTypeName.(string)
 		if !ok {
-			ex.addError(repPath, prefixPath(repPath, "__typename must be a string"), nil)
+			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, "__typename must be a string"), nil))
 			continue
 		}
 		obj := ex.c.entityByName[typeName]
 		if obj == nil {
-			ex.addError(repPath, prefixPath(repPath, fmt.Sprintf("type %q is not an entity of this subgraph", typeName)), nil)
+			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("type %q is not an entity of this subgraph", typeName)), nil))
 			continue
 		}
 		if len(obj.Key) != 1 {
-			ex.addError(repPath, prefixPath(repPath, fmt.Sprintf("entity %q has an invalid key declaration", typeName)), nil)
+			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("entity %q has an invalid key declaration", typeName)), nil))
 			continue
 		}
 		keyName := obj.Key[0]
 		rawKey, ok := m[keyName]
 		if !ok || rawKey == nil {
-			ex.addError(repPath, prefixPath(repPath, fmt.Sprintf("representation of %s is missing key field %q", typeName, keyName)), nil)
+			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("representation of %s is missing key field %q", typeName, keyName)), nil))
 			continue
 		}
 		keyField := objectFieldIR(obj, keyName)
 		if keyField == nil {
-			ex.addError(repPath, prefixPath(repPath, fmt.Sprintf("entity %q has no key field %q", typeName, keyName)), nil)
+			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("entity %q has no key field %q", typeName, keyName)), nil))
 			continue
 		}
 		if obj.EntityResolver == nil {
-			if !isGraphQLKeyValue(rawKey) {
-				ex.addError(repPath, prefixPath(repPath, fmt.Sprintf("key field %q of %s must be a string or number", keyName, typeName)), nil)
+			if keyField.Type.Kind != ir.KindScalar {
+				repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("key field %q of %s must have a scalar type", keyName, typeName)), nil))
 				continue
 			}
-			results[i] = objectValue{typeName: typeName, keys: map[string]any{keyName: rawKey}}
+			coerced, err := coerceScalarVariable(keyField.Type.Name, rawKey, pathKey(repPath))
+			if err != nil {
+				repErrs[i] = append(repErrs[i], errAt(repPath, err.Error(), nil))
+				continue
+			}
+			results[i] = objectValue{typeName: typeName, keys: map[string]any{keyName: coerced}}
 			continue
 		}
 		group := groupByName[typeName]
 		if group == nil {
 			method := ex.c.methods[obj.EntityResolver.Procedure]
 			if method == nil {
-				ex.addError(repPath, prefixPath(repPath, fmt.Sprintf("procedure %q is not registered on the Connect server", obj.EntityResolver.Procedure)), nil)
+				repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("procedure %q is not registered on the Connect server", obj.EntityResolver.Procedure)), nil))
 				continue
 			}
 			reqKeyFD := method.Input().Fields().ByNumber(protoreflect.FieldNumber(obj.EntityResolver.Batch.KeyField))
 			if reqKeyFD == nil || !reqKeyFD.IsList() || reqKeyFD.IsMap() {
-				ex.addError(repPath, prefixPath(repPath, fmt.Sprintf("batch key field number %d is not valid on request message %s", obj.EntityResolver.Batch.KeyField, method.Input().FullName())), nil)
+				repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("batch key field number %d is not valid on request message %s", obj.EntityResolver.Batch.KeyField, method.Input().FullName())), nil))
 				continue
 			}
 			group = &entityGroup{
@@ -906,12 +1098,12 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, *fiel
 		tr.List = false
 		pv, err := ex.c.convertNonListInput(tr, group.reqKeyFD, normalizeInputValue(rawKey))
 		if err != nil {
-			ex.addError(repPath, prefixPath(repPath, fmt.Sprintf("key field %q: %v", keyName, err)), nil)
+			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("key field %q: %v", keyName, err)), nil))
 			continue
 		}
 		token, err := protoKeyToken(group.reqKeyFD, pv)
 		if err != nil {
-			ex.addError(repPath, prefixPath(repPath, fmt.Sprintf("key field %q: %v", keyName, err)), nil)
+			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("key field %q: %v", keyName, err)), nil))
 			continue
 		}
 		group.entries = append(group.entries, entityEntry{repIndex: i, token: token})
@@ -920,68 +1112,112 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, *fiel
 			group.uniqueOrder = append(group.uniqueOrder, token)
 		}
 	}
+	type chunkTask struct {
+		group      *entityGroup
+		chunk      []string
+		chunkSet   map[string]bool
+		minRep     int
+		byToken    map[string][]protoreflect.Message
+		ferr       *fieldError
+		localErr   error
+		panicked   bool
+		panicValue any
+		panicStack []byte
+	}
+	var tasks []*chunkTask
 	for _, group := range groups {
 		for _, chunk := range chunkKeys(group.uniqueOrder, group.resolver.Batch.MaxBatchSize) {
 			chunkSet := map[string]bool{}
 			for _, tok := range chunk {
 				chunkSet[tok] = true
 			}
-			req := dynamicpb.NewMessage(group.method.Input())
-			list := req.Mutable(group.reqKeyFD).List()
-			for _, tok := range chunk {
-				list.Append(group.uniqueVals[tok])
-			}
-			resp, ferr := ex.callProcedure(group.resolver.Procedure, req)
-			if ferr != nil {
-				for _, entry := range group.entries {
-					if !chunkSet[entry.token] {
-						continue
-					}
-					repPath := appendPath(path, entry.repIndex)
-					ex.addError(repPath, ferr.message, ferr.extensions)
-				}
-				continue
-			}
-			byToken, err := batchResponseByKey(resp, group.resolver.Batch.EntityField, group.resolver.Batch.EntityKey)
-			if err != nil {
-				for _, entry := range group.entries {
-					if !chunkSet[entry.token] {
-						continue
-					}
-					repPath := appendPath(path, entry.repIndex)
-					ex.addError(repPath, prefixPath(repPath, err.Error()), nil)
-				}
-				continue
-			}
+			minRep := -1
 			for _, entry := range group.entries {
-				if !chunkSet[entry.token] {
-					continue
+				if chunkSet[entry.token] && (minRep < 0 || entry.repIndex < minRep) {
+					minRep = entry.repIndex
 				}
-				repPath := appendPath(path, entry.repIndex)
-				matches := byToken[entry.token]
-				switch len(matches) {
-				case 0:
-					results[entry.repIndex] = nil
-				case 1:
-					results[entry.repIndex] = objectValue{msg: matches[0], typeName: group.obj.Name}
-				default:
-					ex.addError(repPath, prefixPath(repPath, fmt.Sprintf("multiple entities returned for key %q", entry.token)), nil)
-					results[entry.repIndex] = nil
+			}
+			tasks = append(tasks, &chunkTask{group: group, chunk: chunk, chunkSet: chunkSet, minRep: minRep})
+		}
+	}
+	var wg sync.WaitGroup
+	for _, task := range tasks {
+		wg.Add(1)
+		go func(task *chunkTask) {
+			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					task.panicked = true
+					task.panicValue = r
+					task.panicStack = debug.Stack()
 				}
+			}()
+			req := dynamicpb.NewMessage(task.group.method.Input())
+			list := req.Mutable(task.group.reqKeyFD).List()
+			for _, tok := range task.chunk {
+				list.Append(task.group.uniqueVals[tok])
+			}
+			resp, ferr := ex.callProcedure(task.group.resolver.Procedure, req)
+			if ferr != nil {
+				task.ferr = ferr
+				return
+			}
+			byToken, err := batchResponseByKey(resp, task.group.resolver.Batch.EntityField, task.group.resolver.Batch.EntityKey)
+			if err != nil {
+				task.localErr = err
+				return
+			}
+			task.byToken = byToken
+		}(task)
+	}
+	wg.Wait()
+	panicTask := -1
+	for ti, task := range tasks {
+		if !task.panicked {
+			continue
+		}
+		if panicTask < 0 || task.minRep < tasks[panicTask].minRep {
+			panicTask = ti
+		}
+	}
+	if panicTask >= 0 {
+		task := tasks[panicTask]
+		if task.panicValue == http.ErrAbortHandler {
+			panic(http.ErrAbortHandler)
+		}
+		panic(panicWithStack{value: task.panicValue, stack: task.panicStack})
+	}
+	for _, task := range tasks {
+		for _, entry := range task.group.entries {
+			if !task.chunkSet[entry.token] {
+				continue
+			}
+			repPath := appendPath(path, entry.repIndex)
+			if task.ferr != nil {
+				repErrs[entry.repIndex] = append(repErrs[entry.repIndex], errAt(repPath, task.ferr.message, task.ferr.extensions))
+				results[entry.repIndex] = nil
+				continue
+			}
+			if task.localErr != nil {
+				repErrs[entry.repIndex] = append(repErrs[entry.repIndex], errAt(repPath, prefixPath(repPath, task.localErr.Error()), nil))
+				results[entry.repIndex] = nil
+				continue
+			}
+			matches := task.byToken[entry.token]
+			switch len(matches) {
+			case 0:
+				results[entry.repIndex] = nil
+			case 1:
+				results[entry.repIndex] = objectValue{msg: matches[0], typeName: task.group.obj.Name}
+			default:
+				repErrs[entry.repIndex] = append(repErrs[entry.repIndex], errAt(repPath, prefixPath(repPath, fmt.Sprintf("multiple entities returned for key %q", entry.token)), nil))
+				results[entry.repIndex] = nil
 			}
 		}
 	}
-	return results, nil
-}
-
-func isGraphQLKeyValue(v any) bool {
-	switch v.(type) {
-	case string, json.Number,
-		int, int8, int16, int32, int64,
-		uint, uint8, uint16, uint32, uint64,
-		float32, float64:
-		return true
-	default:
-		return false
+	var errs []*graphQLError
+	for i := range reps {
+		errs = append(errs, repErrs[i]...)
 	}
+	return results, errs, nil
 }
