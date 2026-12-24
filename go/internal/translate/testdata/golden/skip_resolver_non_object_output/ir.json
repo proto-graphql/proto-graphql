@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "NonErrorRoot",
+      "message": "translate.testdata.skipresolver.NonErrorRoot",
+      "fields": [
+        {
+          "name": "kept",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
