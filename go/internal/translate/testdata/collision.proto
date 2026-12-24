@@ -36,9 +36,17 @@ message OneofCollisionRoot {
 
 message OneofParent {
   oneof shared_payload {
-    First first = 1;
-    Second second = 2;
+    PlainA first = 1;
+    PlainB second = 2;
   }
+}
+
+message PlainA {
+  string body = 1;
+}
+
+message PlainB {
+  string body = 1;
 }
 
 message OneofParentSharedPayload {

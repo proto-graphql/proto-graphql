@@ -21,6 +21,7 @@ type Root {
   """Output only."""
   outputOnlyInput: String!
   partialIgnoreOneof: RootPartialIgnoreOneof
+  ignoredTypeOneof: RootIgnoredTypeOneof
 }
 
 input AInput {
@@ -38,10 +39,13 @@ input RootInput {
   """Input only."""
   inputOnlyOutput: String!
   keptMember: AInput
+  keptTypeMember: AInput
 }
 
 enum PrefixedEnum {
   FOO
 }
+
+union RootIgnoredTypeOneof = A
 
 union RootPartialIgnoreOneof = A

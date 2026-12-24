@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package translate.testdata.invalidnames;
+
+import "graphql/schema.proto";
+
+message Root {
+  string bad_field = 1 [(graphql.field).name = "foo-bar"];
+  string double_underscore_field = 2 [(graphql.field).name = "__hidden"];
+  BadType bad_type = 3;
+  BadEnum bad_enum = 4;
+  Size size = 5;
+}
+
+message BadType {
+  option (graphql.object_type).name = "__BadType";
+
+  string body = 1;
+}
+
+enum BadEnum {
+  option (graphql.enum_type).name = "Bad-Enum";
+
+  BAD_ENUM_UNSPECIFIED = 0;
+  BAD_ENUM_A = 1;
+}
+
+enum Size {
+  SIZE_2XL = 0;
+  SIZE_SMALL = 1;
+  SIZE___BAD = 2;
+}

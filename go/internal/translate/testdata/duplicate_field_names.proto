@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package translate.testdata.dupfields;
+
+import "graphql/schema.proto";
+
+message Root {
+  string first = 1 [(graphql.field).name = "same"];
+  string second = 2 [(graphql.field).name = "same"];
+}

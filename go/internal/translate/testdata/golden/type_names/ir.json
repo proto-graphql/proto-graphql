@@ -3,7 +3,7 @@
   "service": "",
   "objects": [
     {
-      "name": "LxCustom",
+      "name": "ApiCustom",
       "message": "translate.testdata.typenames.Renamed",
       "fields": [
         {
@@ -21,13 +21,13 @@
       ]
     },
     {
-      "name": "LxOuter",
+      "name": "ApiOuter",
       "message": "translate.testdata.typenames.Outer",
       "fields": [
         {
           "name": "inner",
           "type": {
-            "name": "LxOuterRenamedInner",
+            "name": "ApiOuterRenamedInner",
             "kind": "object",
             "nullable": true
           },
@@ -40,7 +40,7 @@
       ]
     },
     {
-      "name": "LxOuterRenamedInner",
+      "name": "ApiOuterRenamedInner",
       "message": "translate.testdata.typenames.Outer.Inner",
       "fields": [
         {
@@ -58,13 +58,13 @@
       ]
     },
     {
-      "name": "LxRoot",
+      "name": "ApiRoot",
       "message": "translate.testdata.typenames.Root",
       "fields": [
         {
           "name": "renamed",
           "type": {
-            "name": "LxCustom",
+            "name": "ApiCustom",
             "kind": "object",
             "nullable": true
           },
@@ -77,7 +77,7 @@
         {
           "name": "renamedEnum",
           "type": {
-            "name": "LxCustomEnum",
+            "name": "ApiCustomEnum",
             "kind": "enum",
             "nullable": true
           },
@@ -90,7 +90,7 @@
         {
           "name": "inner",
           "type": {
-            "name": "LxRootInner",
+            "name": "ApiRootInner",
             "kind": "object",
             "nullable": true
           },
@@ -103,7 +103,7 @@
         {
           "name": "outer",
           "type": {
-            "name": "LxOuter",
+            "name": "ApiOuter",
             "kind": "object",
             "nullable": true
           },
@@ -116,7 +116,7 @@
         {
           "name": "kind",
           "type": {
-            "name": "LxRootKind",
+            "name": "ApiRootKind",
             "kind": "enum",
             "nullable": true
           },
@@ -129,7 +129,7 @@
       ]
     },
     {
-      "name": "LxRootInner",
+      "name": "ApiRootInner",
       "message": "translate.testdata.typenames.Root.Inner",
       "fields": [
         {
@@ -149,7 +149,7 @@
   ],
   "inputs": [
     {
-      "name": "LxCustomInput",
+      "name": "ApiCustomInput",
       "message": "translate.testdata.typenames.Renamed",
       "fields": [
         {
@@ -163,13 +163,13 @@
       ]
     },
     {
-      "name": "LxOuterInput",
+      "name": "ApiOuterInput",
       "message": "translate.testdata.typenames.Outer",
       "fields": [
         {
           "name": "inner",
           "type": {
-            "name": "LxOuterRenamedInnerInput",
+            "name": "ApiOuterRenamedInnerInput",
             "kind": "input",
             "nullable": true
           },
@@ -178,7 +178,7 @@
       ]
     },
     {
-      "name": "LxOuterRenamedInnerInput",
+      "name": "ApiOuterRenamedInnerInput",
       "message": "translate.testdata.typenames.Outer.Inner",
       "fields": [
         {
@@ -192,7 +192,7 @@
       ]
     },
     {
-      "name": "LxRootInnerInput",
+      "name": "ApiRootInnerInput",
       "message": "translate.testdata.typenames.Root.Inner",
       "fields": [
         {
@@ -206,13 +206,13 @@
       ]
     },
     {
-      "name": "LxRootInput",
+      "name": "ApiRootInput",
       "message": "translate.testdata.typenames.Root",
       "fields": [
         {
           "name": "renamed",
           "type": {
-            "name": "LxCustomInput",
+            "name": "ApiCustomInput",
             "kind": "input",
             "nullable": true
           },
@@ -221,7 +221,7 @@
         {
           "name": "renamedEnum",
           "type": {
-            "name": "LxCustomEnum",
+            "name": "ApiCustomEnum",
             "kind": "enum",
             "nullable": true
           },
@@ -230,7 +230,7 @@
         {
           "name": "inner",
           "type": {
-            "name": "LxRootInnerInput",
+            "name": "ApiRootInnerInput",
             "kind": "input",
             "nullable": true
           },
@@ -239,7 +239,7 @@
         {
           "name": "outer",
           "type": {
-            "name": "LxOuterInput",
+            "name": "ApiOuterInput",
             "kind": "input",
             "nullable": true
           },
@@ -248,7 +248,7 @@
         {
           "name": "kind",
           "type": {
-            "name": "LxRootKind",
+            "name": "ApiRootKind",
             "kind": "enum",
             "nullable": true
           },
@@ -259,7 +259,7 @@
   ],
   "enums": [
     {
-      "name": "LxCustomEnum",
+      "name": "ApiCustomEnum",
       "enum": "translate.testdata.typenames.RenamedEnum",
       "values": [
         {
@@ -270,7 +270,7 @@
       "unspecified": 0
     },
     {
-      "name": "LxRootKind",
+      "name": "ApiRootKind",
       "enum": "translate.testdata.typenames.Root.Kind",
       "values": [
         {

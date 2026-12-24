@@ -1,0 +1,1 @@
+translate.testdata.enumalias.Aliased: enum has multiple values with the same number (allow_alias), which is not supported: 1 (translate.testdata.enumalias.ALIASED_A, translate.testdata.enumalias.ALIASED_B); give each value a distinct number or remove the alias values

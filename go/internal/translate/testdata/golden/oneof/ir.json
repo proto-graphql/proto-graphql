@@ -92,6 +92,32 @@
               "name": "optional_oneof"
             }
           }
+        },
+        {
+          "name": "option_2",
+          "type": {
+            "name": "ParentOption_2",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "option_2"
+            }
+          }
+        },
+        {
+          "name": "line_1Text",
+          "type": {
+            "name": "ParentLine_1Text",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "line_1_text"
+            }
+          }
         }
       ]
     }
@@ -181,11 +207,51 @@
             "nullable": true
           },
           "number": 6
+        },
+        {
+          "name": "numberedOption",
+          "type": {
+            "name": "AInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 7
+        },
+        {
+          "name": "numberedMember",
+          "type": {
+            "name": "BInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 8
         }
       ]
     }
   ],
   "unions": [
+    {
+      "name": "ParentLine_1Text",
+      "message": "translate.testdata.oneof.Parent",
+      "oneof": "line_1_text",
+      "members": [
+        {
+          "type": "B",
+          "number": 8
+        }
+      ]
+    },
+    {
+      "name": "ParentOption_2",
+      "message": "translate.testdata.oneof.Parent",
+      "oneof": "option_2",
+      "members": [
+        {
+          "type": "A",
+          "number": 7
+        }
+      ]
+    },
     {
       "name": "ParentOptionalOneof",
       "message": "translate.testdata.oneof.Parent",

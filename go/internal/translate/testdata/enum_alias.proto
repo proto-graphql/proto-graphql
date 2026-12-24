@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package translate.testdata.enumalias;
+
+message Root {
+  Aliased value = 1;
+}
+
+enum Aliased {
+  option allow_alias = true;
+
+  ALIASED_UNSPECIFIED = 0;
+  ALIASED_A = 1;
+  ALIASED_B = 1;
+}

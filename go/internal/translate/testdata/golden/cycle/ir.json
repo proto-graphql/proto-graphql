@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "A",
+      "message": "translate.testdata.cycle.A",
+      "fields": [
+        {
+          "name": "b",
+          "type": {
+            "name": "B",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "B",
+      "message": "translate.testdata.cycle.B",
+      "fields": [
+        {
+          "name": "a",
+          "type": {
+            "name": "A",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "AInput",
+      "message": "translate.testdata.cycle.A",
+      "fields": [
+        {
+          "name": "b",
+          "type": {
+            "name": "BInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "BInput",
+      "message": "translate.testdata.cycle.B",
+      "fields": [
+        {
+          "name": "a",
+          "type": {
+            "name": "AInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 2
+        }
+      ]
+    }
+  ]
+}

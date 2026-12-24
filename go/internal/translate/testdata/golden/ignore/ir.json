@@ -136,6 +136,19 @@
               "name": "partial_ignore_oneof"
             }
           }
+        },
+        {
+          "name": "ignoredTypeOneof",
+          "type": {
+            "name": "RootIgnoredTypeOneof",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "ignored_type_oneof"
+            }
+          }
         }
       ]
     }
@@ -216,6 +229,15 @@
             "nullable": true
           },
           "number": 11
+        },
+        {
+          "name": "keptTypeMember",
+          "type": {
+            "name": "AInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 17
         }
       ]
     }
@@ -237,6 +259,17 @@
     }
   ],
   "unions": [
+    {
+      "name": "RootIgnoredTypeOneof",
+      "message": "translate.testdata.ignore.Root",
+      "oneof": "ignored_type_oneof",
+      "members": [
+        {
+          "type": "A",
+          "number": 17
+        }
+      ]
+    },
     {
       "name": "RootPartialIgnoreOneof",
       "message": "translate.testdata.ignore.Root",
