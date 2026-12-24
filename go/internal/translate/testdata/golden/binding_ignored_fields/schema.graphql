@@ -1,0 +1,20 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  parent(id: String!): Parent
+}
+
+type IgnoredInputMessage {
+  body: String!
+}
+
+type Parent {
+  id: ID!
+  ignoredMessage: IgnoredInputMessage
+  tenantId: String!
+  name: String!
+  extraInput: String!
+  extraScalar(kept: String!): String!
+  extraOutputOnly: String!
+}

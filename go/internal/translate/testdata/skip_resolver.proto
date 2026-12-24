@@ -164,3 +164,27 @@ service BoundFieldSkipService {
     };
   }
 }
+
+message DuplicateEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+}
+
+message DuplicateSkipResponse {
+  repeated DuplicateEntity items = 1 [(graphql.field).skip_resolver = true];
+}
+
+message DuplicateSkipRequest {
+  repeated string ids = 1;
+}
+
+service DuplicateSkipResolverService {
+  rpc Resolve(DuplicateSkipRequest) returns (DuplicateSkipResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "items" }]
+    };
+  }
+}

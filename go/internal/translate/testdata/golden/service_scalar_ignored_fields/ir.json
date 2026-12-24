@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "service": "translate.testdata.scalarignored.ScalarIgnoredService",
+  "query": [
+    {
+      "name": "get",
+      "type": {
+        "name": "PriceResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "inputPrice",
+          "type": {
+            "name": "Money",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "requestField": 1
+        },
+        {
+          "name": "kept",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "requestField": 3
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.scalarignored.ScalarIgnoredService/Get"
+        }
+      }
+    }
+  ],
+  "mutation": [
+    {
+      "name": "create",
+      "type": {
+        "name": "PriceResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "PriceRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.scalarignored.ScalarIgnoredService/Create",
+          "inputArg": true
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "PriceResponse",
+      "message": "translate.testdata.scalarignored.PriceResponse",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "PriceRequestInput",
+      "message": "translate.testdata.scalarignored.PriceRequest",
+      "fields": [
+        {
+          "name": "inputPrice",
+          "type": {
+            "name": "Money",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "kept",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 3
+        }
+      ]
+    }
+  ],
+  "scalars": [
+    "Money"
+  ]
+}

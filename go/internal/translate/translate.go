@@ -57,25 +57,26 @@ var protoScalarNames = map[string]bool{
 // Translator accumulates translated GraphQL types. Add roots and fields to
 // it, then call Build to validate and obtain the subgraph IR.
 type Translator struct {
-	scalars        map[string]string
-	objects        map[string]*ir.Object
-	inputs         map[string]*ir.Input
-	enums          map[string]*ir.Enum
-	unions         map[string]*ir.Union
-	doneObjects    map[string]bool
-	doneInputs     map[string]bool
-	doneEnums      map[string]bool
-	doneUnions     map[string]bool
-	usedScalars    map[string]bool
-	owners         map[string][]typeOwner
-	checkedFiles   map[string]bool
-	errs           []translationError
-	errSeen        map[string]bool
-	service        string
-	queryFields    []*ir.Field
-	mutationFields []*ir.Field
-	rpcFieldNames  map[string]map[string]bool
-	messageDescs   map[string]protoreflect.MessageDescriptor
+	scalars            map[string]string
+	objects            map[string]*ir.Object
+	inputs             map[string]*ir.Input
+	enums              map[string]*ir.Enum
+	unions             map[string]*ir.Union
+	doneObjects        map[string]bool
+	doneInputs         map[string]bool
+	doneEnums          map[string]bool
+	doneUnions         map[string]bool
+	usedScalars        map[string]bool
+	owners             map[string][]typeOwner
+	checkedFiles       map[string]bool
+	errs               []translationError
+	errSeen            map[string]bool
+	skipResolverErrors map[string]bool
+	service            string
+	queryFields        []*ir.Field
+	mutationFields     []*ir.Field
+	rpcFieldNames      map[string]map[string]bool
+	messageDescs       map[string]protoreflect.MessageDescriptor
 
 	shareableOptions      map[string]bool
 	entityKeys            map[string]*entityKeyInfo
@@ -101,20 +102,21 @@ func New(opts Options) *Translator {
 		scalars[k] = v
 	}
 	t := &Translator{
-		scalars:      scalars,
-		objects:      map[string]*ir.Object{},
-		inputs:       map[string]*ir.Input{},
-		enums:        map[string]*ir.Enum{},
-		unions:       map[string]*ir.Union{},
-		doneObjects:  map[string]bool{},
-		doneInputs:   map[string]bool{},
-		doneEnums:    map[string]bool{},
-		doneUnions:   map[string]bool{},
-		usedScalars:  map[string]bool{},
-		owners:       map[string][]typeOwner{},
-		checkedFiles: map[string]bool{},
-		errSeen:      map[string]bool{},
-		messageDescs: map[string]protoreflect.MessageDescriptor{},
+		scalars:            scalars,
+		objects:            map[string]*ir.Object{},
+		inputs:             map[string]*ir.Input{},
+		enums:              map[string]*ir.Enum{},
+		unions:             map[string]*ir.Union{},
+		doneObjects:        map[string]bool{},
+		doneInputs:         map[string]bool{},
+		doneEnums:          map[string]bool{},
+		doneUnions:         map[string]bool{},
+		usedScalars:        map[string]bool{},
+		owners:             map[string][]typeOwner{},
+		checkedFiles:       map[string]bool{},
+		errSeen:            map[string]bool{},
+		skipResolverErrors: map[string]bool{},
+		messageDescs:       map[string]protoreflect.MessageDescriptor{},
 
 		shareableOptions:      map[string]bool{},
 		entityKeys:            map[string]*entityKeyInfo{},
@@ -215,6 +217,7 @@ func (t *Translator) Build() (*ir.Subgraph, error) {
 	t.checkEntityCorrespondence()
 	t.addNameValidationErrors()
 	t.addCollisionErrors()
+	t.flushSkipResolverErrors()
 	if err := t.err(); err != nil {
 		return nil, err
 	}
@@ -457,11 +460,28 @@ func (t *Translator) addMapError(fd protoreflect.FieldDescriptor) {
 
 func (t *Translator) addSkipResolverError(fd protoreflect.FieldDescriptor, allowIgnore bool) {
 	full := string(fd.FullName())
-	if allowIgnore {
-		t.addError(full, "%s: (graphql.field).skip_resolver is not supported because the Go implementation cannot call a resolver written by hand; remove the option or set (graphql.field).ignore = true to omit this field", full)
+	if allow, seen := t.skipResolverErrors[full]; seen {
+		if !allowIgnore && allow {
+			t.skipResolverErrors[full] = false
+		}
 		return
 	}
-	t.addError(full, "%s: (graphql.field).skip_resolver is not supported because the Go implementation cannot call a resolver written by hand; remove the option", full)
+	t.skipResolverErrors[full] = allowIgnore
+}
+
+func (t *Translator) flushSkipResolverErrors() {
+	names := make([]string, 0, len(t.skipResolverErrors))
+	for name := range t.skipResolverErrors {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, full := range names {
+		if t.skipResolverErrors[full] {
+			t.addError(full, "%s: (graphql.field).skip_resolver is not supported because the Go implementation cannot call a resolver written by hand; remove the option or set (graphql.field).ignore = true to omit this field", full)
+		} else {
+			t.addError(full, "%s: (graphql.field).skip_resolver is not supported because the Go implementation cannot call a resolver written by hand; remove the option", full)
+		}
+	}
 }
 
 func (t *Translator) isEntityKeyField(fd protoreflect.FieldDescriptor) bool {

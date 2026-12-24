@@ -502,8 +502,6 @@ func (t *Translator) validateBatchFields(ref string, request, response protorefl
 			report("%s: batch.key_field %q on %s must be a repeated scalar field; set batch.key_field to a repeated string or 32/64-bit integer field", ref, b.GetKeyField(), request.FullName())
 		} else if !isBatchKeyKind(candidate.Kind()) {
 			report("%s: batch.key_field %q on %s has unsupported element type %s; use a repeated string or 32/64-bit integer field (wrapper message types are not supported)", ref, b.GetKeyField(), request.FullName(), candidate.Kind())
-		} else if t.isIgnoredInputField(candidate) {
-			report("%s: batch.key_field %q on %s must be an input field; remove the ignore or Output only behavior from the field", ref, b.GetKeyField(), request.FullName())
 		} else {
 			keyFd = candidate
 		}
@@ -542,6 +540,20 @@ func (t *Translator) validateBatchFields(ref string, request, response protorefl
 	return keyFd, entityFd, entityKeyFd
 }
 
+// batchEntityMessage returns the entity message named by batch.entity_field
+// when that field is a repeated message, even if the field itself is not
+// exposed as an output field.
+func batchEntityMessage(response protoreflect.MessageDescriptor, entityField string) protoreflect.MessageDescriptor {
+	ef := fieldByName(response, entityField)
+	if ef == nil || !ef.IsList() || ef.IsMap() {
+		return nil
+	}
+	if ef.Kind() != protoreflect.MessageKind && ef.Kind() != protoreflect.GroupKind {
+		return nil
+	}
+	return ef.Message()
+}
+
 func (t *Translator) addEntityRoot(md protoreflect.MessageDescriptor) {
 	full := string(md.FullName())
 	if t.entityRootSeen[full] {
@@ -576,6 +588,10 @@ func (t *Translator) collectEntityResolver(md protoreflect.MethodDescriptor, rpc
 			report("%s: batch.entity_key %q does not match the federation key field %q of entity message %s; set batch.entity_key to the entity's key field", ref, b.GetEntityKey(), ek.fd.Name(), entityMsg.FullName())
 		}
 		full := string(entityMsg.FullName())
+		t.entityResolverClaimed[full] = true
+		t.entityResolverDecls[full] = append(t.entityResolverDecls[full], ref)
+	} else if rawMsg := batchEntityMessage(md.Output(), b.GetEntityField()); rawMsg != nil {
+		full := string(rawMsg.FullName())
 		t.entityResolverClaimed[full] = true
 		t.entityResolverDecls[full] = append(t.entityResolverDecls[full], ref)
 	}

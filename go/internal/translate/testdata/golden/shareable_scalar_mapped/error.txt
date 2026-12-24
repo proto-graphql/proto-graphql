@@ -1,0 +1,1 @@
+translate.testdata.shareableoptions.ScalarShareable: (graphql.object_type).federation.shareable requires an object type, but this message is mapped to a scalar; remove the federation option or change the message so it becomes an object type

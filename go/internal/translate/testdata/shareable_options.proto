@@ -38,3 +38,16 @@ message InputOnlyShareable {
 
   string value = 1;
 }
+
+message ScalarShareable {
+  option (graphql.object_type).federation = { shareable: true };
+
+  string value = 1;
+}
+
+message InterfaceShareable {
+  option (graphql.object_type).interface = true;
+  option (graphql.object_type).federation = { shareable: true };
+
+  string id = 1;
+}

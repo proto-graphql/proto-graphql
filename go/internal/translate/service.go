@@ -605,9 +605,6 @@ func (t *Translator) processObjectJob(j *resolverJob, obj *ir.Object) (*ir.Field
 		reqFd := fieldByName(j.request, reqName)
 		if reqFd == nil {
 			report("%s: binding request_field %q is not a field on request message %s; set request_field to a field on the request or remove the binding", ref, reqName, j.request.FullName())
-		} else if t.isIgnoredInputField(reqFd) {
-			report("%s: binding request_field %s is not exposed as an input field (it is ignored or Output only); choose another request_field or remove the binding", ref, reqFd.FullName())
-			continue
 		} else if reqFd.IsMap() {
 			t.addMapError(reqFd)
 			ok = false

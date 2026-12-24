@@ -1,0 +1,1 @@
+translate.testdata.ignoredfielderrors.EntityResolverIgnoredFieldService.Resolve: batch.entity_field "items" on translate.testdata.ignoredfielderrors.IgnoredEntityFieldResponse must be an output field; remove the ignore or Input only behavior from the field

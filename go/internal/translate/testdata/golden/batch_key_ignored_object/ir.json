@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "service": "translate.testdata.batchfields.BatchKeyIgnoredObjectService",
+  "query": [
+    {
+      "name": "parent",
+      "type": {
+        "name": "ObjectBatchKeyParent",
+        "kind": "object",
+        "nullable": true
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.batchfields.BatchKeyIgnoredObjectService/GetParent",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "ObjectBatchKeyItem",
+      "message": "translate.testdata.batchfields.ObjectBatchKeyItem",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ObjectBatchKeyParent",
+      "message": "translate.testdata.batchfields.ObjectBatchKeyParent",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "items",
+          "type": {
+            "name": "ObjectBatchKeyItem",
+            "kind": "object",
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "kept",
+              "type": {
+                "name": "String",
+                "kind": "scalar"
+              },
+              "requestField": 2
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.batchfields.BatchKeyIgnoredObjectService/ListItems",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "batch": {
+                "keyField": 1,
+                "entityField": 1,
+                "entityKey": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
