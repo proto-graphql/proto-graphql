@@ -397,9 +397,10 @@ returns `null`, and more than one match for the same key is an error. The
 runtime collects the parent keys at the same field position (including across
 nested lists), deduplicates them, calls the RPC in chunks of at most
 `batch.max_batch_size` keys (`0` means unlimited), and matches results by
-`batch.entity_key` regardless of response order. `batch` applies to
-object-type resolvers; a `batch` option on a `Query` or `Mutation` resolver is
-ignored.
+`batch.entity_key` regardless of response order. `batch` applies to entity
+resolution and object-type fields. A `Query` or `Mutation` field on the same RPC
+calls the RPC directly, with normal arguments and return values, so it does not
+use `batch`.
 
 For a batch field, a zero value of a proto3 field without presence (such as the
 empty string or `0`) is a key and is sent to the RPC; it is not treated as a
@@ -978,11 +979,9 @@ have no `extensions`.
 - `(graphql.schema).requests_as_inputs` and
   `(graphql.schema).responses_as_payloads` are generation errors.
 - `(graphql.field).skip_resolver = true` is a generation error when the field is
-  exposed as an object field: this plugin does not support hand-written
-  resolvers. Remove the option or set `(graphql.field).ignore = true` to omit
-  the field from the schema.
-- A `batch` option on a `Query` or `Mutation` resolver is ignored rather than
-  rejected.
+  exposed as an object field or union member: this plugin does not support
+  hand-written resolvers. Remove the option or set
+  `(graphql.field).ignore = true` to omit the field from the schema.
 - `(graphql.schema).ignore_requests`, `(graphql.schema).ignore_responses`,
   `(graphql.field).partial_input_nullability`, and
   `(graphql.input_type).no_partial` have no effect in this plugin:
