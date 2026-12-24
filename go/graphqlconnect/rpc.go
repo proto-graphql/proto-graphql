@@ -70,7 +70,10 @@ func (s *rpcServerStream) Send(msg any) error {
 }
 
 func (ex *executor) callRPC(irField *ir.Field, req *dynamicpb.Message) (proto.Message, *fieldError) {
-	proc := irField.Source.RPC.Procedure
+	return ex.callProcedure(irField.Source.RPC.Procedure, req)
+}
+
+func (ex *executor) callProcedure(proc string, req proto.Message) (proto.Message, *fieldError) {
 	spec, ok := ex.c.specs[proc]
 	if !ok {
 		return nil, &fieldError{message: fmt.Sprintf("procedure %q is not registered on the Connect server", proc)}

@@ -23,6 +23,15 @@ import (
 // are not copied to the GraphQL response, because one GraphQL request may call
 // several RPCs.
 //
+// In addition to Query, Mutation, and proto field resolution, the handler
+// executes federation operations: _entities resolves representations through
+// each entity's resolver RPC or returns key-only values for types from other
+// subgraphs; reference fields resolve entities by key; batch RPC fields on
+// object types group parents at the same field position, including across
+// nested lists, into one call, while non-batch RPC fields call once per parent.
+// All such calls go through server.Call with the same interceptors and error
+// handling as root fields.
+//
 // The handler does not limit the size of the HTTP request body; wrap it with
 // http.MaxBytesHandler when a limit is needed.
 func NewHandler(server *connect.Server, sg *Subgraph, opts ...Option) (http.Handler, error) {
