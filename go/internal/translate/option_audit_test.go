@@ -10,7 +10,7 @@ import (
 )
 
 func TestOptionAuditTableMatchesSchemaOptions(t *testing.T) {
-	descriptorFields := schemaOptionFields()
+	descriptorFields := schemaOptionFields(t)
 	table := map[string]optionAuditEntry{}
 	for _, entry := range optionAuditTable {
 		key := entry.key()
@@ -43,17 +43,8 @@ func TestOptionAuditTableMatchesSchemaOptions(t *testing.T) {
 	}
 }
 
-func schemaOptionFields() map[string]bool {
-	roots := []protoreflect.MessageDescriptor{
-		(&graphqlpb.GraphqlSchemaOptions{}).ProtoReflect().Descriptor(),
-		(&graphqlpb.GraphqlObjectTypeOptions{}).ProtoReflect().Descriptor(),
-		(&graphqlpb.GraphqlInputTypeOptions{}).ProtoReflect().Descriptor(),
-		(&graphqlpb.GraphqlFieldOptions{}).ProtoReflect().Descriptor(),
-		(&graphqlpb.GraphqlOneofOptions{}).ProtoReflect().Descriptor(),
-		(&graphqlpb.GraphqlEnumOptions{}).ProtoReflect().Descriptor(),
-		(&graphqlpb.GraphqlEnumValueOptions{}).ProtoReflect().Descriptor(),
-		(&graphqlpb.GraphqlRpcOptions{}).ProtoReflect().Descriptor(),
-	}
+func schemaOptionFields(t *testing.T) map[string]bool {
+	t.Helper()
 	fields := map[string]bool{}
 	visited := map[protoreflect.FullName]bool{}
 	var visit func(protoreflect.MessageDescriptor)
@@ -70,8 +61,14 @@ func schemaOptionFields() map[string]bool {
 			}
 		}
 	}
-	for _, root := range roots {
-		visit(root)
+	extensions := graphqlpb.File_graphql_schema_proto.Extensions()
+	for i := 0; i < extensions.Len(); i++ {
+		extension := extensions.Get(i)
+		if extension.Kind() != protoreflect.MessageKind && extension.Kind() != protoreflect.GroupKind {
+			t.Errorf("schema.proto extension %s has non-message type %s; add it to the option audit table", extension.FullName(), extension.Kind())
+			continue
+		}
+		visit(extension.Message())
 	}
 	return fields
 }

@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package translate.testdata.ignoredrequests;
+
+import "google/protobuf/empty.proto";
+import "graphql/schema.proto";
+
+message IgnoredObjectRequest {
+  option (graphql.object_type).ignore = true;
+
+  string id = 1;
+}
+
+message IgnoredInputRequest {
+  option (graphql.input_type).ignore = true;
+
+  string id = 1;
+}
+
+message IgnoredResponse {
+  option (graphql.object_type).ignore = true;
+
+  string body = 1;
+}
+
+message ResponseBody {
+  string body = 1;
+}
+
+message Parent {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message ParentResponse {
+  Parent parent = 1;
+}
+
+message IgnoredParentRequest {
+  option (graphql.object_type).ignore = true;
+
+  string parent_id = 1 [(graphql.field).id = true];
+}
+
+service ObjectIgnoredQueryService {
+  rpc Get(IgnoredObjectRequest) returns (ResponseBody) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get" }] };
+  }
+}
+
+service ObjectIgnoredMutationService {
+  rpc Create(IgnoredObjectRequest) returns (ResponseBody) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "create" }] };
+  }
+}
+
+service ObjectIgnoredParentFieldService {
+  rpc GetParent(google.protobuf.Empty) returns (ParentResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "parent", response_field: "parent" }] };
+  }
+  rpc GetChildren(IgnoredParentRequest) returns (ResponseBody) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Parent"
+        field: "children"
+        response_field: "body"
+        bindings: [{ request_field: "parent_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+service InputIgnoredQueryService {
+  rpc Get(IgnoredInputRequest) returns (ResponseBody) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get" }] };
+  }
+}
+
+service IgnoredResponseFieldService {
+  rpc Get(google.protobuf.Empty) returns (IgnoredResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get", response_field: "body" }] };
+  }
+}
+
+service IgnoredResponseWholeService {
+  rpc Get(google.protobuf.Empty) returns (IgnoredResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get" }] };
+  }
+}

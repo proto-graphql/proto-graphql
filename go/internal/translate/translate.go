@@ -177,12 +177,15 @@ func (t *Translator) AddInputMessage(md protoreflect.MessageDescriptor) (ir.Type
 // AddOutputField converts fd as an object field and returns the field. It
 // reports false when the field is ignored or filtered out.
 func (t *Translator) AddOutputField(fd protoreflect.FieldDescriptor) (*ir.Field, bool) {
+	return t.addOutputField(fd, false)
+}
+
+func (t *Translator) addOutputField(fd protoreflect.FieldDescriptor, forceRemoveOnly bool) (*ir.Field, bool) {
 	if isInputOnlyField(fd) || t.isIgnoredField(fd) {
 		return nil, false
 	}
 	if t.fieldOptions(fd).GetSkipResolver() {
-		t.addSkipResolverError(fd)
-		return nil, false
+		t.addSkipResolverError(fd, !forceRemoveOnly && !t.isEntityKeyField(fd))
 	}
 	if fd.IsMap() {
 		t.addMapError(fd)
@@ -452,9 +455,26 @@ func (t *Translator) addMapError(fd protoreflect.FieldDescriptor) {
 	t.addError(string(fd.FullName()), "%s: map fields are not supported; replace the map with a repeated message field", fd.FullName())
 }
 
-func (t *Translator) addSkipResolverError(fd protoreflect.FieldDescriptor) {
+func (t *Translator) addSkipResolverError(fd protoreflect.FieldDescriptor, allowIgnore bool) {
 	full := string(fd.FullName())
-	t.addError(full, "%s: (graphql.field).skip_resolver is not supported because the Go implementation cannot call a resolver written by hand; remove the option or set (graphql.field).ignore = true to omit this field", full)
+	if allowIgnore {
+		t.addError(full, "%s: (graphql.field).skip_resolver is not supported because the Go implementation cannot call a resolver written by hand; remove the option or set (graphql.field).ignore = true to omit this field", full)
+		return
+	}
+	t.addError(full, "%s: (graphql.field).skip_resolver is not supported because the Go implementation cannot call a resolver written by hand; remove the option", full)
+}
+
+func (t *Translator) isEntityKeyField(fd protoreflect.FieldDescriptor) bool {
+	parent, ok := fd.Parent().(protoreflect.MessageDescriptor)
+	if !ok {
+		return false
+	}
+	for _, key := range t.objectTypeOptions(parent).GetFederation().GetKey() {
+		if key == string(fd.Name()) {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *Translator) resolveObjectMessageType(md protoreflect.MessageDescriptor) (string, ir.TypeKind, bool) {
@@ -724,8 +744,7 @@ func (t *Translator) oneofMembers(unionFull, unionName string, od protoreflect.O
 			continue
 		}
 		if t.fieldOptions(fd).GetSkipResolver() {
-			t.addSkipResolverError(fd)
-			continue
+			t.addSkipResolverError(fd, !t.isEntityKeyField(fd))
 		}
 		t.validateFieldReference(fd)
 		fieldFull := string(fd.FullName())

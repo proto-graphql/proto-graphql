@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package translate.testdata.shareableoptions;
+
+import "graphql/schema.proto";
+
+message SquashShareableRoot {
+  option (graphql.object_type).squash_union = true;
+  option (graphql.object_type).federation = { shareable: true };
+
+  oneof content {
+    SquashShareableA a = 1;
+    SquashShareableB b = 2;
+  }
+}
+
+message SquashShareableA {
+  string a = 1;
+}
+
+message SquashShareableB {
+  string b = 1;
+}
+
+message IgnoredShareable {
+  option (graphql.object_type).ignore = true;
+  option (graphql.object_type).federation = { shareable: true };
+
+  string body = 1;
+}
+
+message ShareableRoot {
+  IgnoredShareable item = 1;
+}
+
+message InputOnlyShareable {
+  option (graphql.object_type).federation = { shareable: true };
+
+  string value = 1;
+}

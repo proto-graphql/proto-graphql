@@ -113,3 +113,54 @@ service BatchEntitySkipService {
     };
   }
 }
+
+message SingleOneofRoot {
+  oneof choice {
+    OneofFirst only = 1 [(graphql.field).skip_resolver = true];
+  }
+}
+
+message EntityKeyRoot {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field) = {
+    id: true
+    skip_resolver: true
+  }];
+  string name = 2;
+}
+
+message BoundUser {
+  string id = 1 [(graphql.field).skip_resolver = true];
+  string name = 2;
+}
+
+message GetBoundUserRequest {}
+
+message GetBoundUserResponse {
+  BoundUser user = 1;
+}
+
+message ListBoundRequest {
+  string user_id = 1;
+}
+
+message ListBoundResponse {
+  string body = 1;
+}
+
+service BoundFieldSkipService {
+  rpc GetBoundUser(GetBoundUserRequest) returns (GetBoundUserResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "user", response_field: "user" }] };
+  }
+  rpc ListBound(ListBoundRequest) returns (ListBoundResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BoundUser"
+        field: "children"
+        response_field: "body"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+}

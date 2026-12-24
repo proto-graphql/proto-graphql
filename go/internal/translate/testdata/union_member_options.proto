@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package translate.testdata.unionmemberoptions;
+
+import "graphql/schema.proto";
+
+message UnionMemberRoot {
+  oneof choice {
+    UnionMemberA a = 1 [(graphql.field) = {
+      name: "renamed"
+      output_nullability: NON_NULL
+    }];
+    UnionMemberB b = 2;
+  }
+}
+
+message UnionMemberA {
+  string a = 1;
+}
+
+message UnionMemberB {
+  string b = 1;
+}

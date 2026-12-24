@@ -1,0 +1,6 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+input InputOnlyShareableInput {
+  value: String!
+}

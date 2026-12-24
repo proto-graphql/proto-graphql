@@ -2,10 +2,17 @@ syntax = "proto3";
 
 package translate.testdata.schemaresponses;
 
+import "google/protobuf/empty.proto";
 import "graphql/schema.proto";
 
 option (graphql.schema).responses_as_payloads = true;
 
 message Resp {
   string body = 1;
+}
+
+service ResponseService {
+  rpc Get(google.protobuf.Empty) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get", response_field: "body" }] };
+  }
 }
