@@ -4,6 +4,7 @@ package sdl
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/proto-graphql/proto-graphql/go/internal/ir"
 )
@@ -12,10 +13,7 @@ import (
 // Federation definitions added by the runtime (_Any, _Service, _Entity,
 // _service, and _entities) are not part of the printed schema.
 func Print(s *ir.Subgraph) string {
-	var defs []string
-	if link := federationLink(s); link != "" {
-		defs = append(defs, link)
-	}
+	defs := []string{federationLink(s)}
 	if len(s.Query) > 0 {
 		defs = append(defs, printRootType("Query", s.Query))
 	}
@@ -36,9 +34,6 @@ func Print(s *ir.Subgraph) string {
 	}
 	for _, scalar := range s.Scalars {
 		defs = append(defs, "scalar "+scalar)
-	}
-	if len(defs) == 0 {
-		return ""
 	}
 	return strings.Join(defs, "\n\n") + "\n"
 }
@@ -61,12 +56,12 @@ func federationLink(s *ir.Subgraph) string {
 	if usesShareable {
 		imports = append(imports, `"@shareable"`)
 	}
-	if len(imports) == 0 {
-		return ""
+	link := `extend schema` + "\n" +
+		`  @link(url: "https://specs.apollo.dev/federation/v2.0"`
+	if len(imports) > 0 {
+		link += ", import: [" + strings.Join(imports, ", ") + "]"
 	}
-	return "extend schema\n" +
-		`  @link(url: "https://specs.apollo.dev/federation/v2.0", import: [` +
-		strings.Join(imports, ", ") + "])"
+	return link + ")"
 }
 
 func printRootType(name string, fields []*ir.Field) string {
@@ -113,6 +108,7 @@ func printInput(in *ir.Input) string {
 		b.WriteString(f.Name)
 		b.WriteString(": ")
 		b.WriteString(typeRef(f.Type))
+		writeDeprecated(&b, f.DeprecationReason)
 		b.WriteByte('\n')
 	}
 	b.WriteByte('}')
@@ -126,33 +122,14 @@ func printEnum(e *ir.Enum) string {
 	b.WriteString(e.Name)
 	b.WriteString(" {\n")
 	for _, v := range e.Values {
-		if isHiddenEnumValue(e, v) {
-			continue
-		}
 		writeDescription(&b, v.Description, "  ")
 		b.WriteString("  ")
 		b.WriteString(v.Name)
-		if v.DeprecationReason != "" {
-			b.WriteString(" @deprecated(reason: ")
-			b.WriteString(quote(v.DeprecationReason))
-			b.WriteByte(')')
-		}
+		writeDeprecated(&b, v.DeprecationReason)
 		b.WriteByte('\n')
 	}
 	b.WriteByte('}')
 	return b.String()
-}
-
-func isHiddenEnumValue(e *ir.Enum, v *ir.EnumValue) bool {
-	if e.Unspecified != nil && v.Number == *e.Unspecified {
-		return true
-	}
-	for _, n := range e.Ignored {
-		if v.Number == n {
-			return true
-		}
-	}
-	return false
 }
 
 func printUnion(u *ir.Union) string {
@@ -180,36 +157,57 @@ func writeBlock(b *strings.Builder, fields []*ir.Field, indent string) {
 	b.WriteString(" {\n")
 	for _, f := range fields {
 		writeDescription(b, f.Description, indent)
-		b.WriteString(indent)
-		b.WriteString(printField(f))
+		writeField(b, f, indent)
 		b.WriteByte('\n')
 	}
 	b.WriteByte('}')
 }
 
-func printField(f *ir.Field) string {
-	var b strings.Builder
+func writeField(b *strings.Builder, f *ir.Field, indent string) {
+	b.WriteString(indent)
 	b.WriteString(f.Name)
 	if len(f.Args) > 0 {
-		b.WriteByte('(')
-		for i, a := range f.Args {
-			if i > 0 {
-				b.WriteString(", ")
+		if argsHaveDescriptions(f.Args) {
+			argIndent := indent + "  "
+			b.WriteString("(\n")
+			for _, a := range f.Args {
+				writeDescription(b, a.Description, argIndent)
+				b.WriteString(argIndent)
+				writeArgument(b, a)
+				b.WriteByte('\n')
 			}
-			b.WriteString(a.Name)
-			b.WriteString(": ")
-			b.WriteString(typeRef(a.Type))
+			b.WriteString(indent)
+			b.WriteByte(')')
+		} else {
+			b.WriteByte('(')
+			for i, a := range f.Args {
+				if i > 0 {
+					b.WriteString(", ")
+				}
+				writeArgument(b, a)
+			}
+			b.WriteByte(')')
 		}
-		b.WriteByte(')')
 	}
 	b.WriteString(": ")
 	b.WriteString(typeRef(f.Type))
-	if f.DeprecationReason != "" {
-		b.WriteString(" @deprecated(reason: ")
-		b.WriteString(quote(f.DeprecationReason))
-		b.WriteByte(')')
+	writeDeprecated(b, f.DeprecationReason)
+}
+
+func argsHaveDescriptions(args []*ir.Argument) bool {
+	for _, a := range args {
+		if a.Description != "" {
+			return true
+		}
 	}
-	return b.String()
+	return false
+}
+
+func writeArgument(b *strings.Builder, a *ir.Argument) {
+	b.WriteString(a.Name)
+	b.WriteString(": ")
+	b.WriteString(typeRef(a.Type))
+	writeDeprecated(b, a.DeprecationReason)
 }
 
 func typeRef(t ir.TypeRef) string {
@@ -223,8 +221,23 @@ func typeRef(t ir.TypeRef) string {
 	return name
 }
 
+func writeDeprecated(b *strings.Builder, reason string) {
+	if reason == "" {
+		return
+	}
+	b.WriteString(" @deprecated(reason: ")
+	b.WriteString(quote(reason))
+	b.WriteByte(')')
+}
+
 func writeDescription(b *strings.Builder, desc, indent string) {
 	if desc == "" {
+		return
+	}
+	if hasControlChar(desc) {
+		b.WriteString(indent)
+		b.WriteString(quote(desc))
+		b.WriteByte('\n')
 		return
 	}
 	for _, line := range strings.Split(blockString(desc), "\n") {
@@ -232,6 +245,18 @@ func writeDescription(b *strings.Builder, desc, indent string) {
 		b.WriteString(line)
 		b.WriteByte('\n')
 	}
+}
+
+// hasControlChar reports whether s contains a control character other than
+// tab, LF, or CR. Block strings cannot escape those characters, so the printer
+// emits such descriptions as regular strings with escapes instead.
+func hasControlChar(s string) bool {
+	for _, r := range s {
+		if unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r' {
+			return true
+		}
+	}
+	return false
 }
 
 func blockString(s string) string {
@@ -265,7 +290,7 @@ func quote(s string) string {
 		case '\t':
 			b.WriteString(`\t`)
 		default:
-			if r < 0x20 {
+			if unicode.IsControl(r) {
 				fmt.Fprintf(&b, `\u%04X`, r)
 			} else {
 				b.WriteRune(r)
