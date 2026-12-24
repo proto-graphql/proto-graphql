@@ -34,31 +34,49 @@ type inRegionCall struct {
 	region   *string
 }
 
+type colorCall struct {
+	reviewID string
+	color    federationv1.Color
+	colors   []federationv1.Color
+}
+
+type regionCall struct {
+	regions []string
+	limit   *int32
+}
+
 type testFederationService struct {
 	mu sync.Mutex
 
 	products map[int32]*federationv1.Product
+	bigItems map[uint64]*federationv1.BigItem
 	reviews  map[string]*federationv1.Review
 
 	batchReviewsCalls   [][]string
 	batchProductsCalls  [][]int32
+	batchBigItemsCalls  [][]uint64
 	userReviewsCalls    [][]string
 	featuredReviewCalls [][]string
 	recentReviewsCalls  []recentReviewCall
 	relatedReviewsCalls []relatedReviewCall
 	inRegionCalls       []inRegionCall
+	colorCalls          []colorCall
+	regionCalls         []regionCall
 
-	getReviewFunc      func(context.Context, *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error)
-	getTeamFunc        func(context.Context, *federationv1.GetTeamRequest) (*federationv1.GetTeamResponse, error)
-	getNoteFunc        func(context.Context, *federationv1.GetNoteRequest) (*federationv1.GetNoteResponse, error)
-	listTeamsFunc      func(context.Context, *federationv1.ListTeamsRequest) (*federationv1.ListTeamsResponse, error)
-	batchReviewsFunc   func([]string) ([]*federationv1.Review, error)
-	batchProductsFunc  func([]int32) ([]*federationv1.Product, error)
-	userReviewsFunc    func([]string) ([]*federationv1.Review, error)
-	featuredReviewFunc func([]string) ([]*federationv1.Review, error)
-	recentReviewsFunc  func(context.Context, *federationv1.RecentReviewsByUserRequest) (*federationv1.RecentReviewsByUserResponse, error)
-	relatedReviewsFunc func(context.Context, *federationv1.RelatedReviewsRequest) (*federationv1.RelatedReviewsResponse, error)
-	inRegionFunc       func(context.Context, *federationv1.ReviewsInRegionRequest) (*federationv1.ReviewsInRegionResponse, error)
+	getReviewFunc       func(context.Context, *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error)
+	getTeamFunc         func(context.Context, *federationv1.GetTeamRequest) (*federationv1.GetTeamResponse, error)
+	getNoteFunc         func(context.Context, *federationv1.GetNoteRequest) (*federationv1.GetNoteResponse, error)
+	listTeamsFunc       func(context.Context, *federationv1.ListTeamsRequest) (*federationv1.ListTeamsResponse, error)
+	batchReviewsFunc    func([]string) ([]*federationv1.Review, error)
+	batchProductsFunc   func([]int32) ([]*federationv1.Product, error)
+	batchBigItemsFunc   func([]uint64) ([]*federationv1.BigItem, error)
+	userReviewsFunc     func([]string) ([]*federationv1.Review, error)
+	featuredReviewFunc  func([]string) ([]*federationv1.Review, error)
+	recentReviewsFunc   func(context.Context, *federationv1.RecentReviewsByUserRequest) (*federationv1.RecentReviewsByUserResponse, error)
+	relatedReviewsFunc  func(context.Context, *federationv1.RelatedReviewsRequest) (*federationv1.RelatedReviewsResponse, error)
+	inRegionFunc        func(context.Context, *federationv1.ReviewsInRegionRequest) (*federationv1.ReviewsInRegionResponse, error)
+	reviewByColorFunc   func(context.Context, *federationv1.ListReviewsByColorRequest) (*federationv1.ListReviewsByColorResponse, error)
+	reviewsByRegionFunc func(context.Context, *federationv1.BatchGetReviewsByRegionRequest) (*federationv1.BatchGetReviewsByRegionResponse, error)
 }
 
 func stringPtr(s string) *string { return &s }
@@ -66,19 +84,26 @@ func stringPtr(s string) *string { return &s }
 func newTestFederationService() *testFederationService {
 	return &testFederationService{
 		products: map[int32]*federationv1.Product{
-			1: {Id: 1, Name: "p-one"},
-			2: {Id: 2, Name: "p-two"},
-			3: {Id: 3, Name: "p-three"},
-			4: {Id: 4, Name: "p-four"},
+			1:  {Id: 1, Name: "p-one"},
+			2:  {Id: 2, Name: "p-two"},
+			3:  {Id: 3, Name: "p-three"},
+			4:  {Id: 4, Name: "p-four"},
+			-3: {Id: -3, Name: "p-neg"},
+		},
+		bigItems: map[uint64]*federationv1.BigItem{
+			^uint64(0): {Id: ^uint64(0), Label: "big-max"},
+			7:          {Id: 7, Label: "big-seven"},
 		},
 		reviews: map[string]*federationv1.Review{
-			"r1": {Id: "r1", Body: "b1", AuthorId: "u1", ProductId: 1, Region: stringPtr("us")},
-			"r2": {Id: "r2", Body: "b2", AuthorId: "u1", ProductId: 2},
-			"r3": {Id: "r3", Body: "b3", AuthorId: "u2", ProductId: 3, Region: stringPtr("eu")},
-			"r4": {Id: "r4", Body: "b4", AuthorId: "u2", ProductId: 0},
-			"r5": {Id: "r5", Body: "b5", AuthorId: "u3", ProductId: 999},
-			"r6": {Id: "r6", Body: "b6", AuthorId: "u3", ProductId: 4},
-			"rz": {Id: "rz", Body: "zero", AuthorId: "", ProductId: 0},
+			"r1":   {Id: "r1", Body: "b1", AuthorId: "u1", ProductId: 1, Region: stringPtr("us"), Colors: []federationv1.Color{federationv1.Color_COLOR_UNSPECIFIED, federationv1.Color_COLOR_BLUE, federationv1.Color_COLOR_RED}},
+			"r2":   {Id: "r2", Body: "b2", AuthorId: "u1", ProductId: 2, Color: federationv1.Color_COLOR_BLUE},
+			"r3":   {Id: "r3", Body: "b3", AuthorId: "u2", ProductId: 3, Region: stringPtr("eu"), Color: federationv1.Color_COLOR_GREEN},
+			"r4":   {Id: "r4", Body: "b4", AuthorId: "u2", ProductId: 0},
+			"r5":   {Id: "r5", Body: "b5", AuthorId: "u3", ProductId: 999},
+			"r6":   {Id: "r6", Body: "b6", AuthorId: "u3", ProductId: 4},
+			"rz":   {Id: "rz", Body: "zero", AuthorId: "", ProductId: 0},
+			"rbig": {Id: "rbig", Body: "big", AuthorId: "u1", ProductId: 1, BigItemId: ^uint64(0)},
+			"rnum": {Id: "rnum", Body: "num", AuthorId: "42", ProductId: 1},
 		},
 	}
 }
@@ -192,6 +217,69 @@ func (s *testFederationService) BatchGetProducts(_ context.Context, req *federat
 		}
 	}
 	return &federationv1.BatchGetProductsResponse{Products: out}, nil
+}
+
+func (s *testFederationService) BatchGetBigItems(_ context.Context, req *federationv1.BatchGetBigItemsRequest) (*federationv1.BatchGetBigItemsResponse, error) {
+	s.mu.Lock()
+	s.batchBigItemsCalls = append(s.batchBigItemsCalls, append([]uint64(nil), req.GetIds()...))
+	hook := s.batchBigItemsFunc
+	s.mu.Unlock()
+	if hook != nil {
+		items, err := hook(req.GetIds())
+		if err != nil {
+			return nil, err
+		}
+		return &federationv1.BatchGetBigItemsResponse{Items: items}, nil
+	}
+	var out []*federationv1.BigItem
+	for i := len(req.GetIds()) - 1; i >= 0; i-- {
+		if item := s.bigItems[req.GetIds()[i]]; item != nil {
+			out = append(out, item)
+		}
+	}
+	return &federationv1.BatchGetBigItemsResponse{Items: out}, nil
+}
+
+func (s *testFederationService) ListReviewsByColor(ctx context.Context, req *federationv1.ListReviewsByColorRequest) (*federationv1.ListReviewsByColorResponse, error) {
+	s.mu.Lock()
+	s.colorCalls = append(s.colorCalls, colorCall{
+		reviewID: req.GetReviewId(),
+		color:    req.GetColor(),
+		colors:   append([]federationv1.Color(nil), req.GetColors()...),
+	})
+	hook := s.reviewByColorFunc
+	s.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, req)
+	}
+	return &federationv1.ListReviewsByColorResponse{Reviews: []*federationv1.Review{s.reviews[req.GetReviewId()]}}, nil
+}
+
+func (s *testFederationService) BatchGetReviewsByRegion(ctx context.Context, req *federationv1.BatchGetReviewsByRegionRequest) (*federationv1.BatchGetReviewsByRegionResponse, error) {
+	s.mu.Lock()
+	var limit *int32
+	if req.Limit != nil {
+		v := *req.Limit
+		limit = &v
+	}
+	s.regionCalls = append(s.regionCalls, regionCall{regions: append([]string(nil), req.GetRegions()...), limit: limit})
+	hook := s.reviewsByRegionFunc
+	s.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, req)
+	}
+	var out []*federationv1.Review
+	for i := len(req.GetRegions()) - 1; i >= 0; i-- {
+		region := req.GetRegions()[i]
+		for _, id := range []string{"r6", "r5", "r4", "r3", "r2", "r1"} {
+			r := s.reviews[id]
+			if r != nil && r.Region != nil && r.GetRegion() == region {
+				out = append(out, r)
+				break
+			}
+		}
+	}
+	return &federationv1.BatchGetReviewsByRegionResponse{Reviews: out}, nil
 }
 
 func (s *testFederationService) BatchGetUserReviews(_ context.Context, req *federationv1.BatchGetUserReviewsRequest) (*federationv1.BatchGetUserReviewsResponse, error) {
@@ -415,11 +503,15 @@ func TestEntitiesResolution(t *testing.T) {
 		if len(svc.batchProductsCalls) != 3 {
 			t.Fatalf("BatchGetProducts calls = %v, want 3", svc.batchProductsCalls)
 		}
-		want := [][]int32{{1, 2}, {3, 4}, {5}}
-		for i := range want {
-			if fmt.Sprint(svc.batchProductsCalls[i]) != fmt.Sprint(want[i]) {
-				t.Fatalf("call[%d] = %v, want %v", i, svc.batchProductsCalls[i], want[i])
-			}
+		var got []string
+		for _, call := range svc.batchProductsCalls {
+			got = append(got, fmt.Sprint(call))
+		}
+		sort.Strings(got)
+		want := []string{"[1 2]", "[3 4]", "[5]"}
+		sort.Strings(want)
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatalf("BatchGetProducts calls = %v, want chunks %v", got, want)
 		}
 	})
 
@@ -557,8 +649,16 @@ func TestBatchFieldResolution(t *testing.T) {
 		}
 		svc.mu.Lock()
 		defer svc.mu.Unlock()
-		if len(svc.featuredReviewCalls) != 1 || strings.Join(svc.featuredReviewCalls[0], ",") != "u1,nouser,ambig" {
-			t.Fatalf("BatchGetFeaturedReview calls = %v", svc.featuredReviewCalls)
+		if len(svc.featuredReviewCalls) != 2 {
+			t.Fatalf("BatchGetFeaturedReview calls = %v, want 2 chunks", svc.featuredReviewCalls)
+		}
+		var gotCalls []string
+		for _, call := range svc.featuredReviewCalls {
+			gotCalls = append(gotCalls, strings.Join(call, ","))
+		}
+		sort.Strings(gotCalls)
+		if fmt.Sprint(gotCalls) != fmt.Sprint([]string{"ambig", "u1,nouser"}) {
+			t.Fatalf("BatchGetFeaturedReview calls = %v", gotCalls)
 		}
 	})
 
@@ -798,10 +898,16 @@ func TestFederationReferences(t *testing.T) {
 		]}`)
 		svc.mu.Lock()
 		defer svc.mu.Unlock()
-		if len(svc.batchProductsCalls) != 2 ||
-			fmt.Sprint(svc.batchProductsCalls[0]) != "[1 2]" ||
-			fmt.Sprint(svc.batchProductsCalls[1]) != "[3 4]" {
-			t.Fatalf("BatchGetProducts calls = %v, want [1 2] and [3 4]", svc.batchProductsCalls)
+		if len(svc.batchProductsCalls) != 2 {
+			t.Fatalf("BatchGetProducts calls = %v, want 2 chunks", svc.batchProductsCalls)
+		}
+		var gotCalls []string
+		for _, call := range svc.batchProductsCalls {
+			gotCalls = append(gotCalls, fmt.Sprint(call))
+		}
+		sort.Strings(gotCalls)
+		if fmt.Sprint(gotCalls) != fmt.Sprint([]string{"[1 2]", "[3 4]"}) {
+			t.Fatalf("BatchGetProducts calls = %v, want [1 2] and [3 4]", gotCalls)
 		}
 	})
 

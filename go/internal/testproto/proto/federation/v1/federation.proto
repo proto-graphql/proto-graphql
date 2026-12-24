@@ -6,11 +6,25 @@ import "graphql/schema.proto";
 
 option go_package = "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/federation/v1;federationv1";
 
+enum Color {
+  COLOR_UNSPECIFIED = 0;
+  COLOR_RED = 1;
+  COLOR_BLUE = 2 [(graphql.enum_value).ignore = true];
+  COLOR_GREEN = 3;
+}
+
 message Product {
   option (graphql.object_type).federation = { key: ["id"] };
 
   int32 id = 1;
   string name = 2;
+}
+
+message BigItem {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  uint64 id = 1;
+  string label = 2;
 }
 
 message Review {
@@ -26,6 +40,11 @@ message Review {
     federation: { reference: { type: "Product", key: "id", name: "product" } }
   }];
   optional string region = 5;
+  Color color = 6;
+  repeated Color colors = 7;
+  uint64 big_item_id = 8 [(graphql.field) = {
+    federation: { reference: { type: "BigItem", key: "id", name: "bigItem" } }
+  }];
 }
 
 message Member {
@@ -149,6 +168,33 @@ message ReviewsInRegionResponse {
   repeated Review reviews = 1;
 }
 
+message BatchGetBigItemsRequest {
+  repeated uint64 ids = 1;
+}
+
+message BatchGetBigItemsResponse {
+  repeated BigItem items = 1;
+}
+
+message ListReviewsByColorRequest {
+  string review_id = 1 [(graphql.field).id = true];
+  Color color = 2;
+  repeated Color colors = 3;
+}
+
+message ListReviewsByColorResponse {
+  repeated Review reviews = 1;
+}
+
+message BatchGetReviewsByRegionRequest {
+  repeated string regions = 1;
+  optional int32 limit = 2;
+}
+
+message BatchGetReviewsByRegionResponse {
+  repeated Review reviews = 1;
+}
+
 service FederationService {
   rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
     option (graphql.rpc) = {
@@ -201,7 +247,7 @@ service FederationService {
 
   rpc BatchGetFeaturedReview(BatchGetFeaturedReviewRequest) returns (BatchGetFeaturedReviewResponse) {
     option (graphql.rpc) = {
-      batch: { key_field: "user_ids" entity_field: "reviews" entity_key: "author_id" }
+      batch: { key_field: "user_ids" entity_field: "reviews" entity_key: "author_id" max_batch_size: 2 }
       resolvers: [{
         parent: "User"
         field: "featuredReview"
@@ -242,6 +288,39 @@ service FederationService {
           { request_field: "review_id", parent_field: "id" },
           { request_field: "region", parent_field: "region" }
         ]
+      }]
+    };
+  }
+
+  rpc BatchGetBigItems(BatchGetBigItemsRequest) returns (BatchGetBigItemsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+
+  rpc ListReviewsByColor(ListReviewsByColorRequest) returns (ListReviewsByColorResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Review"
+        field: "byColors"
+        response_field: "reviews"
+        bindings: [
+          { request_field: "review_id", parent_field: "id" },
+          { request_field: "color", parent_field: "color" },
+          { request_field: "colors", parent_field: "colors" }
+        ]
+      }]
+    };
+  }
+
+  rpc BatchGetReviewsByRegion(BatchGetReviewsByRegionRequest) returns (BatchGetReviewsByRegionResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "regions" entity_field: "reviews" entity_key: "region" }
+      resolvers: [{
+        parent: "Review"
+        field: "reviewsByRegion"
+        bindings: [{ request_field: "regions", parent_field: "region" }]
       }]
     };
   }

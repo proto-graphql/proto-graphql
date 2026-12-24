@@ -55,6 +55,15 @@ const (
 	// FederationServiceListReviewsInRegionProcedure is the procedure name of the FederationService's
 	// ListReviewsInRegion RPC.
 	FederationServiceListReviewsInRegionProcedure = "/federation.v1.FederationService/ListReviewsInRegion"
+	// FederationServiceBatchGetBigItemsProcedure is the procedure name of the FederationService's
+	// BatchGetBigItems RPC.
+	FederationServiceBatchGetBigItemsProcedure = "/federation.v1.FederationService/BatchGetBigItems"
+	// FederationServiceListReviewsByColorProcedure is the procedure name of the FederationService's
+	// ListReviewsByColor RPC.
+	FederationServiceListReviewsByColorProcedure = "/federation.v1.FederationService/ListReviewsByColor"
+	// FederationServiceBatchGetReviewsByRegionProcedure is the procedure name of the
+	// FederationService's BatchGetReviewsByRegion RPC.
+	FederationServiceBatchGetReviewsByRegionProcedure = "/federation.v1.FederationService/BatchGetReviewsByRegion"
 )
 
 var (
@@ -135,6 +144,27 @@ var (
 			Procedure:  FederationServiceListReviewsInRegionProcedure,
 		}
 	})
+	federationServiceBatchGetBigItemsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("BatchGetBigItems"),
+			Procedure:  FederationServiceBatchGetBigItemsProcedure,
+		}
+	})
+	federationServiceListReviewsByColorSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("ListReviewsByColor"),
+			Procedure:  FederationServiceListReviewsByColorProcedure,
+		}
+	})
+	federationServiceBatchGetReviewsByRegionSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("BatchGetReviewsByRegion"),
+			Procedure:  FederationServiceBatchGetReviewsByRegionProcedure,
+		}
+	})
 )
 
 // FederationServiceClient is a client for the federation.v1.FederationService service.
@@ -150,6 +180,9 @@ type FederationServiceClient interface {
 	RecentReviewsByUser(context.Context, *v1.RecentReviewsByUserRequest) (*v1.RecentReviewsByUserResponse, error)
 	ListRelatedReviews(context.Context, *v1.RelatedReviewsRequest) (*v1.RelatedReviewsResponse, error)
 	ListReviewsInRegion(context.Context, *v1.ReviewsInRegionRequest) (*v1.ReviewsInRegionResponse, error)
+	BatchGetBigItems(context.Context, *v1.BatchGetBigItemsRequest) (*v1.BatchGetBigItemsResponse, error)
+	ListReviewsByColor(context.Context, *v1.ListReviewsByColorRequest) (*v1.ListReviewsByColorResponse, error)
+	BatchGetReviewsByRegion(context.Context, *v1.BatchGetReviewsByRegionRequest) (*v1.BatchGetReviewsByRegionResponse, error)
 }
 
 // NewFederationServiceClient constructs a client for the federation.v1.FederationService service.
@@ -171,6 +204,9 @@ type FederationServiceHandler interface {
 	RecentReviewsByUser(context.Context, *v1.RecentReviewsByUserRequest) (*v1.RecentReviewsByUserResponse, error)
 	ListRelatedReviews(context.Context, *v1.RelatedReviewsRequest) (*v1.RelatedReviewsResponse, error)
 	ListReviewsInRegion(context.Context, *v1.ReviewsInRegionRequest) (*v1.ReviewsInRegionResponse, error)
+	BatchGetBigItems(context.Context, *v1.BatchGetBigItemsRequest) (*v1.BatchGetBigItemsResponse, error)
+	ListReviewsByColor(context.Context, *v1.ListReviewsByColorRequest) (*v1.ListReviewsByColorResponse, error)
+	BatchGetReviewsByRegion(context.Context, *v1.BatchGetReviewsByRegionRequest) (*v1.BatchGetReviewsByRegionResponse, error)
 }
 
 // RegisterFederationServiceHandler registers svc as the federation.v1.FederationService
@@ -189,6 +225,9 @@ func RegisterFederationServiceHandler(server *connect.Server, svc FederationServ
 		connect.Method{Spec: federationServiceRecentReviewsByUserSpec(), Handler: adapter.recentReviewsByUser},
 		connect.Method{Spec: federationServiceListRelatedReviewsSpec(), Handler: adapter.listRelatedReviews},
 		connect.Method{Spec: federationServiceListReviewsInRegionSpec(), Handler: adapter.listReviewsInRegion},
+		connect.Method{Spec: federationServiceBatchGetBigItemsSpec(), Handler: adapter.batchGetBigItems},
+		connect.Method{Spec: federationServiceListReviewsByColorSpec(), Handler: adapter.listReviewsByColor},
+		connect.Method{Spec: federationServiceBatchGetReviewsByRegionSpec(), Handler: adapter.batchGetReviewsByRegion},
 	)
 }
 
@@ -237,6 +276,18 @@ func (UnimplementedFederationServiceHandler) ListRelatedReviews(context.Context,
 
 func (UnimplementedFederationServiceHandler) ListReviewsInRegion(context.Context, *v1.ReviewsInRegionRequest) (*v1.ReviewsInRegionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.ListReviewsInRegion is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) BatchGetBigItems(context.Context, *v1.BatchGetBigItemsRequest) (*v1.BatchGetBigItemsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.BatchGetBigItems is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) ListReviewsByColor(context.Context, *v1.ListReviewsByColorRequest) (*v1.ListReviewsByColorResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.ListReviewsByColor is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) BatchGetReviewsByRegion(context.Context, *v1.BatchGetReviewsByRegionRequest) (*v1.BatchGetReviewsByRegionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.BatchGetReviewsByRegion is not implemented")
 }
 
 type federationServiceClient struct {
@@ -326,6 +377,30 @@ func (c *federationServiceClient) ListRelatedReviews(ctx context.Context, req *v
 func (c *federationServiceClient) ListReviewsInRegion(ctx context.Context, req *v1.ReviewsInRegionRequest) (*v1.ReviewsInRegionResponse, error) {
 	var res v1.ReviewsInRegionResponse
 	if err := c.client.CallUnary(ctx, federationServiceListReviewsInRegionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) BatchGetBigItems(ctx context.Context, req *v1.BatchGetBigItemsRequest) (*v1.BatchGetBigItemsResponse, error) {
+	var res v1.BatchGetBigItemsResponse
+	if err := c.client.CallUnary(ctx, federationServiceBatchGetBigItemsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) ListReviewsByColor(ctx context.Context, req *v1.ListReviewsByColorRequest) (*v1.ListReviewsByColorResponse, error) {
+	var res v1.ListReviewsByColorResponse
+	if err := c.client.CallUnary(ctx, federationServiceListReviewsByColorSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) BatchGetReviewsByRegion(ctx context.Context, req *v1.BatchGetReviewsByRegionRequest) (*v1.BatchGetReviewsByRegionResponse, error) {
+	var res v1.BatchGetReviewsByRegionResponse
+	if err := c.client.CallUnary(ctx, federationServiceBatchGetReviewsByRegionSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -459,6 +534,42 @@ func (h federationServiceHandler) listReviewsInRegion(ctx context.Context, _ con
 		return err
 	}
 	res, err := h.svc.ListReviewsInRegion(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) batchGetBigItems(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.BatchGetBigItemsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.BatchGetBigItems(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) listReviewsByColor(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListReviewsByColorRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListReviewsByColor(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) batchGetReviewsByRegion(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.BatchGetReviewsByRegionRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.BatchGetReviewsByRegion(ctx, &req)
 	if err != nil {
 		return err
 	}
