@@ -18,18 +18,17 @@ func TestOptionAuditTableMatchesSchemaOptions(t *testing.T) {
 			t.Errorf("duplicate option audit entry for %s", key)
 		}
 		table[key] = entry
+		if strings.TrimSpace(entry.note) == "" {
+			t.Errorf("option audit entry %s requires a note", key)
+		}
 		switch entry.handling {
 		case optionHandlingUsed, optionHandlingError:
 		case optionHandlingNoop:
 			if strings.TrimSpace(entry.note) == "" {
 				t.Errorf("no-op option audit entry %s requires a reason", key)
 			}
-		case optionHandlingUndecided:
-			if strings.TrimSpace(entry.note) == "" {
-				t.Errorf("undecided option audit entry %s requires a note", key)
-			}
 		default:
-			t.Errorf("option audit entry %s has unknown handling %q", key, entry.handling)
+			t.Errorf("option audit entry %s has handling %q; must be %q, %q, or %q", key, entry.handling, optionHandlingUsed, optionHandlingError, optionHandlingNoop)
 		}
 	}
 	for key := range descriptorFields {
