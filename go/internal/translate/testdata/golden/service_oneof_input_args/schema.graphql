@@ -1,0 +1,61 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  search(
+    limit: Int
+    """Required. pick one."""
+    pick: SearchRequestPickInput!
+  ): [Item!]
+  pickSquash(choice: SquashRequestInput): Item
+}
+
+type Mutation {
+  createSquash(input: SquashMutationRequestInput!): SimpleResponse!
+}
+
+type Item {
+  id: String!
+  body: String!
+  related(limit: Int, pick: RelatedRequestPickInput): [Item!]
+  relatedBatch(filter: BatchRequestFilterInput): Item
+}
+
+type SimpleResponse {
+  item: Item
+}
+
+input AlphaInput {
+  body: String!
+}
+
+input BatchRequestFilterInput @oneOf {
+  text: String
+  kind: Kind
+}
+
+input RelatedRequestPickInput @oneOf {
+  text: String
+  alpha: AlphaInput
+}
+
+"""Required. pick one."""
+input SearchRequestPickInput @oneOf {
+  text: String
+  kind: Kind
+  alpha: AlphaInput
+}
+
+input SquashMutationRequestInput @oneOf {
+  text: String
+  kind: Kind
+}
+
+input SquashRequestInput @oneOf {
+  text: String
+  alpha: AlphaInput
+}
+
+enum Kind {
+  ALPHA
+}

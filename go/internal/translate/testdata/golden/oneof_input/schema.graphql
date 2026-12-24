@@ -1,0 +1,87 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Alpha {
+  body: String!
+}
+
+type Beta {
+  count: Int!
+}
+
+type Gamma {
+  value: String!
+}
+
+type InputIgnoredMember {
+  body: String!
+}
+
+type Messages {
+  normal: String!
+  """Required. disallow not_set."""
+  requiredChoice: MessagesRequiredChoice!
+  optionalChoice: MessagesOptionalChoice
+  emptyInputChoice: MessagesEmptyInputChoice
+  """Output only."""
+  outputOnlyChoice: MessagesOutputOnlyChoice
+}
+
+type Nested {
+  messages: Messages
+}
+
+input AlphaInput {
+  body: String!
+}
+
+input BetaInput {
+  count: Int!
+}
+
+input GammaInput {
+  value: String!
+}
+
+input MessagesInput {
+  normal: String!
+  """Required. disallow not_set."""
+  requiredChoice: MessagesRequiredChoiceInput!
+  optionalChoice: MessagesOptionalChoiceInput
+  """Input only."""
+  inputOnlyChoice: MessagesInputOnlyChoiceInput
+}
+
+"""Input only."""
+input MessagesInputOnlyChoiceInput @oneOf {
+  io: AlphaInput
+}
+
+input MessagesOptionalChoiceInput @oneOf {
+  beta: AlphaInput
+  deprecatedMember: BetaInput @deprecated(reason: "translate.testdata.oneofinput.Messages.deprecated_member is mark as deprecated in a *.proto file.")
+}
+
+"""Required. disallow not_set."""
+input MessagesRequiredChoiceInput @oneOf {
+  """Message member."""
+  alpha: AlphaInput
+  """Renamed member."""
+  customBeta: BetaInput
+  """Input only."""
+  inputOnlyMember: GammaInput
+}
+
+input NestedInput {
+  messages: MessagesInput
+}
+
+union MessagesEmptyInputChoice = InputIgnoredMember
+
+union MessagesOptionalChoice = Alpha | Beta
+
+"""Output only."""
+union MessagesOutputOnlyChoice = Alpha
+
+"""Required. disallow not_set."""
+union MessagesRequiredChoice = Alpha | Beta | Gamma | InputIgnoredMember

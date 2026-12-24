@@ -32,14 +32,22 @@ input IgnoredMessageNotIgnoredInput {
   body: String!
 }
 
+input RootIgnoredTypeOneofInput @oneOf {
+  keptTypeMember: AInput
+}
+
 input RootInput {
   kept: String!
   nestedOk: IgnoredMessageNotIgnoredInput
   prefEnum: PrefixedEnum
   """Input only."""
   inputOnlyOutput: String!
+  partialIgnoreOneof: RootPartialIgnoreOneofInput
+  ignoredTypeOneof: RootIgnoredTypeOneofInput
+}
+
+input RootPartialIgnoreOneofInput @oneOf {
   keptMember: AInput
-  keptTypeMember: AInput
 }
 
 enum PrefixedEnum {

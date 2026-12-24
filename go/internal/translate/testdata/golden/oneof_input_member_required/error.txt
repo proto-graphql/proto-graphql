@@ -1,0 +1,1 @@
+translate.testdata.oneofinput.BadMemberRequired.text: oneof member has a Required behavior comment, but every field of a OneOf Input Object must be nullable; remove Required from the member's comment

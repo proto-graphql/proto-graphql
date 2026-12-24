@@ -1,0 +1,1 @@
+translate.testdata.oneofinputerrors.EntityResolverOneofRequiredService.BatchGetEntities: entity resolver request field translate.testdata.oneofinputerrors.RequiredPickRequest.pick must be nullable in the input because entity resolution cannot set request fields other than batch.key_field "ids"; make the oneof optional or remove it

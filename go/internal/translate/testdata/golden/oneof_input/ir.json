@@ -1,0 +1,420 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Alpha",
+      "message": "translate.testdata.oneofinput.Alpha",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Beta",
+      "message": "translate.testdata.oneofinput.Beta",
+      "fields": [
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Gamma",
+      "message": "translate.testdata.oneofinput.Gamma",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "InputIgnoredMember",
+      "message": "translate.testdata.oneofinput.InputIgnoredMember",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Messages",
+      "message": "translate.testdata.oneofinput.Messages",
+      "fields": [
+        {
+          "name": "normal",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "requiredChoice",
+          "description": "Required. disallow not_set.",
+          "type": {
+            "name": "MessagesRequiredChoice",
+            "kind": "union"
+          },
+          "source": {
+            "oneof": {
+              "name": "required_choice"
+            }
+          }
+        },
+        {
+          "name": "optionalChoice",
+          "type": {
+            "name": "MessagesOptionalChoice",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "optional_choice"
+            }
+          }
+        },
+        {
+          "name": "emptyInputChoice",
+          "type": {
+            "name": "MessagesEmptyInputChoice",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "empty_input_choice"
+            }
+          }
+        },
+        {
+          "name": "outputOnlyChoice",
+          "description": "Output only.",
+          "type": {
+            "name": "MessagesOutputOnlyChoice",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "output_only_choice"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nested",
+      "message": "translate.testdata.oneofinput.Nested",
+      "fields": [
+        {
+          "name": "messages",
+          "type": {
+            "name": "Messages",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "AlphaInput",
+      "message": "translate.testdata.oneofinput.Alpha",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "BetaInput",
+      "message": "translate.testdata.oneofinput.Beta",
+      "fields": [
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "GammaInput",
+      "message": "translate.testdata.oneofinput.Gamma",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "MessagesInput",
+      "message": "translate.testdata.oneofinput.Messages",
+      "fields": [
+        {
+          "name": "normal",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "requiredChoice",
+          "description": "Required. disallow not_set.",
+          "type": {
+            "name": "MessagesRequiredChoiceInput",
+            "kind": "input"
+          },
+          "number": 0,
+          "oneof": "required_choice"
+        },
+        {
+          "name": "optionalChoice",
+          "type": {
+            "name": "MessagesOptionalChoiceInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "optional_choice"
+        },
+        {
+          "name": "inputOnlyChoice",
+          "description": "Input only.",
+          "type": {
+            "name": "MessagesInputOnlyChoiceInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "input_only_choice"
+        }
+      ]
+    },
+    {
+      "name": "MessagesInputOnlyChoiceInput",
+      "description": "Input only.",
+      "message": "translate.testdata.oneofinput.Messages",
+      "oneOf": true,
+      "oneof": "input_only_choice",
+      "fields": [
+        {
+          "name": "io",
+          "type": {
+            "name": "AlphaInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 13
+        }
+      ]
+    },
+    {
+      "name": "MessagesOptionalChoiceInput",
+      "message": "translate.testdata.oneofinput.Messages",
+      "oneOf": true,
+      "oneof": "optional_choice",
+      "fields": [
+        {
+          "name": "beta",
+          "type": {
+            "name": "AlphaInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 8
+        },
+        {
+          "name": "deprecatedMember",
+          "deprecationReason": "translate.testdata.oneofinput.Messages.deprecated_member is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "BetaInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 9
+        }
+      ]
+    },
+    {
+      "name": "MessagesRequiredChoiceInput",
+      "description": "Required. disallow not_set.",
+      "message": "translate.testdata.oneofinput.Messages",
+      "oneOf": true,
+      "oneof": "required_choice",
+      "fields": [
+        {
+          "name": "alpha",
+          "description": "Message member.",
+          "type": {
+            "name": "AlphaInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "customBeta",
+          "description": "Renamed member.",
+          "type": {
+            "name": "BetaInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 3
+        },
+        {
+          "name": "inputOnlyMember",
+          "description": "Input only.",
+          "type": {
+            "name": "GammaInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 5
+        }
+      ]
+    },
+    {
+      "name": "NestedInput",
+      "message": "translate.testdata.oneofinput.Nested",
+      "fields": [
+        {
+          "name": "messages",
+          "type": {
+            "name": "MessagesInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        }
+      ]
+    }
+  ],
+  "unions": [
+    {
+      "name": "MessagesEmptyInputChoice",
+      "message": "translate.testdata.oneofinput.Messages",
+      "oneof": "empty_input_choice",
+      "members": [
+        {
+          "type": "InputIgnoredMember",
+          "number": 11
+        }
+      ]
+    },
+    {
+      "name": "MessagesOptionalChoice",
+      "message": "translate.testdata.oneofinput.Messages",
+      "oneof": "optional_choice",
+      "members": [
+        {
+          "type": "Alpha",
+          "number": 8
+        },
+        {
+          "type": "Beta",
+          "number": 9
+        }
+      ]
+    },
+    {
+      "name": "MessagesOutputOnlyChoice",
+      "description": "Output only.",
+      "message": "translate.testdata.oneofinput.Messages",
+      "oneof": "output_only_choice",
+      "members": [
+        {
+          "type": "Alpha",
+          "number": 12
+        }
+      ]
+    },
+    {
+      "name": "MessagesRequiredChoice",
+      "description": "Required. disallow not_set.",
+      "message": "translate.testdata.oneofinput.Messages",
+      "oneof": "required_choice",
+      "members": [
+        {
+          "type": "Alpha",
+          "number": 2
+        },
+        {
+          "type": "Beta",
+          "number": 3
+        },
+        {
+          "type": "Gamma",
+          "number": 4
+        },
+        {
+          "type": "InputIgnoredMember",
+          "number": 7
+        }
+      ]
+    }
+  ]
+}

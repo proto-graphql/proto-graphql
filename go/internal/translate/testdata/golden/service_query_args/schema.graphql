@@ -9,8 +9,7 @@ type Query {
     limit: Int
     role: Role
     address: AddressInput
-    email: EmailInput
-    phone: PhoneInput
+    contact: SearchReviewsRequestContactInput
   ): [Review!]
 }
 
@@ -29,6 +28,11 @@ input EmailInput {
 
 input PhoneInput {
   number: String!
+}
+
+input SearchReviewsRequestContactInput @oneOf {
+  email: EmailInput
+  phone: PhoneInput
 }
 
 enum Role {

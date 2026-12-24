@@ -21,6 +21,11 @@ type NotDeprecatedMessageInnerMessage2 {
   body: String! @deprecated(reason: "deprecation.proto is mark as deprecated.")
 }
 
+input NotDeprecatedMessageDeprecatedOneofInput @oneOf {
+  msg3: NotDeprecatedMessageInnerMessage1Input @deprecated(reason: "translate.testdata.deprecation.NotDeprecatedMessage.msg3 is mark as deprecated in a *.proto file.")
+  msg4: NotDeprecatedMessageInnerMessage2Input @deprecated(reason: "translate.testdata.deprecation.NotDeprecatedMessage.msg4 is mark as deprecated in a *.proto file.")
+}
+
 input NotDeprecatedMessageInnerMessage1Input {
   body: String @deprecated(reason: "deprecation.proto is mark as deprecated.")
 }
@@ -32,10 +37,13 @@ input NotDeprecatedMessageInnerMessage2Input {
 input NotDeprecatedMessageInput {
   body: String @deprecated(reason: "translate.testdata.deprecation.NotDeprecatedMessage.body is mark as deprecated in a *.proto file.")
   enum: DeprecatedEnum @deprecated(reason: "translate.testdata.deprecation.DeprecatedEnum is mark as deprecated in a *.proto file.")
+  notDeprecatedOneof: NotDeprecatedMessageNotDeprecatedOneofInput @deprecated(reason: "deprecation.proto is mark as deprecated.")
+  deprecatedOneof: NotDeprecatedMessageDeprecatedOneofInput @deprecated(reason: "translate.testdata.deprecation.NotDeprecatedMessage.deprecated_oneof is mark as deprecated in a *.proto file.")
+}
+
+input NotDeprecatedMessageNotDeprecatedOneofInput @oneOf {
   msg1: NotDeprecatedMessageInnerMessage1Input @deprecated(reason: "deprecation.proto is mark as deprecated.")
   msg2: NotDeprecatedMessageInnerMessage2Input @deprecated(reason: "deprecation.proto is mark as deprecated.")
-  msg3: NotDeprecatedMessageInnerMessage1Input @deprecated(reason: "translate.testdata.deprecation.NotDeprecatedMessage.msg3 is mark as deprecated in a *.proto file.")
-  msg4: NotDeprecatedMessageInnerMessage2Input @deprecated(reason: "translate.testdata.deprecation.NotDeprecatedMessage.msg4 is mark as deprecated in a *.proto file.")
 }
 
 enum DeprecatedEnum {

@@ -1,0 +1,1 @@
+translate.testdata.oneofinput.BadMemberOption.text: oneof member cannot be non-null in a OneOf Input Object because every field of a OneOf Input Object must be nullable; remove (graphql.field).input_nullability = NON_NULL from the member

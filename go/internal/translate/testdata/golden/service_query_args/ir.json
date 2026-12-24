@@ -49,22 +49,13 @@
           "requestField": 4
         },
         {
-          "name": "email",
+          "name": "contact",
           "type": {
-            "name": "EmailInput",
+            "name": "SearchReviewsRequestContactInput",
             "kind": "input",
             "nullable": true
           },
-          "requestField": 5
-        },
-        {
-          "name": "phone",
-          "type": {
-            "name": "PhoneInput",
-            "kind": "input",
-            "nullable": true
-          },
-          "requestField": 6
+          "oneof": "contact"
         }
       ],
       "source": {
@@ -147,6 +138,32 @@
             "kind": "scalar"
           },
           "number": 1
+        }
+      ]
+    },
+    {
+      "name": "SearchReviewsRequestContactInput",
+      "message": "translate.testdata.services.SearchReviewsRequest",
+      "oneOf": true,
+      "oneof": "contact",
+      "fields": [
+        {
+          "name": "email",
+          "type": {
+            "name": "EmailInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 5
+        },
+        {
+          "name": "phone",
+          "type": {
+            "name": "PhoneInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 6
         }
       ]
     }

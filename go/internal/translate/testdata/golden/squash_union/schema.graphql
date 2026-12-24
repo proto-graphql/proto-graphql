@@ -13,7 +13,7 @@ type Wrapper {
   content: Content
 }
 
-input ContentInput {
+input ContentInput @oneOf {
   text: Member1Input
   image: Member2Input
 }

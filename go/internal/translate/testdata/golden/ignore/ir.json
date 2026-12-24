@@ -183,6 +183,23 @@
       ]
     },
     {
+      "name": "RootIgnoredTypeOneofInput",
+      "message": "translate.testdata.ignore.Root",
+      "oneOf": true,
+      "oneof": "ignored_type_oneof",
+      "fields": [
+        {
+          "name": "keptTypeMember",
+          "type": {
+            "name": "AInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 17
+        }
+      ]
+    },
+    {
       "name": "RootInput",
       "message": "translate.testdata.ignore.Root",
       "fields": [
@@ -222,6 +239,34 @@
           "number": 9
         },
         {
+          "name": "partialIgnoreOneof",
+          "type": {
+            "name": "RootPartialIgnoreOneofInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "partial_ignore_oneof"
+        },
+        {
+          "name": "ignoredTypeOneof",
+          "type": {
+            "name": "RootIgnoredTypeOneofInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "ignored_type_oneof"
+        }
+      ]
+    },
+    {
+      "name": "RootPartialIgnoreOneofInput",
+      "message": "translate.testdata.ignore.Root",
+      "oneOf": true,
+      "oneof": "partial_ignore_oneof",
+      "fields": [
+        {
           "name": "keptMember",
           "type": {
             "name": "AInput",
@@ -229,15 +274,6 @@
             "nullable": true
           },
           "number": 11
-        },
-        {
-          "name": "keptTypeMember",
-          "type": {
-            "name": "AInput",
-            "kind": "input",
-            "nullable": true
-          },
-          "number": 17
         }
       ]
     }

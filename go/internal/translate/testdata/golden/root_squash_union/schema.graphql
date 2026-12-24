@@ -9,7 +9,7 @@ type Member2 {
   count: Int!
 }
 
-input ContentInput {
+input ContentInput @oneOf {
   text: Member1Input
   image: Member2Input
 }

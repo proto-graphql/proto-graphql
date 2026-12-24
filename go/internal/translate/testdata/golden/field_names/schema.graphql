@@ -21,13 +21,17 @@ input ChoiceInput {
   body: String!
 }
 
+input FieldsChoiceOneInput @oneOf {
+  a: ChoiceInput
+  b: OtherInput
+}
+
 input FieldsInput {
   plainName: String!
   alreadyCamel: String!
   renamedField: String!
   explicitJSON: String!
-  a: ChoiceInput
-  b: OtherInput
+  choiceOne: FieldsChoiceOneInput
 }
 
 input OtherInput {

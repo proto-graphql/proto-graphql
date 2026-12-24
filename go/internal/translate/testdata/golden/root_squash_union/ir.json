@@ -43,6 +43,8 @@
     {
       "name": "ContentInput",
       "message": "translate.testdata.squash.Content",
+      "oneOf": true,
+      "oneof": "content",
       "fields": [
         {
           "name": "text",

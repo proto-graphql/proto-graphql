@@ -1,0 +1,1 @@
+translate.testdata.oneofinput.SquashInvalid: squash_union message has fields outside oneof "content": translate.testdata.oneofinput.SquashInvalid.outside; move every field into the oneof or remove squash_union

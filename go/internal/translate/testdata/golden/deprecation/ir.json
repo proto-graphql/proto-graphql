@@ -137,6 +137,34 @@
   ],
   "inputs": [
     {
+      "name": "NotDeprecatedMessageDeprecatedOneofInput",
+      "message": "translate.testdata.deprecation.NotDeprecatedMessage",
+      "oneOf": true,
+      "oneof": "deprecated_oneof",
+      "fields": [
+        {
+          "name": "msg3",
+          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedMessage.msg3 is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "NotDeprecatedMessageInnerMessage1Input",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 5
+        },
+        {
+          "name": "msg4",
+          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedMessage.msg4 is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "NotDeprecatedMessageInnerMessage2Input",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 6
+        }
+      ]
+    },
+    {
       "name": "NotDeprecatedMessageInnerMessage1Input",
       "message": "translate.testdata.deprecation.NotDeprecatedMessage.InnerMessage1",
       "fields": [
@@ -193,6 +221,36 @@
           "number": 2
         },
         {
+          "name": "notDeprecatedOneof",
+          "deprecationReason": "deprecation.proto is mark as deprecated.",
+          "type": {
+            "name": "NotDeprecatedMessageNotDeprecatedOneofInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "not_deprecated_oneof"
+        },
+        {
+          "name": "deprecatedOneof",
+          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedMessage.deprecated_oneof is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "NotDeprecatedMessageDeprecatedOneofInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "deprecated_oneof"
+        }
+      ]
+    },
+    {
+      "name": "NotDeprecatedMessageNotDeprecatedOneofInput",
+      "message": "translate.testdata.deprecation.NotDeprecatedMessage",
+      "oneOf": true,
+      "oneof": "not_deprecated_oneof",
+      "fields": [
+        {
           "name": "msg1",
           "deprecationReason": "deprecation.proto is mark as deprecated.",
           "type": {
@@ -211,26 +269,6 @@
             "nullable": true
           },
           "number": 4
-        },
-        {
-          "name": "msg3",
-          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedMessage.msg3 is mark as deprecated in a *.proto file.",
-          "type": {
-            "name": "NotDeprecatedMessageInnerMessage1Input",
-            "kind": "input",
-            "nullable": true
-          },
-          "number": 5
-        },
-        {
-          "name": "msg4",
-          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedMessage.msg4 is mark as deprecated in a *.proto file.",
-          "type": {
-            "name": "NotDeprecatedMessageInnerMessage2Input",
-            "kind": "input",
-            "nullable": true
-          },
-          "number": 6
         }
       ]
     }

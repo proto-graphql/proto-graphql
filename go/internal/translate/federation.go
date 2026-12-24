@@ -601,11 +601,23 @@ func (t *Translator) collectEntityResolver(md protoreflect.MethodDescriptor, rpc
 			if fd.Number() == keyFd.Number() {
 				continue
 			}
+			if o := fd.ContainingOneof(); o != nil && !o.IsSynthetic() {
+				continue
+			}
 			if t.isIgnoredInputField(fd) {
 				continue
 			}
 			if t.isRequiredField(fd, inputNullability) && t.deprecationReason(fd) == "" {
 				report("%s: entity resolver request field %s must be nullable in the input because entity resolution cannot set request fields other than batch.key_field %q; make the field optional or remove it", ref, fd.FullName(), b.GetKeyField())
+			}
+		}
+		for i := 0; i < md.Input().Oneofs().Len(); i++ {
+			od := md.Input().Oneofs().Get(i)
+			if !t.oneofExposesInput(od) {
+				continue
+			}
+			if t.isRequiredField(od, inputNullability) && t.deprecationReason(od) == "" {
+				report("%s: entity resolver request field %s must be nullable in the input because entity resolution cannot set request fields other than batch.key_field %q; make the oneof optional or remove it", ref, od.FullName(), b.GetKeyField())
 			}
 		}
 	}

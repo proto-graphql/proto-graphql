@@ -164,23 +164,96 @@
           "number": 1
         },
         {
-          "name": "a",
+          "name": "opt",
           "type": {
-            "name": "AInput",
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 6
+        },
+        {
+          "name": "requiredOneof",
+          "description": "Required. disallow not_set.",
+          "type": {
+            "name": "ParentRequiredOneofInput",
+            "kind": "input"
+          },
+          "number": 0,
+          "oneof": "required_oneof"
+        },
+        {
+          "name": "optionalOneof",
+          "type": {
+            "name": "ParentOptionalOneofInput",
             "kind": "input",
             "nullable": true
           },
-          "number": 2
+          "number": 0,
+          "oneof": "optional_oneof"
         },
         {
-          "name": "b",
+          "name": "option_2",
+          "type": {
+            "name": "ParentOption_2Input",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "option_2"
+        },
+        {
+          "name": "line_1Text",
+          "type": {
+            "name": "ParentLine_1TextInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "line_1_text"
+        }
+      ]
+    },
+    {
+      "name": "ParentLine_1TextInput",
+      "message": "translate.testdata.oneof.Parent",
+      "oneOf": true,
+      "oneof": "line_1_text",
+      "fields": [
+        {
+          "name": "numberedMember",
           "type": {
             "name": "BInput",
             "kind": "input",
             "nullable": true
           },
-          "number": 3
-        },
+          "number": 8
+        }
+      ]
+    },
+    {
+      "name": "ParentOption_2Input",
+      "message": "translate.testdata.oneof.Parent",
+      "oneOf": true,
+      "oneof": "option_2",
+      "fields": [
+        {
+          "name": "numberedOption",
+          "type": {
+            "name": "AInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 7
+        }
+      ]
+    },
+    {
+      "name": "ParentOptionalOneofInput",
+      "message": "translate.testdata.oneof.Parent",
+      "oneOf": true,
+      "oneof": "optional_oneof",
+      "fields": [
         {
           "name": "c",
           "type": {
@@ -198,33 +271,33 @@
             "nullable": true
           },
           "number": 5
-        },
+        }
+      ]
+    },
+    {
+      "name": "ParentRequiredOneofInput",
+      "description": "Required. disallow not_set.",
+      "message": "translate.testdata.oneof.Parent",
+      "oneOf": true,
+      "oneof": "required_oneof",
+      "fields": [
         {
-          "name": "opt",
-          "type": {
-            "name": "String",
-            "kind": "scalar",
-            "nullable": true
-          },
-          "number": 6
-        },
-        {
-          "name": "numberedOption",
+          "name": "a",
           "type": {
             "name": "AInput",
             "kind": "input",
             "nullable": true
           },
-          "number": 7
+          "number": 2
         },
         {
-          "name": "numberedMember",
+          "name": "b",
           "type": {
             "name": "BInput",
             "kind": "input",
             "nullable": true
           },
-          "number": 8
+          "number": 3
         }
       ]
     }

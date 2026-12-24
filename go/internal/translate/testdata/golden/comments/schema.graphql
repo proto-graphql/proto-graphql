@@ -35,9 +35,15 @@ input CommentedInput {
   thirdIgnored: String!
   """Required. This is a sentence with detail."""
   requiredSecondNotBehavior: String!
-  a: MemberInput
   """Required.Output only."""
   glued: String!
+  """Required. disallow not_set."""
+  reqOneof: CommentedReqOneofInput!
+}
+
+"""Required. disallow not_set."""
+input CommentedReqOneofInput @oneOf {
+  a: MemberInput
 }
 
 input MemberInput {
