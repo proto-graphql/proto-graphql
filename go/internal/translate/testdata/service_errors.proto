@@ -3,6 +3,8 @@ syntax = "proto3";
 package translate.testdata.serviceerrors;
 
 import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
 import "graphql/schema.proto";
 
 message Req {
@@ -86,6 +88,7 @@ service DuplicateMutationService {
 message DuplicateUser {
   string id = 1 [(graphql.field).id = true];
   string name = 2;
+  string display_name = 3;
 }
 
 message GetDuplicateUserRequest {
@@ -101,7 +104,7 @@ service DuplicateObjectMessageService {
     option (graphql.rpc) = {
       resolvers: [{
         parent: "DuplicateUser"
-        field: "name"
+        field: "displayName"
         response_field: "user"
         bindings: [{ request_field: "user_id", parent_field: "id" }]
       }]
@@ -209,6 +212,24 @@ message SimpleResponseWithBody {
   string body = 1;
 }
 
+enum ColorA {
+  COLOR_A_UNSPECIFIED = 0;
+  COLOR_A_RED = 1;
+}
+
+enum ColorB {
+  COLOR_B_UNSPECIFIED = 0;
+  COLOR_B_RED = 1;
+}
+
+message SubInfo {
+  string text = 1;
+}
+
+message OtherInfo {
+  string text = 1;
+}
+
 message BindingUser {
   string id = 1 [(graphql.field).id = true];
   string name = 2;
@@ -216,6 +237,8 @@ message BindingUser {
     BindingEmail email = 3;
     BindingPhone phone = 4;
   }
+  ColorA favorite_color = 5;
+  SubInfo info = 6;
 }
 
 message BindingEmail {
@@ -240,6 +263,14 @@ message IntUserRequest {
 
 message ListUserRequest {
   repeated string user_ids = 1;
+}
+
+message EnumMismatchRequest {
+  ColorB color = 1;
+}
+
+message MessageMismatchRequest {
+  OtherInfo info = 1;
 }
 
 service BindingErrorsService {
@@ -326,6 +357,30 @@ service BindingErrorsService {
       }]
     };
   }
+  rpc EnumMismatch(EnumMismatchRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BindingUser"
+        field: "enumMismatch"
+        response_field: "user"
+        bindings: [{ request_field: "color", parent_field: "favoriteColor" }]
+      }]
+    };
+  }
+  rpc MessageMismatch(MessageMismatchRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BindingUser"
+        field: "messageMismatch"
+        response_field: "user"
+        bindings: [{ request_field: "info", parent_field: "info" }]
+      }]
+    };
+  }
+}
+
+message MapResponse {
+  map<string, string> labels = 1;
 }
 
 message ResponseWithFields {
@@ -354,6 +409,11 @@ service ResponseFieldErrorsService {
   rpc EmptyResp(Req) returns (google.protobuf.Empty) {
     option (graphql.rpc) = {
       resolvers: [{ parent: "Query", field: "emptyResp", response_field: "body" }]
+    };
+  }
+  rpc MapField(Req) returns (MapResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "mapField", response_field: "labels" }]
     };
   }
 }
@@ -392,6 +452,19 @@ message BatchUserOneResponse {
 
 message BatchNamesResponse {
   repeated string names = 1;
+}
+
+message BatchWrapperUser {
+  google.protobuf.StringValue id = 1;
+  string name = 2;
+}
+
+message BatchWrapperUsersResponse {
+  repeated BatchWrapperUser users = 1;
+}
+
+message BatchWrapperKeyRequest {
+  repeated google.protobuf.StringValue ids = 1;
 }
 
 message GetBatchUserRequest {
@@ -573,6 +646,26 @@ service BatchErrorsService {
       }]
     };
   }
+  rpc EntityKeyWrapper(BatchIdRequest) returns (BatchWrapperUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchWrapperUser"
+        field: "entityKeyWrapper"
+        bindings: [{ request_field: "ids", parent_field: "name" }]
+      }]
+    };
+  }
+  rpc KeyWrapper(BatchWrapperKeyRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "keyWrapper"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
 }
 
 message FedReq {
@@ -616,5 +709,171 @@ message FedFieldUser {
 service FederationFieldOptionService {
   rpc Get(EmptyReq) returns (FedFieldUser) {
     option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "fedFieldUser" }] };
+  }
+}
+
+
+message IgnoredInput {
+  option (graphql.input_type).ignore = true;
+  string body = 1;
+}
+
+message IgnoredInputRequest {
+  IgnoredInput ignored = 1;
+}
+
+message IgnoredInputResponse {
+  string body = 1;
+}
+
+message IgnoredInputParent {
+  string id = 1;
+}
+
+message IgnoredInputParentResponse {
+  IgnoredInputParent parent = 1;
+}
+
+message BatchIgnoredRequest {
+  repeated string ids = 1;
+  IgnoredInput ignored = 2;
+}
+
+message BatchIgnoredResponse {
+  repeated IgnoredInputParent parents = 1;
+}
+
+service IgnoredInputErrorsService {
+  rpc QueryArg(IgnoredInputRequest) returns (IgnoredInputResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "queryArg" }] };
+  }
+  rpc ObjectArg(IgnoredInputRequest) returns (IgnoredInputParentResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "IgnoredInputParent"
+        field: "something"
+        response_field: "parent"
+      }]
+    };
+  }
+  rpc BatchArg(BatchIgnoredRequest) returns (BatchIgnoredResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "parents" entity_key: "id" }
+      resolvers: [{
+        parent: "IgnoredInputParent"
+        field: "batchParents"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message SquashContent {
+  option (graphql.object_type).squash_union = true;
+  oneof content {
+    SquashA a = 1;
+    SquashB b = 2;
+  }
+}
+
+message SquashA {
+  string a = 1;
+}
+
+message SquashB {
+  string b = 1;
+}
+
+service ResponseKindErrorsService {
+  rpc GetSquash(EmptyReq) returns (SquashContent) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "squash" }] };
+  }
+  rpc GetTimestamp(EmptyReq) returns (google.protobuf.Timestamp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "timestamp" }] };
+  }
+  rpc CreateTimestamp(google.protobuf.Timestamp) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createTimestamp" }] };
+  }
+}
+
+message OneofBindUser {
+  string id = 1;
+  string email = 2;
+  string phone = 3;
+}
+
+message OneofBindRequest {
+  oneof contact {
+    string email = 1;
+    string phone = 2;
+  }
+}
+
+message OneofBindResponse {
+  OneofBindUser user = 1;
+}
+
+service DuplicateOneofBindingService {
+  rpc Get(OneofBindRequest) returns (OneofBindResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "OneofBindUser"
+        field: "contact"
+        response_field: "user"
+        bindings: [
+          { request_field: "email", parent_field: "email" },
+          { request_field: "phone", parent_field: "phone" }
+        ]
+      }]
+    };
+  }
+}
+
+message OverlapRequest {
+  string a = 1 [(graphql.field).name = "same"];
+  string b = 2 [(graphql.field).name = "same"];
+  string c = 3 [(graphql.field).name = "bad-arg"];
+  IgnoredInput ignored = 4;
+}
+
+message OverlapSimpleRequest {
+  string id = 1;
+}
+
+message OverlapResponse {
+  string body = 1;
+}
+
+service OverlapService {
+  rpc GetBatchUser(GetBatchUserRequest) returns (GetBatchUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "overlapUser", response_field: "user" }]
+    };
+  }
+  rpc BrokenParent(OverlapRequest) returns (OverlapResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "UnknownParent"
+        field: "bad-name"
+        response_field: "missing"
+      }]
+    };
+  }
+  rpc BrokenParentToo(OverlapSimpleRequest) returns (OverlapResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "UnknownParent", field: "bad-name" }]
+    };
+  }
+  rpc BrokenBatch(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: {}
+      resolvers: [{ parent: "BatchUser", field: "bad-batch" }]
+    };
+  }
+  rpc BrokenBatchToo(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: {}
+      resolvers: [{ parent: "BatchUser", field: "bad-batch" }]
+    };
   }
 }
