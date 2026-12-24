@@ -62,6 +62,7 @@ type testFederationService struct {
 	inRegionCalls       []inRegionCall
 	colorCalls          []colorCall
 	regionCalls         []regionCall
+	productReviewsCalls []int32
 
 	getReviewFunc       func(context.Context, *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error)
 	getTeamFunc         func(context.Context, *federationv1.GetTeamRequest) (*federationv1.GetTeamResponse, error)
@@ -238,6 +239,24 @@ func (s *testFederationService) BatchGetBigItems(_ context.Context, req *federat
 		}
 	}
 	return &federationv1.BatchGetBigItemsResponse{Items: out}, nil
+}
+
+func (s *testFederationService) ListReviewsByProduct(_ context.Context, req *federationv1.ListReviewsByProductRequest) (*federationv1.ListReviewsByProductResponse, error) {
+	s.mu.Lock()
+	s.productReviewsCalls = append(s.productReviewsCalls, req.GetProductId())
+	s.mu.Unlock()
+	var out []*federationv1.Review
+	for _, id := range []string{"r1", "r2", "r3", "r4", "r5", "r6", "rbig", "rnum"} {
+		r := s.reviews[id]
+		if r != nil && r.GetProductId() == req.GetProductId() {
+			out = append(out, r)
+		}
+	}
+	return &federationv1.ListReviewsByProductResponse{Reviews: out}, nil
+}
+
+func (s *testFederationService) ListReviewsByPick(_ context.Context, req *federationv1.ListReviewsByPickRequest) (*federationv1.ListReviewsByPickResponse, error) {
+	return &federationv1.ListReviewsByPickResponse{Reviews: []*federationv1.Review{s.reviews[req.GetReviewId()]}}, nil
 }
 
 func (s *testFederationService) ListReviewsByColor(ctx context.Context, req *federationv1.ListReviewsByColorRequest) (*federationv1.ListReviewsByColorResponse, error) {
