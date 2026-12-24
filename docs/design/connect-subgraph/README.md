@@ -426,6 +426,7 @@ flowchart LR
 - 参照の必須の項目が欠けている
 - 親の型が Query か Mutation なのに、親からの受け渡しがある
 - streaming の RPC に、宣言がある
+- BatchGet 形の RPC の宣言に、必須の項目が欠けている
 - entity を解決する RPC が BatchGet 形でない、またはキーが entity のキーと違う
 
 **コード生成で分かる誤り（service 1 つ分の subgraph を組み立てて分かるもの）**
@@ -519,12 +520,12 @@ flowchart LR
 | 共有できる型 | `(graphql.object_type).federation.shareable` |
 | 参照 | `(graphql.field).federation.reference` |
 
-`(graphql.rpc).batch` は、既存のまま使う。項目は次のとおり。
+`(graphql.rpc).batch` は、項目をそのまま使う。変えるのは 1 点で、キーの一覧の field と、結果の一覧の field を必須にする。項目は次のとおり。
 
 | 項目 | 意味 |
 |---|---|
-| `key_field` | request の、キーの一覧の field |
-| `entity_field` | response の、結果の一覧の field |
+| `key_field` | request の、キーの一覧の field（必須） |
+| `entity_field` | response の、結果の一覧の field（必須） |
 | `entity_key` | 結果の側の、キーの field（必須） |
 | `group` | 1 つのキーに複数件を返す RPC にする |
 | `max_batch_size` | 1 回の RPC に載せるキーの上限 |
@@ -537,13 +538,12 @@ flowchart LR
 | `resolvers.response_field` | response の全体 |
 | `resolvers.bindings` | 無し（すべて引数になる） |
 | 参照の field の nullability | null を許す |
-| `batch.key_field` | request の唯一の一覧の field（既存の規則） |
-| `batch.entity_field` | response の唯一の一覧の field（既存の規則） |
 
 そのほかの注意点は次のとおり。
 
 - plugin の引数は 2 つある。`scalar=<proto の型>=<GraphQL の型>` は scalar の対応を上書きする（JS 版と同じ）。`shareable=<message の完全修飾名>` は、proto を編集できない message を、共有できる型にする。
 - 置き換える `operation`・`name`・`expose_field` は、experimental として着地済みである。使っているのは、JS 版の未マージの PR（[proto-graphql-js#541](https://github.com/proto-graphql/proto-graphql-js/pull/541)）だけで、その PR は作り直しになる。
+- `batch.key_field` と `batch.entity_field` は、今の定義では、該当する field が 1 つだけなら省略でき、ツールが推論する。この推論をやめる。JS 版のマージ済みの plugin（protoc-gen-dataloader）はこの推論を実装しているので、その振る舞いも変えることになる。
 
 ## 9. 扱わないものと、まだ決まっていないもの
 
