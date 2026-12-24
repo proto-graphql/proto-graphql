@@ -542,7 +542,7 @@ flowchart LR
 そのほかの注意点は次のとおり。
 
 - plugin の引数は 2 つある。`scalar=<proto の型>=<GraphQL の型>` は scalar の対応を上書きする（JS 版と同じ）。`shareable=<message の完全修飾名>` は、proto を編集できない message を、共有できる型にする。
-- 置き換える `operation`・`name`・`expose_field` は、experimental として着地済みである。使っているのは、JS 版の未マージの PR（[proto-graphql-js#541](https://github.com/proto-graphql/proto-graphql-js/pull/541)）だけで、その PR は作り直しになる。
+- 置き換える `operation`・`name`・`expose_field` は、experimental として着地済みである。JS 版の main には、これらを使うコードは無い。使っているのは未マージの PR（[proto-graphql-js#541](https://github.com/proto-graphql/proto-graphql-js/pull/541)）で、その PR は作り直しになる。この repo の外に利用者がいるかは、確かめていない。
 - `batch.key_field` と `batch.entity_field` は、今の定義では、該当する field が 1 つだけなら省略でき、ツールが推論する。この推論をやめる。JS 版のマージ済みの plugin（protoc-gen-dataloader）はこの推論を実装しているので、その振る舞いも変えることになる。
 
 ## 9. 扱わないものと、まだ決まっていないもの
