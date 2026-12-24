@@ -206,3 +206,142 @@ func TestSubgraphWithoutEntitiesHasNoEntitiesField(t *testing.T) {
 		t.Fatalf("error = %q, want mention of _entities", resp.Errors[0].Message)
 	}
 }
+
+func TestMountBindingShapeChecks(t *testing.T) {
+	t.Run("non-batch proto kind mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "Review"), "byColors").Source.RPC.Bindings[1].ParentField = "body"
+		requireMountErrorContains(t, mountFederationIR(t, doc), "does not match request field")
+	})
+	t.Run("non-batch repeated mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "Review"), "byColors").Source.RPC.Bindings[2].ParentField = "color"
+		requireMountErrorContains(t, mountFederationIR(t, doc), "repeated=false does not match repeated=true")
+	})
+	t.Run("duplicate binding request field", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		rpc := findField(findObject(doc, "Review"), "byColors").Source.RPC
+		rpc.Bindings = append(rpc.Bindings, &ir.Binding{RequestField: 1, ParentField: "id"})
+		requireMountErrorContains(t, mountFederationIR(t, doc), "already bound")
+	})
+	t.Run("binding conflicts with argument", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		field := findField(findObject(doc, "Review"), "relatedReviews")
+		field.Args[0].RequestField = 1
+		requireMountErrorContains(t, mountFederationIR(t, doc), "conflicts with argument")
+	})
+	t.Run("batch requires exactly one binding", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "User"), "reviews").Source.RPC.Bindings = nil
+		requireMountErrorContains(t, mountFederationIR(t, doc), "requires exactly one binding")
+	})
+	t.Run("batch binding request field must be key field", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "User"), "reviews").Source.RPC.Bindings[0].RequestField = 99
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must equal batch key field")
+	})
+	t.Run("batch parent field must not be a list", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "Review"), "reviewsByRegion").Source.RPC.Bindings[0].ParentField = "colors"
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must not be a list")
+	})
+	t.Run("batch binding conflicts with argument", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		field := findField(findObject(doc, "User"), "featuredReview")
+		field.Args = append(field.Args, &ir.Argument{Name: "limit", Type: ir.TypeRef{Name: "Int", Kind: ir.KindScalar, Nullable: true}, RequestField: 1})
+		requireMountErrorContains(t, mountFederationIR(t, doc), "conflicts with")
+	})
+}
+
+func TestMountBatchConsistencyChecks(t *testing.T) {
+	t.Run("key and entity key categories mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findObject(doc, "Product").EntityResolver.Batch.EntityKey = 2
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must both be strings or both be integers")
+	})
+	t.Run("entity resolver entity key field mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findObject(doc, "Review").EntityResolver.Batch.EntityKey = 2
+		requireMountErrorContains(t, mountFederationIR(t, doc), "does not match batch entity key field")
+	})
+	t.Run("object field entity message mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "User"), "reviews").Type.Name = "Member"
+		requireMountErrorContains(t, mountFederationIR(t, doc), "batch entity field message")
+	})
+	t.Run("entity resolver entity message mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findObject(doc, "Product").Message = "federation.v1.Review"
+		requireMountErrorContains(t, mountFederationIR(t, doc), "does not match object message")
+	})
+	t.Run("group and list mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "User"), "reviews").Source.RPC.Batch.Group = false
+		requireMountErrorContains(t, mountFederationIR(t, doc), "batch group=false does not match GraphQL list=true")
+	})
+	t.Run("batch response field", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "User"), "reviews").Source.RPC.ResponseField = 1
+		requireMountErrorContains(t, mountFederationIR(t, doc), "batch field cannot set responseField")
+	})
+	t.Run("batch returns true", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "User"), "reviews").Source.RPC.ReturnsTrue = true
+		requireMountErrorContains(t, mountFederationIR(t, doc), "batch field cannot set returnsTrue")
+	})
+	t.Run("entity resolver key category mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "Product"), "id").Source.ProtoField.Number = 2
+		requireMountErrorContains(t, mountFederationIR(t, doc), "does not match batch key field")
+	})
+	t.Run("batch parent key category mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "Review"), "reviewsByRegion").Source.RPC.Bindings[0].ParentField = "color"
+		requireMountErrorContains(t, mountFederationIR(t, doc), "parent key field")
+	})
+}
+
+func TestMountKeyMessageCombinationChecks(t *testing.T) {
+	t.Run("resolvable keyed object without resolver", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findObject(doc, "Product").EntityResolver = nil
+		findObject(doc, "Product").Resolvable = true
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must have an entity resolver")
+	})
+	t.Run("referenced keyed object without resolver", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findObject(doc, "Product").EntityResolver = nil
+		findObject(doc, "Product").Resolvable = false
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must have an entity resolver")
+	})
+	t.Run("other subgraph type with proto field", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "User"), "id").Source = ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 1}}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "cannot use a proto field, oneof, or reference source")
+	})
+	t.Run("other subgraph type with reference field", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "User"), "reviews").Source = ir.FieldSource{Reference: &ir.ReferenceSource{Number: 1, Key: "id"}}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "cannot use a proto field, oneof, or reference source")
+	})
+	t.Run("message object with key source", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "Review"), "body").Source = ir.FieldSource{Key: &ir.KeySource{}}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "key source is only valid")
+	})
+	t.Run("reference list mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "Review"), "product").Type.List = true
+		requireMountErrorContains(t, mountFederationIR(t, doc), "does not match GraphQL list")
+	})
+	t.Run("other subgraph extra key source field", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "User"), "reviews").Source = ir.FieldSource{Key: &ir.KeySource{}}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "key source field must be the declared key field")
+	})
+	t.Run("other subgraph key field is list", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "User"), "id").Type.List = true
+		requireMountErrorContains(t, mountFederationIR(t, doc), "scalar, non-list type")
+	})
+}
