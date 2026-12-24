@@ -1,0 +1,321 @@
+{
+  "version": 1,
+  "service": "reviews.v1.ReviewService",
+  "query": [
+    {
+      "name": "review",
+      "type": {
+        "name": "Review",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "description": "Review ID.",
+          "deprecationReason": "Use reviewId.",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/reviews.v1.ReviewService/GetReview",
+          "responseField": 1
+        }
+      }
+    },
+    {
+      "name": "subject",
+      "type": {
+        "name": "ReviewSubject",
+        "kind": "union",
+        "nullable": true
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/reviews.v1.ReviewService/GetSubject",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "mutation": [
+    {
+      "name": "createReview",
+      "type": {
+        "name": "CreateReviewResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "description": "Review to create.",
+          "type": {
+            "name": "CreateReviewRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/reviews.v1.ReviewService/CreateReview",
+          "inputArg": true
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Review",
+      "description": "A review.",
+      "message": "reviews.v1.Review",
+      "fields": [
+        {
+          "name": "id",
+          "description": "Review ID.",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "deprecationReason": "Use content.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "author",
+          "type": {
+            "name": "User",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 3,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "state",
+          "type": {
+            "name": "State",
+            "kind": "enum"
+          },
+          "source": {
+            "oneof": {
+              "name": "state"
+            }
+          }
+        },
+        {
+          "name": "reviews",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "list": true
+          },
+          "args": [
+            {
+              "name": "pageSize",
+              "type": {
+                "name": "Int",
+                "kind": "scalar",
+                "nullable": true
+              },
+              "requestField": 2
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/reviews.v1.ReviewService/ListReviewsByUser",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "related",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/reviews.v1.ReviewService/BatchGetReviews",
+              "batch": {
+                "keyField": 1,
+                "entityField": 1,
+                "entityKey": 1,
+                "group": true,
+                "maxBatchSize": 100
+              }
+            }
+          }
+        },
+        {
+          "name": "deleted",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/reviews.v1.ReviewService/DeleteReview",
+              "returnsTrue": true
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true,
+      "shareable": true,
+      "entityResolver": {
+        "procedure": "/reviews.v1.ReviewService/BatchGetReviews",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    },
+    {
+      "name": "User",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {}
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
+    },
+    {
+      "name": "Empty",
+      "description": "Empty message.",
+      "message": "reviews.v1.Empty",
+      "fields": [
+        {
+          "name": "_",
+          "description": "noop field",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "noop": {}
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "CreateReviewRequestInput",
+      "description": "Input for creating a review.",
+      "message": "reviews.v1.CreateReviewRequest",
+      "fields": [
+        {
+          "name": "body",
+          "description": "Review body.",
+          "deprecationReason": "Use content.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "_",
+          "description": "noop field",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 0
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "State",
+      "description": "Review state.",
+      "enum": "reviews.v1.State",
+      "values": [
+        {
+          "name": "ACTIVE",
+          "number": 1,
+          "description": "Active review."
+        },
+        {
+          "name": "DELETED",
+          "number": 2,
+          "deprecationReason": "Use ACTIVE."
+        }
+      ],
+      "unspecified": 0,
+      "ignored": [
+        3
+      ]
+    }
+  ],
+  "unions": [
+    {
+      "name": "ReviewSubject",
+      "description": "Subject of a review.",
+      "message": "reviews.v1.ReviewSubject",
+      "oneof": "subject",
+      "members": [
+        {
+          "type": "Review",
+          "number": 1
+        },
+        {
+          "type": "User",
+          "number": 2
+        }
+      ]
+    }
+  ],
+  "scalars": [
+    "DateTime"
+  ]
+}
