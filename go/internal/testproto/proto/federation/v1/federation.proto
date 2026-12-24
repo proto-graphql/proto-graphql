@@ -1,0 +1,248 @@
+syntax = "proto3";
+
+package federation.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/federation/v1;federationv1";
+
+message Product {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  int32 id = 1;
+  string name = 2;
+}
+
+message Review {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string body = 2;
+  string author_id = 3 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "User", key: "id", name: "author" } }
+  }];
+  int32 product_id = 4 [(graphql.field) = {
+    federation: { reference: { type: "Product", key: "id", name: "product" } }
+  }];
+  optional string region = 5;
+}
+
+message Member {
+  string id = 1 [(graphql.field).id = true];
+  string user_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "User", key: "id", name: "user" } }
+  }];
+  int32 product_id = 3 [(graphql.field) = {
+    federation: { reference: { type: "Product", key: "id", name: "product" } }
+  }];
+}
+
+message Team {
+  string id = 1 [(graphql.field).id = true];
+  repeated Member members = 2;
+  repeated int32 product_ids = 3 [(graphql.field) = {
+    federation: { reference: { type: "Product", key: "id", name: "products" } }
+  }];
+  repeated int32 required_product_ids = 4 [(graphql.field) = {
+    output_nullability: NON_NULL
+    federation: { reference: { type: "Product", key: "id", name: "requiredProducts" } }
+  }];
+}
+
+message Note {
+  string id = 1 [(graphql.field).id = true];
+  string author_id = 2 [(graphql.field) = {
+    id: true
+    output_nullability: NON_NULL
+    federation: { reference: { type: "User", key: "id", name: "author" } }
+  }];
+}
+
+message GetReviewRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetReviewResponse {
+  Review review = 1;
+}
+
+message GetTeamRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetTeamResponse {
+  Team team = 1;
+}
+
+message GetNoteRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetNoteResponse {
+  Note note = 1;
+}
+
+message ListTeamsRequest {}
+
+message ListTeamsResponse {
+  repeated Team teams = 1;
+}
+
+message BatchGetReviewsRequest {
+  repeated string ids = 1;
+}
+
+message BatchGetReviewsResponse {
+  repeated Review reviews = 1;
+}
+
+message BatchGetProductsRequest {
+  repeated int32 ids = 1;
+}
+
+message BatchGetProductsResponse {
+  repeated Product products = 1;
+}
+
+message BatchGetUserReviewsRequest {
+  repeated string user_ids = 1 [(graphql.field).id = true];
+}
+
+message BatchGetUserReviewsResponse {
+  repeated Review reviews = 1;
+}
+
+message BatchGetFeaturedReviewRequest {
+  repeated string user_ids = 1 [(graphql.field).id = true];
+}
+
+message BatchGetFeaturedReviewResponse {
+  repeated Review reviews = 1;
+}
+
+message RecentReviewsByUserRequest {
+  int32 user_id = 1 [(graphql.field).id = true];
+  optional int32 limit = 2;
+}
+
+message RecentReviewsByUserResponse {
+  repeated Review reviews = 1;
+}
+
+message RelatedReviewsRequest {
+  string review_id = 1 [(graphql.field).id = true];
+  optional int32 limit = 2;
+}
+
+message RelatedReviewsResponse {
+  repeated Review reviews = 1;
+}
+
+message ReviewsInRegionRequest {
+  string review_id = 1 [(graphql.field).id = true];
+  optional string region = 2;
+}
+
+message ReviewsInRegionResponse {
+  repeated Review reviews = 1;
+}
+
+service FederationService {
+  rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "review", response_field: "review" }]
+    };
+  }
+
+  rpc GetTeam(GetTeamRequest) returns (GetTeamResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "team", response_field: "team" }]
+    };
+  }
+
+  rpc GetNote(GetNoteRequest) returns (GetNoteResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "note", response_field: "note" }]
+    };
+  }
+
+  rpc ListTeams(ListTeamsRequest) returns (ListTeamsResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "teams", response_field: "teams" }]
+    };
+  }
+
+  rpc BatchGetReviews(BatchGetReviewsRequest) returns (BatchGetReviewsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "reviews" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+
+  rpc BatchGetProducts(BatchGetProductsRequest) returns (BatchGetProductsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "products" entity_key: "id" max_batch_size: 2 }
+      federation: { entity_resolver: true }
+    };
+  }
+
+  rpc BatchGetUserReviews(BatchGetUserReviewsRequest) returns (BatchGetUserReviewsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "user_ids" entity_field: "reviews" entity_key: "author_id" group: true }
+      resolvers: [{
+        parent: "User"
+        field: "reviews"
+        bindings: [{ request_field: "user_ids", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc BatchGetFeaturedReview(BatchGetFeaturedReviewRequest) returns (BatchGetFeaturedReviewResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "user_ids" entity_field: "reviews" entity_key: "author_id" }
+      resolvers: [{
+        parent: "User"
+        field: "featuredReview"
+        bindings: [{ request_field: "user_ids", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc RecentReviewsByUser(RecentReviewsByUserRequest) returns (RecentReviewsByUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "User"
+        field: "recentReviews"
+        response_field: "reviews"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListRelatedReviews(RelatedReviewsRequest) returns (RelatedReviewsResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Review"
+        field: "relatedReviews"
+        response_field: "reviews"
+        bindings: [{ request_field: "review_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListReviewsInRegion(ReviewsInRegionRequest) returns (ReviewsInRegionResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Review"
+        field: "inRegion"
+        response_field: "reviews"
+        bindings: [
+          { request_field: "review_id", parent_field: "id" },
+          { request_field: "region", parent_field: "region" }
+        ]
+      }]
+    };
+  }
+}
