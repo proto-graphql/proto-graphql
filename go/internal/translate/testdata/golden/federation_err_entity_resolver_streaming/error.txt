@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.EntityResolverStreamingService.Resolve: streaming RPC cannot be an entity resolver; remove (graphql.rpc).federation.entity_resolver or set (graphql.rpc).ignore = true

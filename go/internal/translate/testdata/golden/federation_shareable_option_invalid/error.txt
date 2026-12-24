@@ -1,0 +1,5 @@
+Options.Shareable: "" is not a valid proto message full name; use a fully-qualified message name such as "package.Message"
+Options.Shareable: ".Leading" is not a valid proto message full name; use a fully-qualified message name such as "package.Message"
+Options.Shareable: "Trailing." is not a valid proto message full name; use a fully-qualified message name such as "package.Message"
+Options.Shareable: "a..b" is not a valid proto message full name; use a fully-qualified message name such as "package.Message"
+Options.Shareable: "bad-name" is not a valid proto message full name; use a fully-qualified message name such as "package.Message"

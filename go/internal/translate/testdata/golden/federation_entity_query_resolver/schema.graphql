@@ -1,0 +1,12 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+type Query {
+  articles(slugs: [String!]!): [Article!]
+}
+
+"""Entity resolver RPC that also exposes a Query field."""
+type Article @key(fields: "slug") {
+  slug: String!
+  title: String!
+}

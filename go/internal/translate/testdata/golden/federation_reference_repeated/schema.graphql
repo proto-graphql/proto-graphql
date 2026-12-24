@@ -1,0 +1,17 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+type Query {
+  team: Team
+}
+
+"""Repeated reference."""
+type Team {
+  id: String!
+  members: [TeamMember!]
+  leads: [TeamMember!]!
+}
+
+type TeamMember @key(fields: "id", resolvable: false) {
+  id: ID!
+}

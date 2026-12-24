@@ -1,0 +1,1 @@
+DuplicateOtherFieldUser: GraphQL field name "id" is defined more than once on type "DuplicateOtherFieldUser": DuplicateOtherFieldUser.id, translate.testdata.federationerrors.DuplicateOtherFieldService.List; set distinct (graphql.rpc).resolvers.field or (graphql.field).name values, or rename the RPC or proto field so the names are unique

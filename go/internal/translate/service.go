@@ -46,6 +46,9 @@ func Service(svc protoreflect.ServiceDescriptor, opts Options) (*ir.Subgraph, er
 	t.service = string(svc.FullName())
 
 	jobs := t.collectJobs(svc)
+	for _, entityMsg := range t.entityRoots {
+		t.AddOutputMessage(entityMsg)
+	}
 	t.rpcFieldNames = map[string]map[string]bool{}
 	for _, j := range jobs {
 		parent := j.resolver.GetParent()
@@ -66,7 +69,7 @@ func Service(svc protoreflect.ServiceDescriptor, opts Options) (*ir.Subgraph, er
 	for _, j := range jobs {
 		j.prepOK, j.returnOK = t.prepareJob(j)
 	}
-	t.checkDuplicateFields(jobs)
+	t.resolvePendingReferences()
 
 	var pending []pendingField
 	for i, j := range jobs {
@@ -96,9 +99,11 @@ func Service(svc protoreflect.ServiceDescriptor, opts Options) (*ir.Subgraph, er
 			continue
 		}
 		if obj == nil {
-			ref := string(j.method.FullName())
-			t.addError(ref, "%s: parent type %q is not a reachable object type in this service; adding a field to a type from another subgraph is not supported yet; use an object type defined in this service or remove this resolver", ref, parent)
-			continue
+			var otherOK bool
+			obj, otherOK = t.resolveOtherParent(j)
+			if !otherOK {
+				continue
+			}
 		}
 		var field *ir.Field
 		var phaseOK bool
@@ -112,6 +117,8 @@ func Service(svc protoreflect.ServiceDescriptor, opts Options) (*ir.Subgraph, er
 		}
 	}
 
+	t.finalizeOtherObjects()
+	t.checkDuplicateFields(jobs)
 	t.applyPendingFields(jobs, pending)
 	return t.Build()
 }
@@ -125,17 +132,25 @@ func (t *Translator) collectJobs(svc protoreflect.ServiceDescriptor) []*resolver
 			continue
 		}
 		ref := string(md.FullName())
-		if rpcOpts.GetFederation() != nil {
-			t.addError(ref, "%s: (graphql.rpc).federation is not supported yet; remove the federation option", ref)
-		}
-		if len(rpcOpts.GetResolvers()) == 0 {
+		fed := rpcOpts.GetFederation()
+		entityResolver := fed != nil && fed.GetEntityResolver()
+		resolvers := rpcOpts.GetResolvers()
+		if len(resolvers) == 0 && !entityResolver {
 			continue
 		}
 		if md.IsStreamingClient() || md.IsStreamingServer() {
-			t.addError(ref, "%s: streaming RPC cannot be exposed as a GraphQL field; remove (graphql.rpc).resolvers or set (graphql.rpc).ignore = true", ref)
+			if len(resolvers) > 0 {
+				t.addError(ref, "%s: streaming RPC cannot be exposed as a GraphQL field; remove (graphql.rpc).resolvers or set (graphql.rpc).ignore = true", ref)
+			}
+			if entityResolver {
+				t.addError(ref, "%s: streaming RPC cannot be an entity resolver; remove (graphql.rpc).federation.entity_resolver or set (graphql.rpc).ignore = true", ref)
+			}
 			continue
 		}
-		for _, r := range rpcOpts.GetResolvers() {
+		if entityResolver {
+			t.collectEntityResolver(md, rpcOpts)
+		}
+		for _, r := range resolvers {
 			jobs = append(jobs, &resolverJob{
 				method:   md,
 				opts:     rpcOpts,
@@ -357,52 +372,10 @@ func (t *Translator) prepareBatchJob(j *resolverJob) bool {
 	if r.GetResponseField() != "" {
 		report("%s: a batch RPC used as an object field cannot set response_field; remove response_field", ref)
 	}
-	if b.GetKeyField() == "" {
-		report("%s: batch.key_field is required; set (graphql.rpc).batch.key_field to a repeated string or 32/64-bit integer field on the request", ref)
-	}
-	if b.GetEntityField() == "" {
-		report("%s: batch.entity_field is required; set (graphql.rpc).batch.entity_field to a repeated message field on the response", ref)
-	}
-	if b.GetEntityKey() == "" {
-		report("%s: batch.entity_key is required; set (graphql.rpc).batch.entity_key to a non-repeated scalar field on the entity message", ref)
-	}
-	if b.GetKeyField() != "" {
-		keyFd := fieldByName(j.request, b.GetKeyField())
-		if keyFd == nil {
-			report("%s: batch.key_field %q is not a field on request message %s; set batch.key_field to a repeated string or 32/64-bit integer field on the request", ref, b.GetKeyField(), j.request.FullName())
-		} else if !keyFd.IsList() || keyFd.IsMap() {
-			report("%s: batch.key_field %q on %s must be a repeated scalar field; set batch.key_field to a repeated string or 32/64-bit integer field", ref, b.GetKeyField(), j.request.FullName())
-		} else if !isBatchKeyKind(keyFd.Kind()) {
-			report("%s: batch.key_field %q on %s has unsupported element type %s; use a repeated string or 32/64-bit integer field (wrapper message types are not supported)", ref, b.GetKeyField(), j.request.FullName(), keyFd.Kind())
-		} else {
-			j.batchKeyField = keyFd
-		}
-	}
+	j.batchKeyField, j.batchEntityField, j.batchEntityKeyField = t.validateBatchFields(ref, j.request, j.response, b, report)
 	var entityMsg protoreflect.MessageDescriptor
-	if b.GetEntityField() != "" {
-		ef := fieldByName(j.response, b.GetEntityField())
-		if ef == nil {
-			report("%s: batch.entity_field %q is not a field on response message %s; set batch.entity_field to a repeated message field on the response", ref, b.GetEntityField(), j.response.FullName())
-		} else if !ef.IsList() || ef.IsMap() || (ef.Kind() != protoreflect.MessageKind && ef.Kind() != protoreflect.GroupKind) {
-			report("%s: batch.entity_field %q on %s must be a repeated message field; set batch.entity_field to one", ref, b.GetEntityField(), j.response.FullName())
-		} else {
-			j.batchEntityField = ef
-			entityMsg = ef.Message()
-		}
-	}
-	if b.GetEntityKey() != "" && entityMsg != nil {
-		ek := fieldByName(entityMsg, b.GetEntityKey())
-		if ek == nil {
-			report("%s: batch.entity_key %q is not a field on entity message %s; set batch.entity_key to a non-repeated scalar field matching batch.key_field", ref, b.GetEntityKey(), entityMsg.FullName())
-		} else if ek.IsList() || ek.IsMap() {
-			report("%s: batch.entity_key %q on %s must not be repeated; set batch.entity_key to a single key field", ref, b.GetEntityKey(), entityMsg.FullName())
-		} else if !isBatchKeyKind(ek.Kind()) {
-			report("%s: batch.entity_key %q on %s must have a scalar proto kind (string or 32/64-bit integer), got %s; wrapper message types are not supported", ref, b.GetEntityKey(), entityMsg.FullName(), ek.Kind())
-		} else if j.batchKeyField != nil && ek.Kind() != j.batchKeyField.Kind() {
-			report("%s: batch.entity_key %q on %s has proto kind %s, but batch.key_field %q has element kind %s; make the proto kinds match", ref, b.GetEntityKey(), entityMsg.FullName(), ek.Kind(), b.GetKeyField(), j.batchKeyField.Kind())
-		} else {
-			j.batchEntityKeyField = ek
-		}
+	if j.batchEntityField != nil {
+		entityMsg = j.batchEntityField.Message()
 	}
 	bindings := r.GetBindings()
 	if len(bindings) != 1 {
@@ -499,6 +472,10 @@ func (t *Translator) resolveResponse(j *resolverJob) (ir.TypeRef, int32, bool, b
 			t.addMapError(fd)
 			return ir.TypeRef{}, 0, false, false
 		}
+		if refInfo := t.validateFieldReference(fd); refInfo.present {
+			t.addError(ref, "%s: response_field %q on %s refers to a field with (graphql.field).federation.reference, which is not supported as response_field; remove response_field to return the whole response", ref, responseField, j.response.FullName())
+			return ir.TypeRef{}, 0, false, false
+		}
 		f, ok := t.AddOutputField(fd)
 		if !ok {
 			t.addError(ref, "%s: response field %q on %s cannot be translated as an output field; choose another response_field or remove it", ref, responseField, j.response.FullName())
@@ -530,23 +507,8 @@ func (t *Translator) findParentObject(name string) (obj *ir.Object, nonObjectKin
 	if len(matches) > 1 {
 		return nil, "", true
 	}
-	for _, in := range t.inputs {
-		if in.Name == name {
-			return nil, "input type", false
-		}
-	}
-	for _, e := range t.enums {
-		if e.Name == name {
-			return nil, "enum type", false
-		}
-	}
-	for _, u := range t.unions {
-		if u.Name == name {
-			return nil, "union type", false
-		}
-	}
-	if isBuiltinScalar(name) || t.usedScalars[name] || t.isScalarName(name) {
-		return nil, "scalar type", false
+	if kind := t.nonObjectTypeKind(name); kind != "" {
+		return nil, kind, false
 	}
 	return nil, "", false
 }
@@ -572,10 +534,32 @@ func isBuiltinScalar(name string) bool {
 func (t *Translator) processObjectJob(j *resolverJob, obj *ir.Object) (*ir.Field, bool) {
 	ref := string(j.method.FullName())
 	r := j.resolver
+	other := obj.Message == ""
 	ok := true
 	report := func(format string, args ...any) {
 		ok = false
 		t.addError(ref, format, args...)
+	}
+	if other && len(r.GetBindings()) == 0 {
+		report("%s: parent type %q is defined by another subgraph and requires bindings; add bindings with request_field and parent_field", ref, obj.Name)
+	}
+	collectKeys := true
+	if other {
+		distinct := map[string]bool{}
+		for _, b := range r.GetBindings() {
+			if name := b.GetParentField(); name != "" {
+				distinct[name] = true
+			}
+		}
+		if len(distinct) > 1 {
+			names := make([]string, 0, len(distinct))
+			for name := range distinct {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			report("%s: composite federation keys are not supported; bindings for parent type %q use multiple parent_field values: %s; use a single parent_field per resolver", ref, obj.Name, strings.Join(names, ", "))
+			collectKeys = false
+		}
 	}
 	var bindings []*ir.Binding
 	seen := map[string]bool{}
@@ -602,22 +586,51 @@ func (t *Translator) processObjectJob(j *resolverJob, obj *ir.Object) (*ir.Field
 				boundOneof[oneofKey] = reqFd
 			}
 		}
-		pf, pfd, status := t.lookupParentField(j, obj, parentField)
-		switch status {
-		case "missing":
-			report("%s: binding parent_field %q is not a field on parent type %q; set parent_field to a GraphQL field name on %s or remove the binding", ref, parentField, obj.Name, obj.Name)
-		case "nonproto-oneof":
-			report("%s: binding parent_field %q on parent type %q comes from a oneof, not a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
-		case "nonproto-rpc":
-			report("%s: binding parent_field %q on parent type %q is an RPC field, not a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
-		case "ok":
-			if reqFd != nil && pfd != nil && !protoFieldsMatch(reqFd, pfd) {
-				report("%s: binding request field %s has proto type %s, but parent field %s has proto type %s; bind fields with the same proto kind and list shape", ref, reqFd.FullName(), protoFieldTypeString(reqFd), pfd.FullName(), protoFieldTypeString(pfd))
+		parentOK := true
+		if other {
+			if parentField == "" {
+				report("%s: binding parent_field is empty; set parent_field to the key field of parent type %q", ref, obj.Name)
+				parentOK = false
+			} else if reason := invalidGraphQLNameReason(parentField); reason != "" {
+				report("%s: binding parent_field %q %s; set parent_field to a valid GraphQL field name on %s", ref, parentField, reason, obj.Name)
+				parentOK = false
 			}
-		default:
-			report("%s: binding parent_field %q on parent type %q is not backed by a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
+			if parentOK && reqFd != nil {
+				if msg := t.otherKeyFieldError(ref, reqFd, false); msg != "" {
+					report("%s", msg)
+					parentOK = false
+				} else if collectKeys {
+					if typ, typeOK := t.bindingKeyType(reqFd); typeOK {
+						t.addOtherKeyDecl(obj.Name, fmt.Sprintf("binding %s (%s)", j.method.FullName(), reqName), parentField, typ)
+					} else {
+						report("%s: binding request field %s cannot be converted to a GraphQL key type", ref, reqFd.FullName())
+						parentOK = false
+					}
+				}
+			}
+		} else {
+			_, pfd, status := t.lookupParentField(j, obj, parentField)
+			switch status {
+			case "missing":
+				report("%s: binding parent_field %q is not a field on parent type %q; set parent_field to a GraphQL field name on %s or remove the binding", ref, parentField, obj.Name, obj.Name)
+				parentOK = false
+			case "nonproto-oneof":
+				report("%s: binding parent_field %q on parent type %q comes from a oneof, not a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
+				parentOK = false
+			case "nonproto-rpc":
+				report("%s: binding parent_field %q on parent type %q is an RPC field, not a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
+				parentOK = false
+			case "ok":
+				if reqFd != nil && pfd != nil && !protoFieldsMatch(reqFd, pfd) {
+					report("%s: binding request field %s has proto type %s, but parent field %s has proto type %s; bind fields with the same proto kind and list shape", ref, reqFd.FullName(), protoFieldTypeString(reqFd), pfd.FullName(), protoFieldTypeString(pfd))
+					parentOK = false
+				}
+			default:
+				report("%s: binding parent_field %q on parent type %q is not backed by a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
+				parentOK = false
+			}
 		}
-		if reqFd != nil && pf != nil && status == "ok" {
+		if reqFd != nil && parentOK {
 			bindings = append(bindings, &ir.Binding{RequestField: int32(reqFd.Number()), ParentField: parentField})
 		}
 	}
@@ -638,33 +651,63 @@ func (t *Translator) processBatchObjectJob(j *resolverJob, obj *ir.Object) (*ir.
 		ok = false
 		t.addError(ref, format, args...)
 	}
+	other := obj.Message == ""
 	var bindings []*ir.Binding
 	if list := r.GetBindings(); len(list) == 1 {
 		bind := list[0]
 		parentField := bind.GetParentField()
 		reqName := bind.GetRequestField()
 		reqFd := fieldByName(j.request, reqName)
+		bindingOK := true
 		if reqFd == nil {
 			report("%s: binding request_field %q is not a field on request message %s; set request_field to a field on the request", ref, reqName, j.request.FullName())
+			bindingOK = false
 		} else if b.GetKeyField() != "" && reqName != b.GetKeyField() {
 			report("%s: binding request_field %q must equal batch.key_field %q; set the binding request_field to batch.key_field", ref, reqName, b.GetKeyField())
-		} else {
-			bindings = append(bindings, &ir.Binding{RequestField: int32(reqFd.Number()), ParentField: parentField})
+			bindingOK = false
 		}
-		_, pfd, status := t.lookupParentField(j, obj, parentField)
-		switch status {
-		case "missing":
-			report("%s: binding parent_field %q is not a field on parent type %q; set parent_field to a GraphQL field name on %s or remove the binding", ref, parentField, obj.Name, obj.Name)
-		case "nonproto-oneof":
-			report("%s: binding parent_field %q on parent type %q comes from a oneof, not a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
-		case "nonproto-rpc":
-			report("%s: binding parent_field %q on parent type %q is an RPC field, not a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
-		case "ok":
-			if j.batchKeyField != nil && pfd != nil && (pfd.IsList() || pfd.Kind() != j.batchKeyField.Kind()) {
-				report("%s: parent field %s has proto type %s, but batch.key_field %s has element kind %s; bind a non-list parent field with the same proto kind", ref, pfd.FullName(), protoFieldTypeString(pfd), j.batchKeyField.FullName(), j.batchKeyField.Kind())
+		if other {
+			if parentField == "" {
+				report("%s: binding parent_field is empty; set parent_field to the key field of parent type %q", ref, obj.Name)
+				bindingOK = false
+			} else if reason := invalidGraphQLNameReason(parentField); reason != "" {
+				report("%s: binding parent_field %q %s; set parent_field to a valid GraphQL field name on %s", ref, parentField, reason, obj.Name)
+				bindingOK = false
+			} else if bindingOK && reqFd != nil && j.batchKeyField != nil && reqFd.Number() == j.batchKeyField.Number() {
+				if msg := t.otherKeyFieldError(ref, reqFd, true); msg != "" {
+					report("%s", msg)
+					bindingOK = false
+				} else if typ, typeOK := t.bindingKeyType(reqFd); typeOK {
+					t.addOtherKeyDecl(obj.Name, fmt.Sprintf("binding %s (%s)", j.method.FullName(), reqName), parentField, typ)
+				} else {
+					report("%s: binding request field %s cannot be converted to a GraphQL key type", ref, reqFd.FullName())
+					bindingOK = false
+				}
 			}
-		default:
-			report("%s: binding parent_field %q on parent type %q is not backed by a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
+		} else {
+			_, pfd, status := t.lookupParentField(j, obj, parentField)
+			switch status {
+			case "missing":
+				report("%s: binding parent_field %q is not a field on parent type %q; set parent_field to a GraphQL field name on %s or remove the binding", ref, parentField, obj.Name, obj.Name)
+				bindingOK = false
+			case "nonproto-oneof":
+				report("%s: binding parent_field %q on parent type %q comes from a oneof, not a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
+				bindingOK = false
+			case "nonproto-rpc":
+				report("%s: binding parent_field %q on parent type %q is an RPC field, not a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
+				bindingOK = false
+			case "ok":
+				if j.batchKeyField != nil && pfd != nil && (pfd.IsList() || pfd.Kind() != j.batchKeyField.Kind()) {
+					report("%s: parent field %s has proto type %s, but batch.key_field %s has element kind %s; bind a non-list parent field with the same proto kind", ref, pfd.FullName(), protoFieldTypeString(pfd), j.batchKeyField.FullName(), j.batchKeyField.Kind())
+					bindingOK = false
+				}
+			default:
+				report("%s: binding parent_field %q on parent type %q is not backed by a proto field; bind to an object field that comes from a proto field", ref, parentField, obj.Name)
+				bindingOK = false
+			}
+		}
+		if bindingOK && reqFd != nil {
+			bindings = append(bindings, &ir.Binding{RequestField: int32(reqFd.Number()), ParentField: parentField})
 		}
 	}
 	if !j.returnOK || j.batchKeyField == nil || j.batchEntityField == nil || j.batchEntityKeyField == nil {
@@ -751,6 +794,15 @@ func (t *Translator) checkDuplicateFields(jobs []*resolverJob) {
 			add(obj.Name, f.Name, t.objectFieldProtoFullName(obj, f), false)
 		}
 	}
+	for _, ot := range t.otherObjects {
+		if ot.obj == nil {
+			continue
+		}
+		parentObjectFull[ot.obj.Name] = ot.obj.Message
+		for _, f := range ot.obj.Fields {
+			add(ot.obj.Name, f.Name, t.objectFieldProtoFullName(ot.obj, f), false)
+		}
+	}
 	parents := make([]string, 0, len(groups))
 	for parent := range groups {
 		parents = append(parents, parent)
@@ -795,10 +847,17 @@ func (t *Translator) checkDuplicateFields(jobs []*resolverJob) {
 }
 
 func (t *Translator) objectFieldProtoFullName(obj *ir.Object, f *ir.Field) string {
+	if obj.Message == "" {
+		return obj.Name + "." + f.Name
+	}
 	md := t.messageDescs[obj.Message]
 	switch {
 	case f.Source.ProtoField != nil && md != nil:
 		if fd := md.Fields().ByNumber(protoreflect.FieldNumber(f.Source.ProtoField.Number)); fd != nil {
+			return string(fd.FullName())
+		}
+	case f.Source.Reference != nil && md != nil:
+		if fd := md.Fields().ByNumber(protoreflect.FieldNumber(f.Source.Reference.Number)); fd != nil {
 			return string(fd.FullName())
 		}
 	case f.Source.Oneof != nil && md != nil:

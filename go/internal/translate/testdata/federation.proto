@@ -1,0 +1,455 @@
+syntax = "proto3";
+
+package translate.testdata.federation;
+
+import "graphql/schema.proto";
+
+// Entity and entity resolver RPC.
+message Item {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetItemRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetItemResponse {
+  Item item = 1;
+}
+
+message BatchGetItemsRequest {
+  repeated string ids = 1;
+  optional int32 limit = 2;
+}
+
+message BatchGetItemsResponse {
+  repeated Item items = 1;
+}
+
+message IgnoredEntityReq {
+  string id = 1;
+}
+
+message IgnoredEntityResp {
+  string body = 1;
+}
+
+service ItemService {
+  rpc GetItem(GetItemRequest) returns (GetItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "item", response_field: "item" }]
+    };
+  }
+  rpc BatchGetItems(BatchGetItemsRequest) returns (BatchGetItemsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" max_batch_size: 100 }
+      federation: { entity_resolver: true }
+    };
+  }
+  rpc IgnoredResolver(IgnoredEntityReq) returns (IgnoredEntityResp) {
+    option (graphql.rpc) = {
+      ignore: true
+      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "ignored" }]
+    };
+  }
+}
+
+// The resolved entity enters the IR even when no resolver returns it.
+message Tag {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1 [(graphql.field).id = true];
+  string label = 2;
+}
+
+message BatchGetTagsRequest {
+  repeated string ids = 1;
+}
+
+message BatchGetTagsResponse {
+  repeated Tag tags = 1;
+}
+
+service TagService {
+  rpc BatchGetTags(BatchGetTagsRequest) returns (BatchGetTagsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "tags" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+// Entity resolver RPC that also exposes a Query field.
+message Article {
+  option (graphql.object_type).federation = { key: ["slug"] };
+  string slug = 1;
+  string title = 2;
+}
+
+message GetArticlesRequest {
+  repeated string slugs = 1;
+}
+
+message GetArticlesResponse {
+  repeated Article articles = 1;
+}
+
+service ArticleService {
+  rpc GetArticles(GetArticlesRequest) returns (GetArticlesResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "slugs" entity_field: "articles" entity_key: "slug" }
+      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "articles", response_field: "articles" }]
+    };
+  }
+}
+
+// Shareable object types.
+message ShareableByOption {
+  option (graphql.object_type).federation = { shareable: true };
+  string id = 1;
+}
+
+message ShareableByArgument {
+  string id = 1;
+}
+
+message ShareablePlain {
+  string id = 1;
+}
+
+message ShareableHolder {
+  ShareableByOption by_option = 1;
+  ShareableByArgument by_argument = 2;
+  ShareablePlain plain = 3;
+}
+
+message GetShareableHolderRequest {}
+
+service ShareableService {
+  rpc GetShareableHolder(GetShareableHolderRequest) returns (ShareableHolder) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "shareableHolder" }] };
+  }
+}
+
+// A simple service used to validate Options.Shareable.
+message SimpleFederationNote {
+  string id = 1;
+}
+
+message GetSimpleFederationNoteRequest {}
+
+service SimpleFederationQueryService {
+  rpc Get(GetSimpleFederationNoteRequest) returns (SimpleFederationNote) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "note" }] };
+  }
+}
+
+// Reference to an entity resolved by the same service.
+message LocalUser {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message LocalComment {
+  string id = 1;
+  string user_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "LocalUser", key: "id", name: "user" } }
+  }];
+  string body = 3;
+}
+
+message BatchGetLocalUsersRequest {
+  repeated string ids = 1;
+}
+
+message BatchGetLocalUsersResponse {
+  repeated LocalUser users = 1;
+}
+
+message GetLocalCommentRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetLocalCommentResponse {
+  LocalComment comment = 1;
+}
+
+message CreateLocalCommentRequest {
+  string body = 1;
+  string user_id = 2 [(graphql.field).id = true];
+}
+
+message CreateLocalCommentResponse {
+  LocalComment comment = 1;
+}
+
+message SaveLocalCommentRequest {
+  LocalComment comment = 1;
+}
+
+message SaveLocalCommentResponse {
+  LocalComment comment = 1;
+}
+
+service LocalCommentService {
+  rpc BatchGetLocalUsers(BatchGetLocalUsersRequest) returns (BatchGetLocalUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+  rpc GetLocalComment(GetLocalCommentRequest) returns (GetLocalCommentResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "comment", response_field: "comment" }]
+    };
+  }
+  rpc CreateLocalComment(CreateLocalCommentRequest) returns (CreateLocalCommentResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createComment" }] };
+  }
+  rpc SaveLocalComment(SaveLocalCommentRequest) returns (SaveLocalCommentResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "saveComment" }] };
+  }
+}
+
+// Reference to a type from another subgraph.
+message ExternalReview {
+  string id = 1 [(graphql.field).id = true];
+  string author_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "ExternalUser", key: "id", name: "author" } }
+  }];
+  string body = 3;
+}
+
+message GetExternalReviewRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetExternalReviewResponse {
+  ExternalReview review = 1;
+}
+
+service ExternalReviewService {
+  rpc GetExternalReview(GetExternalReviewRequest) returns (GetExternalReviewResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "externalReview", response_field: "review" }]
+    };
+  }
+}
+
+// Repeated reference.
+message Team {
+  string id = 1;
+  repeated string member_ids = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "TeamMember", key: "id", name: "members" } }
+  }];
+  repeated string lead_ids = 3 [(graphql.field) = {
+    id: true
+    output_nullability: NON_NULL
+    federation: { reference: { type: "TeamMember", key: "id", name: "leads" } }
+  }];
+}
+
+message GetTeamRequest {}
+
+message GetTeamResponse {
+  Team team = 1;
+}
+
+service TeamService {
+  rpc GetTeam(GetTeamRequest) returns (GetTeamResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "team", response_field: "team" }]
+    };
+  }
+}
+
+// Reference nullability.
+message Note {
+  string id = 1 [(graphql.field).id = true];
+  string author_id = 2 [(graphql.field) = {
+    id: true
+    output_nullability: NON_NULL
+    federation: { reference: { type: "NoteUser", key: "id", name: "author" } }
+  }];
+  string reviewer_id = 3 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "NoteUser", key: "id", name: "reviewer" } }
+  }];
+}
+
+message GetNoteRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetNoteResponse {
+  Note note = 1;
+}
+
+service NoteService {
+  rpc GetNote(GetNoteRequest) returns (GetNoteResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "note", response_field: "note" }]
+    };
+  }
+}
+
+// Field added to a type from another subgraph (non-batch).
+message ParentReview {
+  string id = 1 [(graphql.field).id = true];
+  string body = 2;
+}
+
+message ListParentReviewsByUserRequest {
+  string user_id = 1 [(graphql.field).id = true];
+  optional int32 page_size = 2;
+}
+
+message ListParentReviewsByUserResponse {
+  repeated ParentReview reviews = 1;
+}
+
+service ParentReviewService {
+  rpc ListReviewsByUser(ListParentReviewsByUserRequest) returns (ListParentReviewsByUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ParentUser"
+        field: "reviews"
+        response_field: "reviews"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+// Field added to a type from another subgraph with a single-entity batch RPC.
+message BatchParentReview {
+  string id = 1 [(graphql.field).id = true];
+  string user_id = 2;
+  string body = 3;
+}
+
+message BatchGetParentReviewsRequest {
+  repeated string user_ids = 1 [(graphql.field).id = true];
+}
+
+message BatchGetParentReviewsResponse {
+  repeated BatchParentReview reviews = 1;
+}
+
+service BatchParentReviewService {
+  rpc BatchGetReviews(BatchGetParentReviewsRequest) returns (BatchGetParentReviewsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "user_ids" entity_field: "reviews" entity_key: "user_id" max_batch_size: 25 }
+      resolvers: [{
+        parent: "BatchParentUser"
+        field: "review"
+        bindings: [{ request_field: "user_ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+// Field added to a type from another subgraph with a grouped batch RPC.
+message GroupParentReview {
+  string id = 1 [(graphql.field).id = true];
+  string user_id = 2;
+  string body = 3;
+}
+
+message BatchGetGroupReviewsRequest {
+  repeated string user_ids = 1;
+}
+
+message BatchGetGroupReviewsResponse {
+  repeated GroupParentReview reviews = 1;
+}
+
+service GroupParentReviewService {
+  rpc BatchGetGroupReviews(BatchGetGroupReviewsRequest) returns (BatchGetGroupReviewsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "user_ids" entity_field: "reviews" entity_key: "user_id" group: true }
+      resolvers: [{
+        parent: "GroupParentUser"
+        field: "reviews"
+        bindings: [{ request_field: "user_ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+// A type from another subgraph that is both referenced and extended.
+message BothReview {
+  string id = 1 [(graphql.field).id = true];
+  string body = 2;
+  string user_id = 3;
+  string author_id = 4 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "BothUser", key: "id", name: "author" } }
+  }];
+}
+
+message GetBothReviewRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetBothReviewResponse {
+  BothReview review = 1;
+}
+
+message ListBothReviewsByUserRequest {
+  string user_id = 1 [(graphql.field).id = true];
+}
+
+message ListBothReviewsByUserResponse {
+  repeated BothReview reviews = 1;
+}
+
+service BothReviewService {
+  rpc GetBothReview(GetBothReviewRequest) returns (GetBothReviewResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "bothReview", response_field: "review" }]
+    };
+  }
+  rpc ListBothReviewsByUser(ListBothReviewsByUserRequest) returns (ListBothReviewsByUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BothUser"
+        field: "reviews"
+        response_field: "reviews"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+// Entity key declaration on a message reached only as input is not validated as an entity.
+message InputOnlyKeyEntity {
+  option (graphql.object_type).federation = { key: ["id", "tenant_id"] };
+  string id = 1;
+  string tenant_id = 2;
+  string user_id = 3 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "SomeExternalUser", key: "id", name: "user" } }
+  }];
+}
+
+message InputOnlyKeyRequest {
+  InputOnlyKeyEntity entity = 1;
+}
+
+message InputOnlyKeyResponse {
+  string body = 1;
+}
+
+service InputOnlyKeyEntityService {
+  rpc Get(InputOnlyKeyRequest) returns (InputOnlyKeyResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "inputOnlyKey" }] };
+  }
+}

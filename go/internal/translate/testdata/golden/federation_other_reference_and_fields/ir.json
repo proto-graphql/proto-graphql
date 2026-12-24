@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.BothReviewService",
+  "query": [
+    {
+      "name": "bothReview",
+      "type": {
+        "name": "BothReview",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.BothReviewService/GetBothReview",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "BothReview",
+      "description": "A type from another subgraph that is both referenced and extended.",
+      "message": "translate.testdata.federation.BothReview",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "userId",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "author",
+          "type": {
+            "name": "BothUser",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 4,
+              "key": "id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "BothUser",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {}
+          }
+        },
+        {
+          "name": "reviews",
+          "type": {
+            "name": "BothReview",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.federation.BothReviewService/ListBothReviewsByUser",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
+    }
+  ]
+}

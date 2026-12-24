@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.ShareableService",
+  "query": [
+    {
+      "name": "shareableHolder",
+      "type": {
+        "name": "ShareableHolder",
+        "kind": "object"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.ShareableService/GetShareableHolder"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "ShareableByArgument",
+      "message": "translate.testdata.federation.ShareableByArgument",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ],
+      "shareable": true
+    },
+    {
+      "name": "ShareableByOption",
+      "description": "Shareable object types.",
+      "message": "translate.testdata.federation.ShareableByOption",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ],
+      "shareable": true
+    },
+    {
+      "name": "ShareableHolder",
+      "message": "translate.testdata.federation.ShareableHolder",
+      "fields": [
+        {
+          "name": "byOption",
+          "type": {
+            "name": "ShareableByOption",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "byArgument",
+          "type": {
+            "name": "ShareableByArgument",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "plain",
+          "type": {
+            "name": "ShareablePlain",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ShareablePlain",
+      "message": "translate.testdata.federation.ShareablePlain",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

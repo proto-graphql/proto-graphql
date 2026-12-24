@@ -5,9 +5,15 @@ package reviews.v1;
 import "graphql/schema.proto";
 
 message Review {
+  option (graphql.object_type).federation = { key: ["id"] };
+
   string id = 1 [(graphql.field).id = true];
   string body = 2;
-  string author_id = 3 [(graphql.field).id = true];
+  // Reference to the User type owned by the users service.
+  string author_id = 3 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "User", key: "id", name: "author" } }
+  }];
 }
 
 message GetReviewRequest {
@@ -45,25 +51,38 @@ message ListReviewsByUserResponse {
 }
 
 service ReviewService {
+  // Query.review
   rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
     option (graphql.rpc) = {
       resolvers: [{ parent: "Query", field: "review", response_field: "review" }]
     };
   }
 
+  // Resolves the Review entity.
   rpc BatchGetReviews(BatchGetReviewsRequest) returns (BatchGetReviewsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "reviews" entity_key: "id" }
+      federation: { entity_resolver: true }
     };
   }
 
+  // Mutation.createReview
   rpc CreateReview(CreateReviewRequest) returns (CreateReviewResponse) {
     option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
   }
 
+  // Query.reviewsByUser and User.reviews.
   rpc ListReviewsByUser(ListReviewsByUserRequest) returns (ListReviewsByUserResponse) {
     option (graphql.rpc) = {
-      resolvers: [{ parent: "Query", field: "reviewsByUser", response_field: "reviews" }]
+      resolvers: [
+        { parent: "Query", field: "reviewsByUser", response_field: "reviews" },
+        {
+          parent: "User"
+          field: "reviews"
+          response_field: "reviews"
+          bindings: [{ request_field: "user_id", parent_field: "id" }]
+        }
+      ]
     };
   }
 }

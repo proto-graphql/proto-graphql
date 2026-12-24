@@ -1,0 +1,8 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+"""The resolved entity enters the IR even when no resolver returns it."""
+type Tag @key(fields: "id") {
+  id: ID!
+  label: String!
+}

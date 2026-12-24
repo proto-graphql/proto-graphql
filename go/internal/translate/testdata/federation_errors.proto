@@ -1,0 +1,1135 @@
+syntax = "proto3";
+
+package translate.testdata.federationerrors;
+
+import "graphql/schema.proto";
+
+// Composite entity key (two elements and a space-separated key).
+message CompositeKeyItem {
+  option (graphql.object_type).federation = { key: ["id", "tenant_id"] };
+  string id = 1;
+  string tenant_id = 2;
+}
+
+message SpaceKeyItem {
+  option (graphql.object_type).federation = { key: ["id tenant_id"] };
+  string id = 1;
+  string tenant_id = 2;
+}
+
+message GetCompositeKeyRequest {}
+
+message GetCompositeKeyResponse {
+  CompositeKeyItem a = 1;
+  SpaceKeyItem b = 2;
+}
+
+service EntityKeyCompositeService {
+  rpc Get(GetCompositeKeyRequest) returns (GetCompositeKeyResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "compositeKey" }] };
+  }
+}
+
+// Entity key field is missing.
+message MissingKeyItem {
+  option (graphql.object_type).federation = { key: ["missing"] };
+  string id = 1;
+}
+
+message GetMissingKeyRequest {}
+
+service MissingKeyService {
+  rpc Get(GetMissingKeyRequest) returns (MissingKeyItem) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "missingKey" }] };
+  }
+}
+
+// Entity key field is repeated.
+message RepeatedKeyItem {
+  option (graphql.object_type).federation = { key: ["ids"] };
+  repeated string ids = 1;
+}
+
+message GetRepeatedKeyRequest {}
+
+service RepeatedKeyService {
+  rpc Get(GetRepeatedKeyRequest) returns (RepeatedKeyItem) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "repeatedKey" }] };
+  }
+}
+
+// Entity key field has an unsupported proto type.
+message BoolKeyItem {
+  option (graphql.object_type).federation = { key: ["active"] };
+  bool active = 1;
+}
+
+message GetBoolKeyRequest {}
+
+service BoolKeyService {
+  rpc Get(GetBoolKeyRequest) returns (BoolKeyItem) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "boolKey" }] };
+  }
+}
+
+// Entity key fields are excluded from the object type.
+message IgnoredKeyFieldItem {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1 [(graphql.field).ignore = true];
+  string name = 2;
+}
+
+message InputOnlyKeyFieldItem {
+  option (graphql.object_type).federation = { key: ["id"] };
+  // Input only.
+  string id = 1;
+  string name = 2;
+}
+
+message GetUnexposedKeyRequest {}
+
+message GetUnexposedKeyResponse {
+  IgnoredKeyFieldItem ignored = 1;
+  InputOnlyKeyFieldItem input_only = 2;
+}
+
+service EntityKeyUnexposedService {
+  rpc Get(GetUnexposedKeyRequest) returns (GetUnexposedKeyResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "unexposedKey" }] };
+  }
+}
+
+// Entity key field is a oneof member.
+message OneofKeyItem {
+  option (graphql.object_type).federation = { key: ["id"] };
+  // Input only.
+  oneof choice {
+    string id = 1;
+    string other = 2;
+  }
+}
+
+message GetOneofKeyRequest {}
+
+message GetOneofKeyResponse {
+  OneofKeyItem item = 1;
+}
+
+service EntityKeyOneofService {
+  rpc Get(GetOneofKeyRequest) returns (GetOneofKeyResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "oneofKey" }] };
+  }
+}
+
+// Entity key on a squash_union message.
+message UnionKeyA {
+  string a = 1;
+}
+
+message UnionKeyB {
+  string b = 1;
+}
+
+message UnionKeyItem {
+  option (graphql.object_type).squash_union = true;
+  option (graphql.object_type).federation = { key: ["id"] };
+  oneof item {
+    UnionKeyA a = 1;
+    UnionKeyB b = 2;
+  }
+}
+
+message GetUnionKeyRequest {}
+
+message GetUnionKeyResponse {
+  UnionKeyItem item = 1;
+}
+
+service EntityKeyUnionService {
+  rpc Get(GetUnionKeyRequest) returns (GetUnionKeyResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "unionKey" }] };
+  }
+}
+
+// entity_resolver without batch.
+message MissingBatchItem {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+message MissingBatchRequest {
+  string id = 1;
+}
+
+message MissingBatchResponse {
+  MissingBatchItem item = 1;
+}
+
+service EntityResolverMissingBatchService {
+  rpc Resolve(MissingBatchRequest) returns (MissingBatchResponse) {
+    option (graphql.rpc) = { federation: { entity_resolver: true } };
+  }
+}
+
+// entity_resolver with batch.group.
+message GroupEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+message GroupEntityRequest {
+  repeated string ids = 1;
+}
+
+message GroupEntityResponse {
+  repeated GroupEntity items = 1;
+}
+
+service EntityResolverGroupService {
+  rpc Resolve(GroupEntityRequest) returns (GroupEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" group: true }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+// entity_resolver whose entity message has no key.
+message NoKeyEntity {
+  string id = 1;
+}
+
+message NoKeyEntityRequest {
+  repeated string ids = 1;
+}
+
+message NoKeyEntityResponse {
+  repeated NoKeyEntity items = 1;
+}
+
+service EntityResolverNoKeyService {
+  rpc Resolve(NoKeyEntityRequest) returns (NoKeyEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+// entity_resolver whose batch.entity_key differs from the entity key.
+message MismatchEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+  string other = 2;
+}
+
+message MismatchEntityRequest {
+  repeated string ids = 1;
+}
+
+message MismatchEntityResponse {
+  repeated MismatchEntity items = 1;
+}
+
+service EntityResolverKeyMismatchService {
+  rpc Resolve(MismatchEntityRequest) returns (MismatchEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "other" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+// entity_resolver request with a required field other than key_field.
+message RequiredFieldEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+message RequiredFieldEntityRequest {
+  repeated string ids = 1;
+  int32 limit = 2;
+}
+
+message RequiredFieldEntityResponse {
+  repeated RequiredFieldEntity items = 1;
+}
+
+service EntityResolverRequiredFieldService {
+  rpc Resolve(RequiredFieldEntityRequest) returns (RequiredFieldEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+// Streaming entity_resolver RPC.
+message StreamingEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+message StreamingEntityRequest {
+  repeated string ids = 1;
+}
+
+message StreamingEntityResponse {
+  repeated StreamingEntity items = 1;
+}
+
+service EntityResolverStreamingService {
+  rpc Resolve(StreamingEntityRequest) returns (stream StreamingEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+// Entity returned by a service without an entity resolver RPC.
+message OrphanEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+message GetOrphanRequest {}
+
+message GetOrphanResponse {
+  OrphanEntity item = 1;
+}
+
+service OrphanEntityService {
+  rpc Get(GetOrphanRequest) returns (GetOrphanResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "orphan", response_field: "item" }]
+    };
+  }
+}
+
+// Entity resolved by two RPCs.
+message DuplicateEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+message DuplicateEntityRequest {
+  repeated string ids = 1;
+}
+
+message DuplicateEntityResponse {
+  repeated DuplicateEntity items = 1;
+}
+
+service EntityResolverDuplicateService {
+  rpc ResolveA(DuplicateEntityRequest) returns (DuplicateEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+  rpc ResolveB(DuplicateEntityRequest) returns (DuplicateEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+// Reference missing type, key, or name.
+message MissingReferenceFields {
+  string a = 1 [(graphql.field) = {
+    federation: { reference: { key: "id", name: "user" } }
+  }];
+  string b = 2 [(graphql.field) = {
+    federation: { reference: { type: "User", name: "user2" } }
+  }];
+  string c = 3 [(graphql.field) = {
+    federation: { reference: { type: "User", key: "id" } }
+  }];
+}
+
+message GetMissingReferenceFieldsRequest {}
+
+service MissingReferenceFieldsService {
+  rpc Get(GetMissingReferenceFieldsRequest) returns (MissingReferenceFields) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "missingReference" }] };
+  }
+}
+
+// Invalid GraphQL names in a reference.
+message InvalidReferenceNames {
+  string a = 1 [(graphql.field) = {
+    federation: { reference: { type: "bad-type", key: "id", name: "good" } }
+  }];
+  string b = 2 [(graphql.field) = {
+    federation: { reference: { type: "Good", key: "bad-key", name: "good2" } }
+  }];
+  string c = 3 [(graphql.field) = {
+    federation: { reference: { type: "Good", key: "id", name: "bad-name" } }
+  }];
+}
+
+message GetInvalidReferenceNamesRequest {}
+
+service InvalidReferenceNamesService {
+  rpc Get(GetInvalidReferenceNamesRequest) returns (InvalidReferenceNames) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "invalidReference" }] };
+  }
+}
+
+// Reference field with an unsupported proto type.
+message WrongReferenceType {
+  bool active = 1 [(graphql.field) = {
+    federation: { reference: { type: "Target", key: "id", name: "target" } }
+  }];
+}
+
+message GetWrongReferenceTypeRequest {}
+
+service WrongReferenceTypeService {
+  rpc Get(GetWrongReferenceTypeRequest) returns (WrongReferenceType) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "wrongReferenceType" }] };
+  }
+}
+
+// Reference on a oneof member (the oneof is Input only so only input translation sees it).
+message OneofReference {
+  // Input only.
+  oneof choice {
+    string target_id = 1 [(graphql.field) = {
+      id: true
+      federation: { reference: { type: "OneofTarget", key: "id", name: "target" } }
+    }];
+    string label = 2;
+  }
+}
+
+message OneofReferenceRequest {
+  OneofReference filter = 1;
+}
+
+message OneofReferenceResponse {
+  string body = 1;
+}
+
+service OneofReferenceService {
+  rpc Get(OneofReferenceRequest) returns (OneofReferenceResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "oneofReference" }] };
+  }
+}
+
+// Reference on the entity's own key field.
+message OwnKeyReference {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "OwnKeyTarget", key: "id", name: "target" } }
+  }];
+  string body = 2;
+}
+
+message OwnKeyReferenceRequest {
+  OwnKeyReference item = 1;
+}
+
+message OwnKeyReferenceResponse {
+  string body = 1;
+}
+
+service OwnKeyReferenceService {
+  rpc Get(OwnKeyReferenceRequest) returns (OwnKeyReferenceResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ownKeyReference" }] };
+  }
+}
+
+// Reference target is a local object type that is not an entity.
+message TargetAuthor {
+  string id = 1;
+}
+
+message ReferenceToAuthor {
+  string id = 1;
+  string author_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "TargetAuthor", key: "id", name: "author" } }
+  }];
+}
+
+message GetTargetAuthorRequest {}
+
+message GetTargetAuthorResponse {
+  TargetAuthor author = 1;
+  ReferenceToAuthor ref = 2;
+}
+
+service ReferenceNonEntityService {
+  rpc Get(GetTargetAuthorRequest) returns (GetTargetAuthorResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "targetAuthor" }] };
+  }
+}
+
+// Reference key name does not match the local entity's key field.
+message KeyMismatchUser {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1 [(graphql.field).name = "uid"];
+  string name = 2;
+}
+
+message KeyMismatchRequest {
+  repeated string ids = 1;
+}
+
+message KeyMismatchResponse {
+  repeated KeyMismatchUser users = 1;
+}
+
+message KeyMismatchNote {
+  string id = 1;
+  string user_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "KeyMismatchUser", key: "id", name: "user" } }
+  }];
+}
+
+message GetKeyMismatchRequest {}
+
+message GetKeyMismatchResponse {
+  KeyMismatchNote note = 1;
+  KeyMismatchUser user = 2;
+}
+
+service ReferenceKeyMismatchService {
+  rpc ResolveUsers(KeyMismatchRequest) returns (KeyMismatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+  rpc Get(GetKeyMismatchRequest) returns (GetKeyMismatchResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "keyMismatch" }] };
+  }
+}
+
+// Reference proto kind does not match the local entity's key field.
+message KindMismatchUser {
+  option (graphql.object_type).federation = { key: ["id"] };
+  int32 id = 1;
+}
+
+message KindMismatchRequest {
+  repeated int32 ids = 1;
+}
+
+message KindMismatchResponse {
+  repeated KindMismatchUser users = 1;
+}
+
+message KindMismatchNote {
+  string id = 1;
+  string user_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "KindMismatchUser", key: "id", name: "user" } }
+  }];
+}
+
+message GetKindMismatchRequest {}
+
+message GetKindMismatchResponse {
+  KindMismatchNote note = 1;
+  KindMismatchUser user = 2;
+}
+
+service ReferenceKindMismatchService {
+  rpc ResolveUsers(KindMismatchRequest) returns (KindMismatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+  rpc Get(GetKindMismatchRequest) returns (GetKindMismatchResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "kindMismatch" }] };
+  }
+}
+
+// Reference target is a local entity that this service does not resolve.
+message UnresolvedUser {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+message ReferenceToUnresolved {
+  string id = 1;
+  string user_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "UnresolvedUser", key: "id", name: "user" } }
+  }];
+}
+
+message GetUnresolvedRequest {}
+
+message GetUnresolvedResponse {
+  ReferenceToUnresolved ref = 1;
+  UnresolvedUser user = 2;
+}
+
+service ReferenceUnresolvedService {
+  rpc Get(GetUnresolvedRequest) returns (GetUnresolvedResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "unresolved" }] };
+  }
+}
+
+// Parent from another subgraph without bindings.
+message NoBindingParentReview {
+  string id = 1;
+}
+
+message ListNoBindingReviewsRequest {
+  string user_id = 1;
+}
+
+message ListNoBindingReviewsResponse {
+  repeated NoBindingParentReview reviews = 1;
+}
+
+service NoBindingParentService {
+  rpc ListReviews(ListNoBindingReviewsRequest) returns (ListNoBindingReviewsResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "NoBindingUser"
+        field: "reviews"
+        response_field: "reviews"
+      }]
+    };
+  }
+}
+
+// Parent from another subgraph with multiple parent_field values in one resolver.
+message CompositeParentReview {
+  string id = 1;
+  string user_id = 2;
+  string tenant_id = 3;
+}
+
+message ListCompositeParentReviewsRequest {
+  string user_id = 1;
+  string tenant_id = 2;
+}
+
+message ListCompositeParentReviewsResponse {
+  repeated CompositeParentReview reviews = 1;
+}
+
+service CompositeBindingsService {
+  rpc ListReviews(ListCompositeParentReviewsRequest) returns (ListCompositeParentReviewsResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "CompositeParentUser"
+        field: "reviews"
+        response_field: "reviews"
+        bindings: [
+          { request_field: "user_id", parent_field: "id" },
+          { request_field: "tenant_id", parent_field: "tenantId" }
+        ]
+      }]
+    };
+  }
+}
+
+// Key name conflicts across two declarations for the same other-subgraph type.
+message ConflictNameReview {
+  string id = 1;
+}
+
+message ConflictNameRequestA {
+  string user_id = 1;
+}
+
+message ConflictNameRequestB {
+  string author_id = 1;
+}
+
+message ConflictNameResponse {
+  repeated ConflictNameReview reviews = 1;
+}
+
+service ConflictKeyNameService {
+  rpc ListA(ConflictNameRequestA) returns (ConflictNameResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ConflictNameUser"
+        field: "reviewsA"
+        response_field: "reviews"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc ListB(ConflictNameRequestB) returns (ConflictNameResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ConflictNameUser"
+        field: "reviewsB"
+        response_field: "reviews"
+        bindings: [{ request_field: "author_id", parent_field: "userId" }]
+      }]
+    };
+  }
+}
+
+// Key type conflicts across two references to the same other-subgraph type.
+message ConflictTypeHolder {
+  string id = 1;
+  string primary_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "ConflictTypeUser", key: "id", name: "primary" } }
+  }];
+  string secondary_id = 3 [(graphql.field) = {
+    federation: { reference: { type: "ConflictTypeUser", key: "id", name: "secondary" } }
+  }];
+}
+
+message GetConflictTypeHolderRequest {}
+
+message GetConflictTypeHolderResponse {
+  ConflictTypeHolder holder = 1;
+}
+
+service ConflictKeyTypeService {
+  rpc Get(GetConflictTypeHolderRequest) returns (GetConflictTypeHolderResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "conflictType", response_field: "holder" }]
+    };
+  }
+}
+
+// Reference type names collide with non-object or reserved names.
+enum CollisionStatus {
+  COLLISION_STATUS_UNSPECIFIED = 0;
+  COLLISION_STATUS_OK = 1;
+}
+
+message CollisionFilter {
+  string q = 1;
+}
+
+message CollisionUnionA {
+  string a = 1;
+}
+
+message CollisionUnionB {
+  string b = 1;
+}
+
+message CollisionUnionHolder {
+  oneof choice {
+    CollisionUnionA a = 1;
+    CollisionUnionB b = 2;
+  }
+}
+
+message CollisionReference {
+  string to_enum_id = 1 [(graphql.field) = {
+    federation: { reference: { type: "CollisionStatus", key: "id", name: "statusRef" } }
+  }];
+  string to_input_id = 2 [(graphql.field) = {
+    federation: { reference: { type: "CollisionFilterInput", key: "id", name: "inputRef" } }
+  }];
+  string to_union_id = 3 [(graphql.field) = {
+    federation: { reference: { type: "CollisionUnionHolderChoice", key: "id", name: "unionRef" } }
+  }];
+  string to_scalar_id = 4 [(graphql.field) = {
+    federation: { reference: { type: "Int64", key: "id", name: "scalarRef" } }
+  }];
+  string to_reserved_id = 5 [(graphql.field) = {
+    federation: { reference: { type: "Query", key: "id", name: "reservedRef" } }
+  }];
+}
+
+message CollisionResponse {
+  CollisionStatus status = 1;
+  CollisionUnionHolder holder = 2;
+  CollisionReference ref = 3;
+}
+
+message CollisionRequest {
+  CollisionFilter filter = 1;
+}
+
+service CollisionReferenceService {
+  rpc Get(CollisionRequest) returns (CollisionResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "collision" }] };
+  }
+}
+
+// Other-subgraph type has a field with the same name as its key field.
+message DuplicateOtherFieldReview {
+  string id = 1;
+}
+
+message ListDuplicateOtherFieldRequest {
+  string id = 1;
+}
+
+message ListDuplicateOtherFieldResponse {
+  repeated DuplicateOtherFieldReview reviews = 1;
+}
+
+service DuplicateOtherFieldService {
+  rpc List(ListDuplicateOtherFieldRequest) returns (ListDuplicateOtherFieldResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "DuplicateOtherFieldUser"
+        field: "id"
+        response_field: "reviews"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+// Parent type name is not a valid GraphQL name or is reserved.
+message InvalidParentReview {
+  string id = 1;
+}
+
+message ListInvalidParentRequest {
+  string id = 1;
+}
+
+message ListInvalidParentResponse {
+  repeated InvalidParentReview reviews = 1;
+}
+
+service InvalidOtherParentNameService {
+  rpc ListBadName(ListInvalidParentRequest) returns (ListInvalidParentResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "bad-name"
+        field: "reviews"
+        response_field: "reviews"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc ListReserved(ListInvalidParentRequest) returns (ListInvalidParentResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Subscription"
+        field: "reviews"
+        response_field: "reviews"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+// Reference name duplicates a proto field on the same object type.
+message DuplicateReferenceName {
+  string id = 1;
+  string author = 2;
+  string author_id = 3 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "DuplicateReferenceUser", key: "id", name: "author" } }
+  }];
+}
+
+message GetDuplicateReferenceRequest {}
+
+message GetDuplicateReferenceResponse {
+  DuplicateReferenceName ref = 1;
+}
+
+service DuplicateReferenceNameService {
+  rpc Get(GetDuplicateReferenceRequest) returns (GetDuplicateReferenceResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "duplicateReference", response_field: "ref" }]
+    };
+  }
+}
+
+// Binding request fields for other-subgraph keys must be single scalars outside batch RPCs.
+message OtherKeyFieldReview {
+  string id = 1;
+}
+
+message RepeatedKeyBindRequest {
+  repeated string user_ids = 1;
+}
+
+message MessageKeyBindRequest {
+  OtherKeyBindTarget target = 1;
+}
+
+message OtherKeyBindTarget {
+  string id = 1;
+}
+
+enum OtherKeyBindKind {
+  OTHER_KEY_BIND_KIND_UNSPECIFIED = 0;
+  OTHER_KEY_BIND_KIND_OK = 1;
+}
+
+message EnumKeyBindRequest {
+  OtherKeyBindKind kind = 1;
+}
+
+message ListOtherKeyReviewsResponse {
+  repeated OtherKeyFieldReview reviews = 1;
+}
+
+service OtherKeyFieldTypeService {
+  rpc ListRepeated(RepeatedKeyBindRequest) returns (ListOtherKeyReviewsResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "RepeatedKeyParent"
+        field: "reviews"
+        response_field: "reviews"
+        bindings: [{ request_field: "user_ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc ListMessage(MessageKeyBindRequest) returns (ListOtherKeyReviewsResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "MessageKeyParent"
+        field: "reviews"
+        response_field: "reviews"
+        bindings: [{ request_field: "target", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc ListEnum(EnumKeyBindRequest) returns (ListOtherKeyReviewsResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "EnumKeyParent"
+        field: "reviews"
+        response_field: "reviews"
+        bindings: [{ request_field: "kind", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+// response_field pointing to a reference field.
+message ResponseFieldReferenceResponse {
+  string id = 1;
+  string user_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "ResponseFieldReferenceUser", key: "id", name: "user" } }
+  }];
+}
+
+message GetResponseFieldReferenceRequest {}
+
+service ResponseFieldReferenceService {
+  rpc Get(GetResponseFieldReferenceRequest) returns (ResponseFieldReferenceResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "responseRef", response_field: "user_id" }]
+    };
+  }
+}
+
+// Object ignore combined with a federation key.
+message IgnoredEntity {
+  option (graphql.object_type).ignore = true;
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+message GetIgnoredEntityRequest {}
+
+message GetIgnoredEntityResponse {
+  IgnoredEntity item = 1;
+}
+
+service IgnoredEntityService {
+  rpc Get(GetIgnoredEntityRequest) returns (GetIgnoredEntityResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ignoredEntity" }] };
+  }
+}
+
+// Reference to an entity whose key declaration is invalid.
+message InvalidKeyTarget {
+  option (graphql.object_type).federation = { key: ["id", "tenant_id"] };
+  string id = 1;
+  string tenant_id = 2;
+}
+
+message ReferenceToInvalidKeyTarget {
+  string id = 1;
+  string target_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "InvalidKeyTarget", key: "id", name: "target" } }
+  }];
+}
+
+message GetInvalidKeyTargetRequest {}
+
+message GetInvalidKeyTargetResponse {
+  InvalidKeyTarget target = 1;
+  ReferenceToInvalidKeyTarget ref = 2;
+}
+
+service ReferenceInvalidTargetKeyService {
+  rpc Get(GetInvalidKeyTargetRequest) returns (GetInvalidKeyTargetResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "invalidKeyTarget" }] };
+  }
+}
+
+// Reference to an entity whose entity resolver RPC is invalid.
+message BadResolverUser {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+  string other = 2;
+}
+
+message BadResolverRequest {
+  repeated string ids = 1;
+}
+
+message BadResolverResponse {
+  repeated BadResolverUser users = 1;
+}
+
+message ReferenceToBadResolverUser {
+  string id = 1;
+  string user_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "BadResolverUser", key: "id", name: "user" } }
+  }];
+}
+
+message GetBadResolverRequest {}
+
+message GetBadResolverResponse {
+  BadResolverUser user = 1;
+  ReferenceToBadResolverUser ref = 2;
+}
+
+service ReferenceBadResolverService {
+  rpc Resolve(BadResolverRequest) returns (BadResolverResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "other" }
+      federation: { entity_resolver: true }
+    };
+  }
+  rpc Get(GetBadResolverRequest) returns (GetBadResolverResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "badResolver" }] };
+  }
+}
+
+// Reference key conflicts with a BatchGet field binding for the same type.
+message MixedKeyReview {
+  string id = 1;
+  string user_id = 2;
+}
+
+message MixedKeyBatchRequest {
+  repeated string user_ids = 1;
+}
+
+message MixedKeyBatchResponse {
+  repeated MixedKeyReview reviews = 1;
+}
+
+message MixedKeyNote {
+  string id = 1;
+  string author_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "MixedKeyUser", key: "id", name: "author" } }
+  }];
+}
+
+message GetMixedKeyNoteRequest {}
+
+message GetMixedKeyNoteResponse {
+  MixedKeyNote note = 1;
+}
+
+service MixedKeyService {
+  rpc Get(GetMixedKeyNoteRequest) returns (GetMixedKeyNoteResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "mixedKey" }] };
+  }
+  rpc BatchGet(MixedKeyBatchRequest) returns (MixedKeyBatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "user_ids" entity_field: "reviews" entity_key: "user_id" }
+      resolvers: [{
+        parent: "MixedKeyUser"
+        field: "reviews"
+        bindings: [{ request_field: "user_ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+// Entity message reached as a oneof member without an entity resolver.
+message OneofEntityMember {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+message OneofEntityOther {
+  string value = 1;
+}
+
+message OneofEntityHolder {
+  oneof item {
+    OneofEntityMember member = 1;
+    OneofEntityOther other = 2;
+  }
+}
+
+message GetOneofEntityRequest {}
+
+message GetOneofEntityResponse {
+  OneofEntityHolder holder = 1;
+}
+
+service OneofEntityMemberService {
+  rpc Get(GetOneofEntityRequest) returns (GetOneofEntityResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "oneofEntity" }] };
+  }
+}
+
+// Entity message reached as a BatchGet return value without an entity resolver.
+message BatchResultEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+message BatchResultRequest {
+  repeated string ids = 1;
+}
+
+message BatchResultResponse {
+  repeated BatchResultEntity entities = 1;
+}
+
+service BatchResultEntityService {
+  rpc BatchGet(BatchResultRequest) returns (BatchResultResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "entities" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchResultParent"
+        field: "entities"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+// Multiple entity and reference errors used to check deterministic ordering.
+message DeterminismResponse {
+  CompositeKeyItem composite = 1;
+  MissingKeyItem missing = 2;
+  TargetAuthor author = 3;
+  ReferenceToAuthor ref = 4;
+}
+
+message GetDeterminismRequest {}
+
+service DeterminismService {
+  rpc Get(GetDeterminismRequest) returns (DeterminismResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "determinism" }] };
+  }
+}

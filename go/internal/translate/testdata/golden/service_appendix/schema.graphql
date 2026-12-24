@@ -1,12 +1,15 @@
 extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0")
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
 
 type Query {
+  """Query.review"""
   review(id: ID!): Review
+  """Query.reviewsByUser and User.reviews."""
   reviewsByUser(userId: ID!, pageSize: Int): [Review!]
 }
 
 type Mutation {
+  """Mutation.createReview"""
   createReview(input: CreateReviewRequestInput!): CreateReviewResponse!
 }
 
@@ -14,10 +17,17 @@ type CreateReviewResponse {
   review: Review
 }
 
-type Review {
+type Review @key(fields: "id") {
   id: ID!
   body: String!
-  authorId: ID!
+  """Reference to the User type owned by the users service."""
+  author: User
+}
+
+type User @key(fields: "id") {
+  id: ID!
+  """Query.reviewsByUser and User.reviews."""
+  reviews(pageSize: Int): [Review!]
 }
 
 input CreateReviewRequestInput {

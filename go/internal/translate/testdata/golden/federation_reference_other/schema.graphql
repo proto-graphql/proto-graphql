@@ -1,0 +1,17 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+type Query {
+  externalReview(id: ID!): ExternalReview
+}
+
+"""Reference to a type from another subgraph."""
+type ExternalReview {
+  id: ID!
+  author: ExternalUser
+  body: String!
+}
+
+type ExternalUser @key(fields: "id", resolvable: false) {
+  id: ID!
+}

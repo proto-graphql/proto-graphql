@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.ArticleService",
+  "query": [
+    {
+      "name": "articles",
+      "type": {
+        "name": "Article",
+        "kind": "object",
+        "list": true,
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "slugs",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "list": true
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.ArticleService/GetArticles",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Article",
+      "description": "Entity resolver RPC that also exposes a Query field.",
+      "message": "translate.testdata.federation.Article",
+      "fields": [
+        {
+          "name": "slug",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "title",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "slug"
+      ],
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.federation.ArticleService/GetArticles",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.BoolKeyItem: federation key field "active" has unsupported proto type bool; use a string or 32/64-bit integer field

@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.DuplicateReferenceName: GraphQL object field name "author" is used by multiple object fields: translate.testdata.federationerrors.DuplicateReferenceName.author, translate.testdata.federationerrors.DuplicateReferenceName.author_id; set (graphql.field).name or rename the proto fields so the names are unique

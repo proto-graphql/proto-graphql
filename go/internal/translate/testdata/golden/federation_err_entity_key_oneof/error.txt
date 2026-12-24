@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.OneofKeyItem: federation key field "id" is a oneof member; move the key field out of the oneof or remove (graphql.object_type).federation.key

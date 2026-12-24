@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.InputOnlyKeyEntityService",
+  "query": [
+    {
+      "name": "inputOnlyKey",
+      "type": {
+        "name": "InputOnlyKeyResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "entity",
+          "type": {
+            "name": "InputOnlyKeyEntityInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.InputOnlyKeyEntityService/Get"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "InputOnlyKeyResponse",
+      "message": "translate.testdata.federation.InputOnlyKeyResponse",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "InputOnlyKeyEntityInput",
+      "description": "Entity key declaration on a message reached only as input is not validated as an entity.",
+      "message": "translate.testdata.federation.InputOnlyKeyEntity",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "tenantId",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 2
+        },
+        {
+          "name": "userId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "number": 3
+        }
+      ]
+    }
+  ]
+}
