@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package moreerrors.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/moreerrors/v1;moreerrorsv1";
+
+message Req {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message Resp {
+  string body = 1;
+}
+
+service MoreBadStreamService {
+  rpc Stream(stream Req) returns (Resp) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "stream" }]
+    };
+  }
+}

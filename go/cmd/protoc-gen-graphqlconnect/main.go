@@ -1,0 +1,38 @@
+// protoc-gen-graphqlconnect generates Go code that embeds the GraphQL subgraph
+// definitions of annotated proto services.
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/pluginpb"
+
+	"github.com/proto-graphql/proto-graphql/go/internal/graphqlconnectgen"
+)
+
+func main() {
+	if err := run(os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "protoc-gen-graphqlconnect:", err)
+		os.Exit(1)
+	}
+}
+
+func run(stdin io.Reader, stdout io.Writer) error {
+	in, err := io.ReadAll(stdin)
+	if err != nil {
+		return err
+	}
+	req := &pluginpb.CodeGeneratorRequest{}
+	if err := proto.Unmarshal(in, req); err != nil {
+		return err
+	}
+	out, err := proto.Marshal(graphqlconnectgen.Generate(req))
+	if err != nil {
+		return err
+	}
+	_, err = stdout.Write(out)
+	return err
+}
