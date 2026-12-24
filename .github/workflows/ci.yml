@@ -48,6 +48,19 @@ jobs:
           git diff --exit-code
         if: ${{ matrix.job == 'generate' }}
 
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: go vet ./...
+        working-directory: go
+      - run: go test ./...
+        working-directory: go
+
   verify-lockfile:
     runs-on: ubuntu-slim
     permissions:
@@ -69,6 +82,7 @@ jobs:
     runs-on: ubuntu-slim
     needs:
       - lint
+      - go
       - verify-lockfile
     permissions: {}
     if: ${{ always() }}
