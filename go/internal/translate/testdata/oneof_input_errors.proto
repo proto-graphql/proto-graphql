@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package translate.testdata.oneofinputerrors;
+
+import "graphql/schema.proto";
+
+message Entity {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1;
+  string body = 2;
+}
+
+message RequiredPickRequest {
+  repeated string ids = 1;
+
+  // Required. choose.
+  oneof pick {
+    string text = 2;
+  }
+}
+
+message RequiredPickResponse {
+  repeated Entity entities = 1;
+}
+
+service EntityResolverOneofRequiredService {
+  rpc BatchGetEntities(RequiredPickRequest) returns (RequiredPickResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "entities" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}

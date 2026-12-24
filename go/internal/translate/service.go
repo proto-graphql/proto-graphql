@@ -270,6 +270,9 @@ func (t *Translator) validateJobNames(j *resolverJob) {
 	byName := map[string][]string{}
 	for i := 0; i < j.request.Fields().Len(); i++ {
 		fd := j.request.Fields().Get(i)
+		if o := fd.ContainingOneof(); o != nil && !o.IsSynthetic() {
+			continue
+		}
 		if exclude[int32(fd.Number())] {
 			continue
 		}
@@ -279,6 +282,18 @@ func (t *Translator) validateJobNames(j *resolverJob) {
 		argName := t.fieldName(fd)
 		t.validateFieldName(argName, string(fd.FullName()))
 		byName[argName] = append(byName[argName], string(fd.FullName()))
+	}
+	for i := 0; i < j.request.Oneofs().Len(); i++ {
+		od := j.request.Oneofs().Get(i)
+		if !t.oneofExposesInput(od) {
+			continue
+		}
+		if t.oneofMembersExcluded(od, exclude) {
+			continue
+		}
+		argName := camelCase(string(od.Name()))
+		t.validateFieldName(argName, string(od.FullName()))
+		byName[argName] = append(byName[argName], string(od.FullName()))
 	}
 	names := make([]string, 0, len(byName))
 	for argName := range byName {
@@ -437,12 +452,24 @@ func (t *Translator) prepareBatchJob(j *resolverJob) bool {
 	return ok
 }
 
+func (t *Translator) oneofMembersExcluded(od protoreflect.OneofDescriptor, exclude map[int32]bool) bool {
+	for i := 0; i < od.Fields().Len(); i++ {
+		if exclude[int32(od.Fields().Get(i).Number())] {
+			return true
+		}
+	}
+	return false
+}
+
 func (t *Translator) buildArguments(j *resolverJob, exclude map[int32]bool) ([]*ir.Argument, bool) {
 	ref := string(j.method.FullName())
 	ok := true
 	var args []*ir.Argument
 	for i := 0; i < j.request.Fields().Len(); i++ {
 		fd := j.request.Fields().Get(i)
+		if o := fd.ContainingOneof(); o != nil && !o.IsSynthetic() {
+			continue
+		}
 		if exclude[int32(fd.Number())] {
 			continue
 		}
@@ -469,6 +496,41 @@ func (t *Translator) buildArguments(j *resolverJob, exclude map[int32]bool) ([]*
 			DeprecationReason: f.DeprecationReason,
 			Type:              f.Type,
 			RequestField:      f.Number,
+		})
+	}
+	squash := t.objectTypeOptions(j.request).GetSquashUnion()
+	if squash {
+		t.addInputMessage(j.request)
+	}
+	for i := 0; i < j.request.Oneofs().Len(); i++ {
+		od := j.request.Oneofs().Get(i)
+		if !t.oneofExposesInput(od) || t.oneofMembersExcluded(od, exclude) {
+			continue
+		}
+		argName := camelCase(string(od.Name()))
+		t.validateFieldName(argName, string(od.FullName()))
+		reason := t.deprecationReason(od)
+		var typeName string
+		if squash {
+			typeName = t.inputTypeName(j.request)
+		} else {
+			oneofIn := t.addOneofInputType(od, j.request)
+			if oneofIn == nil {
+				continue
+			}
+			typeName = oneofIn.Name
+		}
+		args = append(args, &ir.Argument{
+			Name:              argName,
+			Description:       description(od),
+			DeprecationReason: reason,
+			Type: ir.TypeRef{
+				Name:     typeName,
+				Kind:     ir.KindInput,
+				Nullable: reason != "" || !t.isRequiredField(od, inputNullability),
+			},
+			RequestField: 0,
+			Oneof:        string(od.Name()),
 		})
 	}
 	return args, ok

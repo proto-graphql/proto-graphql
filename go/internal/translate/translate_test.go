@@ -467,6 +467,69 @@ func TestTypesGolden(t *testing.T) {
 			outputs: []string{p + "multipleerrors.Root"},
 			wantErr: true,
 		},
+		{
+			name:    "oneof_input",
+			outputs: []string{p + "oneofinput.Nested"},
+			inputs:  []string{p + "oneofinput.Nested", p + "oneofinput.Messages"},
+		},
+		{
+			name:   "oneof_input_scalars",
+			inputs: []string{p + "oneofinput.ScalarMembers"},
+		},
+		{
+			name:    "oneof_input_member_non_null",
+			inputs:  []string{p + "oneofinput.BadMemberOption"},
+			wantErr: true,
+		},
+		{
+			name:    "oneof_input_member_required",
+			inputs:  []string{p + "oneofinput.BadMemberRequired"},
+			wantErr: true,
+		},
+		{
+			name:    "oneof_input_collision",
+			inputs:  []string{p + "oneofinput.CollisionParent", p + "oneofinput.CollisionParentChoice"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_input",
+			outputs: []string{p + "oneofinput.SquashWrapper"},
+			inputs:  []string{p + "oneofinput.SquashWrapper"},
+		},
+		{
+			name:    "squash_input_no_members",
+			inputs:  []string{p + "oneofinput.SquashNoMembersHolder"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_input_invalid_only",
+			inputs:  []string{p + "oneofinput.SquashInvalid"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_input_and_output_error_once",
+			outputs: []string{p + "oneofinput.SquashInvalid"},
+			inputs:  []string{p + "oneofinput.SquashInvalid"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_input_output_only_oneof",
+			inputs:  []string{p + "oneofinput.SquashOutputOnly"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_output_output_only_oneof",
+			outputs: []string{p + "oneofinput.SquashOutputOnly"},
+		},
+		{
+			name:    "squash_output_input_only_oneof",
+			outputs: []string{p + "oneofinput.SquashInputOnly"},
+			wantErr: true,
+		},
+		{
+			name:   "squash_input_input_only_oneof",
+			inputs: []string{p + "oneofinput.SquashInputOnly"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -555,6 +618,8 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_batch_on_query", service: svcPkg + "BatchOnQueryService"},
 		{name: "service_oneof_scalar", service: svcPkg + "OneofScalarService"},
 		{name: "service_oneof_binding", service: svcPkg + "OneofBindingService"},
+		{name: "service_oneof_input_args", service: "translate.testdata.oneofinputservices.OneofInputService"},
+		{name: "service_err_entity_resolver_oneof_required", service: "translate.testdata.oneofinputerrors.EntityResolverOneofRequiredService", wantErr: true},
 		{name: "service_mutual_fields", service: svcPkg + "MutualService"},
 		{name: "service_id_binding", service: svcPkg + "IDBindingService"},
 		{name: "service_descriptions", service: svcPkg + "DescriptionService"},
