@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "service": "translate.testdata.services.QueryService",
+  "query": [
+    {
+      "name": "searchReviews",
+      "description": "Searches reviews.",
+      "type": {
+        "name": "Review",
+        "kind": "object",
+        "list": true,
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "query",
+          "description": "Text to search for.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        },
+        {
+          "name": "limit",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "requestField": 2
+        },
+        {
+          "name": "role",
+          "type": {
+            "name": "Role",
+            "kind": "enum",
+            "nullable": true
+          },
+          "requestField": 3
+        },
+        {
+          "name": "address",
+          "type": {
+            "name": "AddressInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "requestField": 4
+        },
+        {
+          "name": "email",
+          "type": {
+            "name": "EmailInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "requestField": 5
+        },
+        {
+          "name": "phone",
+          "type": {
+            "name": "PhoneInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "requestField": 6
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.QueryService/SearchReviews",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Review",
+      "message": "translate.testdata.services.Review",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "AddressInput",
+      "message": "translate.testdata.services.Address",
+      "fields": [
+        {
+          "name": "city",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "EmailInput",
+      "message": "translate.testdata.services.Email",
+      "fields": [
+        {
+          "name": "address",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "PhoneInput",
+      "message": "translate.testdata.services.Phone",
+      "fields": [
+        {
+          "name": "number",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "Role",
+      "enum": "translate.testdata.services.Role",
+      "values": [
+        {
+          "name": "ADMIN",
+          "number": 1
+        },
+        {
+          "name": "MEMBER",
+          "number": 2
+        }
+      ],
+      "unspecified": 0
+    }
+  ]
+}

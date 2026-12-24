@@ -1,0 +1,3 @@
+translate.testdata.serviceerrors.ResponseKindErrorsService.CreateTimestamp: mutation request message google.protobuf.Timestamp becomes a GraphQL scalar type "DateTime", not an input type; remove the scalar mapping for this message or expose the RPC differently
+translate.testdata.serviceerrors.ResponseKindErrorsService.GetSquash: response message translate.testdata.serviceerrors.SquashContent becomes a GraphQL union type "SquashContent", not an object type; set resolvers.response_field to return a field of the response instead
+translate.testdata.serviceerrors.ResponseKindErrorsService.GetTimestamp: response message google.protobuf.Timestamp becomes a GraphQL scalar type "DateTime", not an object type; set resolvers.response_field to return a field of the response instead

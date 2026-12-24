@@ -1,0 +1,5 @@
+translate.testdata.serviceerrors.MapResponse.labels: map fields are not supported; replace the map with a repeated message field
+translate.testdata.serviceerrors.ResponseFieldErrorsService.EmptyResp: response message google.protobuf.Empty cannot use response_field "body"; remove response_field
+translate.testdata.serviceerrors.ResponseFieldErrorsService.Get: response message translate.testdata.serviceerrors.ResponseWithFields has no field "missing"; set resolvers.response_field to a field on the response message or remove it to return the whole response
+translate.testdata.serviceerrors.ResponseFieldErrorsService.Ignored: response field "secret" on translate.testdata.serviceerrors.ResponseWithFields is not exposed as an output field (it is ignored or Input only); choose another response_field or remove it
+translate.testdata.serviceerrors.ResponseFieldErrorsService.InputOnly: response field "input_only" on translate.testdata.serviceerrors.ResponseWithFields is not exposed as an output field (it is ignored or Input only); choose another response_field or remove it
