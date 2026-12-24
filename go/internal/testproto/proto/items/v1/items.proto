@@ -90,6 +90,7 @@ message Item {
   uint32 overflow = 40 [(graphql.field) = {output_nullability: NULLABLE}];
   float nan_value = 41 [(graphql.field) = {output_nullability: NULLABLE}];
   repeated Status statuses = 42;
+  repeated Content contents = 43;
 }
 
 message CreateItemRequest {

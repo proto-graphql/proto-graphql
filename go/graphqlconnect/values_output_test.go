@@ -396,3 +396,19 @@ func TestOutputNoopField(t *testing.T) {
 	resp := doGraphQL(t, h, `{ item(id: "noop") { details { _ } } }`, nil, nil)
 	assertJSONData(t, resp, `{"item": {"details": {"_": true}}}`)
 }
+
+func TestOutputFloat32ShortestRepresentation(t *testing.T) {
+	svc := &testService{
+		getItem: func(context.Context, *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+			return &itemsv1.GetItemResponse{Item: &itemsv1.Item{
+				Id: "f",
+				F:  0.1,
+				D:  0.1,
+				WF: wrapperspb.Float(0.1),
+			}}, nil
+		},
+	}
+	h := buildHandler(t, svc, nil, nil)
+	resp := doGraphQL(t, h, `{ item(id: "f") { f d wF } }`, nil, nil)
+	assertJSONData(t, resp, `{"item": {"f": 0.1, "d": 0.1, "wF": 0.1}}`)
+}
