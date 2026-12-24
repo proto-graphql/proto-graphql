@@ -141,6 +141,17 @@ message CreateItemRequest {
   repeated Status statuses = 37 [(graphql.field) = {
     input_nullability: NULLABLE
   }];
+  Content content = 40;
+  repeated Content contents = 41;
+}
+
+message PickItemRequest {
+  // Required. disallow unset.
+  oneof pick {
+    string text = 1;
+    Status status = 2;
+    Detail detail = 3;
+  }
 }
 
 message CreateItemResponse {
@@ -216,5 +227,17 @@ service ItemService {
   // Mutation.createItem
   rpc CreateItem(CreateItemRequest) returns (CreateItemResponse) {
     option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
+  }
+
+  // Query.pickItem
+  rpc PickItem(PickItemRequest) returns (GetItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "pickItem", response_field: "item" }]
+    };
+  }
+
+  // Mutation.pickItem
+  rpc PickItemMutation(PickItemRequest) returns (CreateItemResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "pickItem" }] };
   }
 }

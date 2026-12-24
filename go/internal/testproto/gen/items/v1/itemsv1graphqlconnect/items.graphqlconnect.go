@@ -420,24 +420,6 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "requestField": 32
         },
         {
-          "name": "email",
-          "type": {
-            "name": "EmailInput",
-            "kind": "input",
-            "nullable": true
-          },
-          "requestField": 33
-        },
-        {
-          "name": "phone",
-          "type": {
-            "name": "PhoneInput",
-            "kind": "input",
-            "nullable": true
-          },
-          "requestField": 34
-        },
-        {
           "name": "numericId",
           "type": {
             "name": "ID",
@@ -465,6 +447,34 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
             "nullable": true
           },
           "requestField": 37
+        },
+        {
+          "name": "content",
+          "type": {
+            "name": "ContentInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "requestField": 40
+        },
+        {
+          "name": "contents",
+          "type": {
+            "name": "ContentInput",
+            "kind": "input",
+            "list": true,
+            "nullable": true
+          },
+          "requestField": 41
+        },
+        {
+          "name": "contact",
+          "type": {
+            "name": "CreateItemRequestContactInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "oneof": "contact"
         }
       ],
       "source": {
@@ -514,6 +524,32 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "returnsTrue": true
         }
       }
+    },
+    {
+      "name": "pickItem",
+      "description": "Query.pickItem",
+      "type": {
+        "name": "Item",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "pick",
+          "description": "Required. disallow unset.",
+          "type": {
+            "name": "PickItemRequestPickInput",
+            "kind": "input"
+          },
+          "oneof": "pick"
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/items.v1.ItemService/PickItem",
+          "responseField": 1
+        }
+      }
     }
   ],
   "mutation": [
@@ -536,6 +572,29 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "source": {
         "rpc": {
           "procedure": "/items.v1.ItemService/CreateItem",
+          "inputArg": true
+        }
+      }
+    },
+    {
+      "name": "pickItem",
+      "description": "Mutation.pickItem",
+      "type": {
+        "name": "CreateItemResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "PickItemRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/items.v1.ItemService/PickItemMutation",
           "inputArg": true
         }
       }
@@ -1160,6 +1219,58 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
   ],
   "inputs": [
     {
+      "name": "ContentInput",
+      "message": "items.v1.Content",
+      "oneOf": true,
+      "oneof": "content",
+      "fields": [
+        {
+          "name": "money",
+          "type": {
+            "name": "MoneyInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "detail",
+          "type": {
+            "name": "DetailInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "CreateItemRequestContactInput",
+      "message": "items.v1.CreateItemRequest",
+      "oneOf": true,
+      "oneof": "contact",
+      "fields": [
+        {
+          "name": "email",
+          "type": {
+            "name": "EmailInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 33
+        },
+        {
+          "name": "phone",
+          "type": {
+            "name": "PhoneInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 34
+        }
+      ]
+    },
+    {
       "name": "CreateItemRequestInput",
       "message": "items.v1.CreateItemRequest",
       "fields": [
@@ -1454,24 +1565,6 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "number": 32
         },
         {
-          "name": "email",
-          "type": {
-            "name": "EmailInput",
-            "kind": "input",
-            "nullable": true
-          },
-          "number": 33
-        },
-        {
-          "name": "phone",
-          "type": {
-            "name": "PhoneInput",
-            "kind": "input",
-            "nullable": true
-          },
-          "number": 34
-        },
-        {
           "name": "numericId",
           "type": {
             "name": "ID",
@@ -1499,6 +1592,35 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
             "nullable": true
           },
           "number": 37
+        },
+        {
+          "name": "content",
+          "type": {
+            "name": "ContentInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 40
+        },
+        {
+          "name": "contents",
+          "type": {
+            "name": "ContentInput",
+            "kind": "input",
+            "list": true,
+            "nullable": true
+          },
+          "number": 41
+        },
+        {
+          "name": "contact",
+          "type": {
+            "name": "CreateItemRequestContactInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "contact"
         }
       ]
     },
@@ -1531,6 +1653,36 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
       ]
     },
     {
+      "name": "MoneyInput",
+      "message": "items.v1.Money",
+      "fields": [
+        {
+          "name": "currency",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "units",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "number": 2
+        },
+        {
+          "name": "nanos",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "number": 3
+        }
+      ]
+    },
+    {
       "name": "PhoneInput",
       "message": "items.v1.Phone",
       "fields": [
@@ -1541,6 +1693,58 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
             "kind": "scalar"
           },
           "number": 1
+        }
+      ]
+    },
+    {
+      "name": "PickItemRequestInput",
+      "message": "items.v1.PickItemRequest",
+      "fields": [
+        {
+          "name": "pick",
+          "description": "Required. disallow unset.",
+          "type": {
+            "name": "PickItemRequestPickInput",
+            "kind": "input"
+          },
+          "number": 0,
+          "oneof": "pick"
+        }
+      ]
+    },
+    {
+      "name": "PickItemRequestPickInput",
+      "description": "Required. disallow unset.",
+      "message": "items.v1.PickItemRequest",
+      "oneOf": true,
+      "oneof": "pick",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "status",
+          "type": {
+            "name": "Status",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "detail",
+          "type": {
+            "name": "DetailInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 3
         }
       ]
     }

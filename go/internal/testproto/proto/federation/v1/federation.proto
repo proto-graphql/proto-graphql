@@ -204,8 +204,8 @@ message BatchGetReviewsByRegionResponse {
 message ListReviewsByPickRequest {
   string review_id = 1 [(graphql.field).id = true];
   oneof pick {
-    string text = 2 [(graphql.field) = { input_nullability: NULLABLE }];
-    int32 count = 3 [(graphql.field) = { input_nullability: NULLABLE }];
+    string text = 2;
+    int32 count = 3;
   }
 }
 

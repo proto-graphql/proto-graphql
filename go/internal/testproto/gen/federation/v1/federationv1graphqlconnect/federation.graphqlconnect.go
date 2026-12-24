@@ -570,22 +570,13 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           },
           "args": [
             {
-              "name": "text",
+              "name": "pick",
               "type": {
-                "name": "String",
-                "kind": "scalar",
+                "name": "ListReviewsByPickRequestPickInput",
+                "kind": "input",
                 "nullable": true
               },
-              "requestField": 2
-            },
-            {
-              "name": "count",
-              "type": {
-                "name": "Int",
-                "kind": "scalar",
-                "nullable": true
-              },
-              "requestField": 3
+              "oneof": "pick"
             }
           ],
           "source": {
@@ -788,6 +779,34 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
         "id"
       ],
       "resolvable": true
+    }
+  ],
+  "inputs": [
+    {
+      "name": "ListReviewsByPickRequestPickInput",
+      "message": "federation.v1.ListReviewsByPickRequest",
+      "oneOf": true,
+      "oneof": "pick",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 3
+        }
+      ]
     }
   ],
   "enums": [

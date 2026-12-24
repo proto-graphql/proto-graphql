@@ -141,6 +141,7 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 		"translate.testdata.services.QueryService",
 		"translate.testdata.services.ReachableService",
 		"translate.testdata.services.UserService",
+		"translate.testdata.oneofinputservices.OneofInputService",
 	}
 	wantSet := map[string]bool{}
 	for _, name := range wantNames {

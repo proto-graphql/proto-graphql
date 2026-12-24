@@ -678,6 +678,120 @@ func TestMountAdditionalIRValidation(t *testing.T) {
 			},
 			want: "not registered",
 		},
+		{
+			name: "oneof input missing oneof",
+			mutate: func(doc *ir.Subgraph) {
+				findInput(doc, "PickItemRequestPickInput").Oneof = "missing"
+			},
+			want: "proto oneof \"missing\" is not found",
+		},
+		{
+			name: "oneof input field not member",
+			mutate: func(doc *ir.Subgraph) {
+				findInput(doc, "CreateItemRequestContactInput").Fields[0].Number = 1
+			},
+			want: "is not a member of oneof",
+		},
+		{
+			name: "oneof input field non-null",
+			mutate: func(doc *ir.Subgraph) {
+				findInput(doc, "PickItemRequestPickInput").Fields[0].Type.Nullable = false
+			},
+			want: "OneOf input field must be nullable",
+		},
+		{
+			name: "oneof input field list",
+			mutate: func(doc *ir.Subgraph) {
+				findInput(doc, "PickItemRequestPickInput").Fields[0].Type.List = true
+			},
+			want: "OneOf input field must not be a list",
+		},
+		{
+			name: "oneof field not oneof input",
+			mutate: func(doc *ir.Subgraph) {
+				f := findInputField(findInput(doc, "CreateItemRequestInput"), "contact")
+				f.Type = ir.TypeRef{Name: "DetailInput", Kind: ir.KindInput, Nullable: true}
+			},
+			want: "requires a OneOf Input Object type",
+		},
+		{
+			name: "oneof field oneof mismatch",
+			mutate: func(doc *ir.Subgraph) {
+				findInputField(findInput(doc, "CreateItemRequestInput"), "contact").Oneof = "pick"
+			},
+			want: "refers to oneof",
+		},
+		{
+			name: "oneof field list",
+			mutate: func(doc *ir.Subgraph) {
+				findInputField(findInput(doc, "CreateItemRequestInput"), "contact").Type.List = true
+			},
+			want: "requires a non-list input type",
+		},
+		{
+			name: "oneof field message mismatch",
+			mutate: func(doc *ir.Subgraph) {
+				f := findInputField(findInput(doc, "CreateItemRequestInput"), "contact")
+				f.Type.Name = "PickItemRequestPickInput"
+				f.Oneof = "pick"
+			},
+			want: "maps to message",
+		},
+		{
+			name: "oneof argument request field nonzero",
+			mutate: func(doc *ir.Subgraph) {
+				findFieldIn(doc, "query", "pickItem").Args[0].RequestField = 1
+			},
+			want: "oneof argument must have request field number 0",
+		},
+		{
+			name: "oneof argument not oneof input",
+			mutate: func(doc *ir.Subgraph) {
+				findFieldIn(doc, "query", "pickItem").Args[0].Type = ir.TypeRef{Name: "DetailInput", Kind: ir.KindInput, Nullable: true}
+			},
+			want: "requires a OneOf Input Object type",
+		},
+		{
+			name: "oneof argument list",
+			mutate: func(doc *ir.Subgraph) {
+				findFieldIn(doc, "query", "pickItem").Args[0].Type.List = true
+			},
+			want: "requires a non-list input type",
+		},
+		{
+			name: "oneof argument oneof mismatch",
+			mutate: func(doc *ir.Subgraph) {
+				findFieldIn(doc, "query", "pickItem").Args[0].Oneof = "other"
+			},
+			want: "refers to oneof",
+		},
+		{
+			name: "oneof argument message mismatch",
+			mutate: func(doc *ir.Subgraph) {
+				arg := findFieldIn(doc, "query", "pickItem").Args[0]
+				arg.Type.Name = "CreateItemRequestContactInput"
+				arg.Oneof = "contact"
+			},
+			want: "RPC request",
+		},
+		{
+			name: "duplicate oneof arguments",
+			mutate: func(doc *ir.Subgraph) {
+				f := findFieldIn(doc, "query", "pickItem")
+				dup := *f.Args[0]
+				dup.Name = "pick2"
+				f.Args = append(f.Args, &dup)
+			},
+			want: "is already used by argument",
+		},
+		{
+			name: "squash field oneof input message mismatch",
+			mutate: func(doc *ir.Subgraph) {
+				f := findInputField(findInput(doc, "CreateItemRequestInput"), "content")
+				f.Type.Name = "PickItemRequestPickInput"
+			},
+			want: "maps to message",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -689,6 +803,24 @@ func TestMountAdditionalIRValidation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func findInput(doc *ir.Subgraph, name string) *ir.Input {
+	for _, in := range doc.Inputs {
+		if in.Name == name {
+			return in
+		}
+	}
+	return nil
+}
+
+func findInputField(in *ir.Input, name string) *ir.InputField {
+	for _, f := range in.Fields {
+		if f.Name == name {
+			return f
+		}
+	}
+	return nil
 }
 
 func findFieldIn(doc *ir.Subgraph, kind, name string) *ir.Field {

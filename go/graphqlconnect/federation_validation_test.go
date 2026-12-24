@@ -351,7 +351,7 @@ func TestMountOneofBindingConflicts(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 		rpc := findField(findObject(doc, "Review"), "byPick").Source.RPC
 		rpc.Bindings = append(rpc.Bindings, &ir.Binding{RequestField: 2, ParentField: "body"})
-		requireMountErrorContains(t, mountFederationIR(t, doc), "conflicts with another member of oneof")
+		requireMountErrorContains(t, mountFederationIR(t, doc), "is still exposed as argument")
 	})
 	t.Run("two bindings share oneof", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)

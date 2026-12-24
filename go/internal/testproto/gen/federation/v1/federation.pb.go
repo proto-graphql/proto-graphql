@@ -2218,11 +2218,11 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\x05limit\x18\x02 \x01(\x05H\x00R\x05limit\x88\x01\x01B\b\n" +
 	"\x06_limit\"R\n" +
 	"\x1fBatchGetReviewsByRegionResponse\x12/\n" +
-	"\areviews\x18\x01 \x03(\v2\x15.federation.v1.ReviewR\areviews\"\x85\x01\n" +
+	"\areviews\x18\x01 \x03(\v2\x15.federation.v1.ReviewR\areviews\"u\n" +
 	"\x18ListReviewsByPickRequest\x12#\n" +
-	"\treview_id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\breviewId\x12\x1c\n" +
-	"\x04text\x18\x02 \x01(\tB\x06\u0080\x01\x02`\x01H\x00R\x04text\x12\x1e\n" +
-	"\x05count\x18\x03 \x01(\x05B\x06\u0080\x01\x02`\x01H\x00R\x05countB\x06\n" +
+	"\treview_id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\breviewId\x12\x14\n" +
+	"\x04text\x18\x02 \x01(\tH\x00R\x04text\x12\x16\n" +
+	"\x05count\x18\x03 \x01(\x05H\x00R\x05countB\x06\n" +
 	"\x04pick\"L\n" +
 	"\x19ListReviewsByPickResponse\x12/\n" +
 	"\areviews\x18\x01 \x03(\v2\x15.federation.v1.ReviewR\areviews\"<\n" +

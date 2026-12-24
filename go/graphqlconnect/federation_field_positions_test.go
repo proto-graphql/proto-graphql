@@ -3,6 +3,7 @@ package graphqlconnect_test
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -215,4 +216,35 @@ func TestMutationRootFieldCompletesDescendantsBeforeNext(t *testing.T) {
 		"a": {"item": {"id": "a", "child": {"id": "a"}}},
 		"b": {"item": {"id": "b"}}
 	}`)
+}
+
+func TestReferencesBatchPerFieldPosition(t *testing.T) {
+	svc := newTestFederationService()
+	h := buildFederationHandler(t, svc, nil)
+	resp := doGraphQL(t, h, `{
+		team(id: "t1") {
+			requiredProducts { name }
+			members { product { name } }
+		}
+	}`, nil, nil)
+	assertJSONData(t, resp, `{"team": {
+		"requiredProducts": [{"name": "p-two"}],
+		"members": [
+			{"product": {"name": "p-one"}},
+			{"product": {"name": "p-two"}}
+		]
+	}}`)
+	svc.mu.Lock()
+	defer svc.mu.Unlock()
+	if len(svc.batchProductsCalls) != 2 {
+		t.Fatalf("BatchGetProducts calls = %v, want 2 calls (one per field position)", svc.batchProductsCalls)
+	}
+	var gotCalls []string
+	for _, call := range svc.batchProductsCalls {
+		gotCalls = append(gotCalls, fmt.Sprint(call))
+	}
+	sort.Strings(gotCalls)
+	if fmt.Sprint(gotCalls) != fmt.Sprint([]string{"[1 2]", "[2]"}) {
+		t.Fatalf("BatchGetProducts calls = %v, want [1 2] and [2]", gotCalls)
+	}
 }
