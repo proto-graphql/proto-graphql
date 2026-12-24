@@ -345,3 +345,23 @@ func TestMountKeyMessageCombinationChecks(t *testing.T) {
 		requireMountErrorContains(t, mountFederationIR(t, doc), "scalar, non-list type")
 	})
 }
+
+func TestMountOneofBindingConflicts(t *testing.T) {
+	t.Run("binding and argument share oneof", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		rpc := findField(findObject(doc, "Review"), "byPick").Source.RPC
+		rpc.Bindings = append(rpc.Bindings, &ir.Binding{RequestField: 2, ParentField: "body"})
+		requireMountErrorContains(t, mountFederationIR(t, doc), "conflicts with another member of oneof")
+	})
+	t.Run("two bindings share oneof", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		field := findField(findObject(doc, "Review"), "byPick")
+		field.Args = nil
+		field.Source.RPC.Bindings = []*ir.Binding{
+			{RequestField: 1, ParentField: "id"},
+			{RequestField: 2, ParentField: "body"},
+			{RequestField: 3, ParentField: "body"},
+		}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "conflicts with another member of oneof")
+	})
+}

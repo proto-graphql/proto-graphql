@@ -102,16 +102,56 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 			t.Errorf("%s: NewHandler: %v", svc.FullName(), err)
 		}
 	}
-	if converted == 0 {
-		t.Fatal("no testdata service was converted")
-	}
-	for _, name := range []string{
-		"translate.testdata.services.OneofScalarService",
+	wantNames := []string{
+		"reviews.v1.ReviewService",
+		"translate.testdata.federation.ArticleService",
+		"translate.testdata.federation.BatchParentReviewService",
+		"translate.testdata.federation.BothReviewService",
+		"translate.testdata.federation.ExternalReviewService",
+		"translate.testdata.federation.GroupParentReviewService",
+		"translate.testdata.federation.InputOnlyKeyEntityService",
+		"translate.testdata.federation.ItemService",
+		"translate.testdata.federation.LocalCommentService",
+		"translate.testdata.federation.NoteService",
+		"translate.testdata.federation.ParentReviewService",
+		"translate.testdata.federation.ShareableService",
+		"translate.testdata.federation.SimpleFederationQueryService",
+		"translate.testdata.federation.TagService",
+		"translate.testdata.federation.TeamService",
+		"translate.testdata.services.BatchGroupService",
+		"translate.testdata.services.BatchOnQueryService",
+		"translate.testdata.services.BatchService",
+		"translate.testdata.services.DescriptionService",
+		"translate.testdata.services.EmptyMessageService",
+		"translate.testdata.services.EmptyService",
+		"translate.testdata.services.IDBindingService",
+		"translate.testdata.services.IgnoreService",
+		"translate.testdata.services.MutationService",
+		"translate.testdata.services.MutualService",
 		"translate.testdata.services.OneofBindingService",
-	} {
+		"translate.testdata.services.OneofScalarService",
+		"translate.testdata.services.QueryService",
+		"translate.testdata.services.ReachableService",
+		"translate.testdata.services.UserService",
+	}
+	wantSet := map[string]bool{}
+	for _, name := range wantNames {
+		wantSet[name] = true
+	}
+	var missing, unexpected []string
+	for _, name := range wantNames {
 		if !convertedNames[name] {
-			t.Fatalf("expected service %s to be converted", name)
+			missing = append(missing, name)
 		}
+	}
+	for name := range convertedNames {
+		if !wantSet[name] {
+			unexpected = append(unexpected, name)
+		}
+	}
+	sort.Strings(unexpected)
+	if len(missing) > 0 || len(unexpected) > 0 {
+		t.Fatalf("converted testdata services mismatch: missing=%v unexpected=%v", missing, unexpected)
 	}
 }
 
