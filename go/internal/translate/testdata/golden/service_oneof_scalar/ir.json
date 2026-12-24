@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "service": "translate.testdata.services.OneofScalarService",
+  "query": [
+    {
+      "name": "reviewByOneof",
+      "type": {
+        "name": "Review",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        },
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "requestField": 2
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.OneofScalarService/GetReview",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Review",
+      "message": "translate.testdata.services.Review",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

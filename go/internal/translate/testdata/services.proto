@@ -28,6 +28,11 @@ enum Role {
   ROLE_MEMBER = 2;
 }
 
+message IgnoredObject {
+  option (graphql.object_type).ignore = true;
+  string body = 1;
+}
+
 message SearchReviewsRequest {
   // Text to search for.
   string query = 1;
@@ -40,6 +45,8 @@ message SearchReviewsRequest {
   }
   // Output only.
   string secret = 7;
+  string hidden_by_option = 8 [(graphql.field).ignore = true];
+  IgnoredObject ignored_object = 9;
 }
 
 message SearchReviewsResponse {
@@ -135,6 +142,13 @@ service IgnoreService {
   rpc Shown(ShownRequest) returns (ShownResponse) {
     option (graphql.rpc) = {
       resolvers: [{ parent: "Query", field: "shown", response_field: "review" }]
+    };
+  }
+
+  rpc IgnoredStream(HiddenRequest) returns (stream HiddenResponse) {
+    option (graphql.rpc) = {
+      ignore: true
+      resolvers: [{ parent: "Query", field: "ignoredStream" }]
     };
   }
 }
@@ -343,6 +357,112 @@ service BatchOnQueryService {
     option (graphql.rpc) = {
       batch: {}
       resolvers: [{ parent: "Query", field: "batchReview", response_field: "review" }]
+    };
+  }
+}
+
+
+message OneofScalarRequest {
+  oneof pick {
+    string text = 1;
+    int32 count = 2;
+  }
+}
+
+message OneofScalarResponse {
+  Review review = 1;
+}
+
+service OneofScalarService {
+  rpc GetReview(OneofScalarRequest) returns (OneofScalarResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "reviewByOneof", response_field: "review" }]
+    };
+  }
+}
+
+message OneofUser {
+  string id = 1;
+}
+
+message OneofBindingRequest {
+  oneof key_choice {
+    string primary_id = 1;
+    string secondary_id = 2;
+  }
+  optional int32 limit = 3;
+}
+
+message OneofBindingResponse {
+  OneofUser user = 1;
+}
+
+service OneofBindingService {
+  rpc GetUser(OneofBindingRequest) returns (OneofBindingResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "OneofUser"
+        field: "sameUser"
+        response_field: "user"
+        bindings: [{ request_field: "primary_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message Alpha {
+  string id = 1;
+}
+
+message Beta {
+  string id = 1;
+}
+
+message MutualEmpty {}
+
+message GetBetaResponse {
+  Beta beta = 1;
+}
+
+message GetAlphaResponse {
+  Alpha alpha = 1;
+}
+
+service MutualService {
+  rpc GetBeta(MutualEmpty) returns (GetBetaResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Alpha", field: "beta", response_field: "beta" }]
+    };
+  }
+
+  rpc GetAlpha(MutualEmpty) returns (GetAlphaResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Beta", field: "alpha", response_field: "alpha" }]
+    };
+  }
+}
+
+message IDItem {
+  string id = 1;
+}
+
+message GetIDItemRequest {
+  string item_id = 1 [(graphql.field).id = true];
+}
+
+message GetIDItemResponse {
+  IDItem item = 1;
+}
+
+service IDBindingService {
+  rpc GetItem(GetIDItemRequest) returns (GetIDItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "IDItem"
+        field: "self"
+        response_field: "item"
+        bindings: [{ request_field: "item_id", parent_field: "id" }]
+      }]
     };
   }
 }

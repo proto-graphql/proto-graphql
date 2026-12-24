@@ -469,6 +469,10 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_batch_single", service: svcPkg + "BatchService"},
 		{name: "service_batch_group", service: svcPkg + "BatchGroupService"},
 		{name: "service_batch_on_query", service: svcPkg + "BatchOnQueryService"},
+		{name: "service_oneof_scalar", service: svcPkg + "OneofScalarService"},
+		{name: "service_oneof_binding", service: svcPkg + "OneofBindingService"},
+		{name: "service_mutual_fields", service: svcPkg + "MutualService"},
+		{name: "service_id_binding", service: svcPkg + "IDBindingService"},
 		{name: "service_descriptions", service: svcPkg + "DescriptionService"},
 		{name: "service_appendix", service: "reviews.v1.ReviewService"},
 		{name: "service_err_streaming", service: errPkg + "StreamingService", wantErr: true},
@@ -486,6 +490,10 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_err_federation_rpc", service: errPkg + "FederationRPCOptionService", wantErr: true},
 		{name: "service_err_federation_object", service: errPkg + "FederationObjectOptionService", wantErr: true},
 		{name: "service_err_federation_field", service: errPkg + "FederationFieldOptionService", wantErr: true},
+		{name: "service_err_ignored_input", service: errPkg + "IgnoredInputErrorsService", wantErr: true},
+		{name: "service_err_response_kind", service: errPkg + "ResponseKindErrorsService", wantErr: true},
+		{name: "service_err_oneof_binding_duplicate", service: errPkg + "DuplicateOneofBindingService", wantErr: true},
+		{name: "service_err_overlap", service: errPkg + "OverlapService", wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1,0 +1,1 @@
+translate.testdata.serviceerrors.DuplicateOneofBindingService.Get: binding request fields translate.testdata.serviceerrors.OneofBindRequest.email and translate.testdata.serviceerrors.OneofBindRequest.phone are members of the same oneof translate.testdata.serviceerrors.OneofBindRequest.contact; bind at most one member of a oneof
