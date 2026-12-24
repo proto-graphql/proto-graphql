@@ -540,6 +540,15 @@ func TestServiceGolden(t *testing.T) {
 		{name: "federation_err_other_duplicate_field", service: fedErrPkg + "DuplicateOtherFieldService", wantErr: true},
 		{name: "federation_err_other_parent_invalid_name", service: fedErrPkg + "InvalidOtherParentNameService", wantErr: true},
 		{name: "federation_err_reference_duplicate_name", service: fedErrPkg + "DuplicateReferenceNameService", wantErr: true},
+		{name: "federation_input_only_entity_key", service: fedPkg + "InputOnlyKeyEntityService"},
+		{name: "federation_err_entity_ignored", service: fedErrPkg + "IgnoredEntityService", wantErr: true},
+		{name: "federation_err_response_field_reference", service: fedErrPkg + "ResponseFieldReferenceService", wantErr: true},
+		{name: "federation_err_other_key_field_type", service: fedErrPkg + "OtherKeyFieldTypeService", wantErr: true},
+		{name: "federation_err_reference_invalid_target_key", service: fedErrPkg + "ReferenceInvalidTargetKeyService", wantErr: true},
+		{name: "federation_err_reference_bad_resolver", service: fedErrPkg + "ReferenceBadResolverService", wantErr: true},
+		{name: "federation_err_other_key_reference_batch_conflict", service: fedErrPkg + "MixedKeyService", wantErr: true},
+		{name: "federation_err_entity_oneof_member", service: fedErrPkg + "OneofEntityMemberService", wantErr: true},
+		{name: "federation_err_entity_batch_result", service: fedErrPkg + "BatchResultEntityService", wantErr: true},
 		{name: "service_err_streaming", service: errPkg + "StreamingService", wantErr: true},
 		{name: "service_err_parent_empty", service: errPkg + "ParentEmptyService", wantErr: true},
 		{name: "service_err_bindings_on_roots", service: errPkg + "BindingsOnRootsService", wantErr: true},
@@ -785,20 +794,37 @@ func TestTypesErrorsAreDeterministic(t *testing.T) {
 
 func TestServiceErrorsAreDeterministic(t *testing.T) {
 	data := compileTestdata(t)
-	svc := data.service(t, "translate.testdata.serviceerrors.BatchErrorsService")
-	var first string
-	for i := 0; i < 5; i++ {
-		_, err := translate.Service(svc, translate.Options{})
-		if err == nil {
-			t.Fatal("Service() error = nil, want error")
-		}
-		if i == 0 {
-			first = err.Error()
-			continue
-		}
-		if err.Error() != first {
-			t.Fatalf("error changed between runs:\n%s\nvs\n%s", first, err.Error())
-		}
+	cases := []struct {
+		service string
+		lines   int
+	}{
+		{service: "translate.testdata.serviceerrors.BatchErrorsService"},
+		{service: "translate.testdata.federationerrors.DeterminismService", lines: 3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.service, func(t *testing.T) {
+			svc := data.service(t, tc.service)
+			var first string
+			for i := 0; i < 5; i++ {
+				_, err := translate.Service(svc, translate.Options{})
+				if err == nil {
+					t.Fatal("Service() error = nil, want error")
+				}
+				if i == 0 {
+					first = err.Error()
+					continue
+				}
+				if err.Error() != first {
+					t.Fatalf("error changed between runs:\n%s\nvs\n%s", first, err.Error())
+				}
+			}
+			if tc.lines > 0 {
+				lines := strings.Split(first, "\n")
+				if len(lines) != tc.lines {
+					t.Fatalf("got %d error lines, want %d:\n%s", len(lines), tc.lines, first)
+				}
+			}
+		})
 	}
 }
 

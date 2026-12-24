@@ -8,7 +8,8 @@ type Query {
 """Repeated reference."""
 type Team {
   id: String!
-  members: [TeamMember!]!
+  members: [TeamMember!]
+  leads: [TeamMember!]!
 }
 
 type TeamMember @key(fields: "id", resolvable: false) {
