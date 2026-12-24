@@ -1,15 +1,6 @@
 # Generate from the repository root:
 #
 #   make generate-go
-#
-# To regenerate only the test proto files:
-#
-#   buf generate --config go/internal/testproto/buf.yaml \
-#     --template go/internal/testproto/buf.gen.yaml \
-#     --path go/internal/testproto/proto/federation/v1 \
-#     --path go/internal/testproto/proto/items/v1 \
-#     --path go/internal/testproto/proto/legacy/v1 \
-#     --path go/internal/testproto/proto/reviews/v1
 version: v2
 plugins:
   - local: ["go", "run", "-C", "go", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]

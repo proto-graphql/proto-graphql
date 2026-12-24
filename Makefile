@@ -6,10 +6,14 @@ build:
 
 .PHONY: generate-go
 generate-go:
-	buf generate --config go/internal/testproto/buf.yaml \
-		--template go/internal/testproto/buf.gen.yaml \
-		--path go/internal/testproto/proto/federation/v1 \
-		--path go/internal/testproto/proto/items/v1 \
-		--path go/internal/testproto/proto/legacy/v1 \
-		--path go/internal/testproto/proto/reviews/v1
-	buf generate --config go/examples/reviews/buf.yaml --template go/examples/reviews/buf.gen.yaml --path go/examples/reviews/proto/reviews/v1
+	rm -rf go/internal/testproto/gen go/examples/reviews/gen
+	paths=""; \
+	for dir in go/internal/testproto/proto/*/; do \
+		paths="$$paths --path $${dir%/}"; \
+	done; \
+	buf generate --config go/internal/testproto/buf.yaml --template go/internal/testproto/buf.gen.yaml $$paths
+	paths=""; \
+	for dir in go/examples/reviews/proto/*/; do \
+		paths="$$paths --path $${dir%/}"; \
+	done; \
+	buf generate --config go/examples/reviews/buf.yaml --template go/examples/reviews/buf.gen.yaml $$paths

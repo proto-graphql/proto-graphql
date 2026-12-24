@@ -78,4 +78,9 @@ jobs:
           aqua_version: "v2.30.0"
           aqua_opts: "" # Unset `-l` option
       - run: make generate-go
-      - run: git diff --exit-code
+      - run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            git diff
+            exit 1
+          fi
