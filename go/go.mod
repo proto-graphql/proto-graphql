@@ -1,5 +1,5 @@
 module github.com/proto-graphql/proto-graphql/go
 
-go 1.15
+go 1.26
 
-require google.golang.org/protobuf v1.28.1
+require google.golang.org/protobuf v1.36.12
