@@ -591,11 +591,14 @@ input ContentInput @oneOf {
 
 - request の message に oneof があれば、Query と型の field では、その oneof が引数 1 つになる。親からの受け渡しが oneof のメンバーを結ぶ場合は、その oneof の引数は出ない。
 - message の中の oneof から作る入力の field と引数の null の可否は、出力の union の field と同じに決まる。既定では null を許す。oneof に `Required` のコメントがあれば、null を許さない型になる。
-- oneof に `Output only` のコメントがあれば、その oneof は入力に出ない。`Input only` のコメントがあれば、出力に出ない。
+- message の中の oneof に `Output only` のコメントがあれば、その oneof は入力に出ない。`Input only` のコメントがあれば、出力に出ない。どちらもエラーにはならない。
 - OneOf Input Object の field（oneof のメンバー）は、null を許す型でなければならない。仕様がそう定めている。メンバーに、null を許さない指定（`(graphql.field).input_nullability` の `NON_NULL`、または `Required` のコメント）があると、コード生成のエラーになる。
 - OneOf Input Object の field を渡さないことと、`null` を渡すことは別で、`null` を渡すと誤りになる。
 - 出力の union のメンバーは、object 型になる message に限る。scalar や enum のメンバーがあると、コード生成のエラーになる。入力のメンバーには、scalar と enum も使える。
-- 入力に出るメンバーが 1 つも無い場合、message の中の oneof では、その field（引数）も OneOf Input Object も出さない。`squash_union` の message を入力に使っていれば、コード生成のエラーになる。
+- message の中の oneof に、入力に出るメンバーが 1 つも無ければ、その field（引数）も OneOf Input Object も出さない。
+- `squash_union` の message では、oneof が message の中身のすべてなので、oneof のコメントは「その message が、その向きにしか出ない」という意味になる。次の使い方は、コード生成のエラーになる。
+  - oneof に `Output only` のコメントがある message を、入力に使う。`Input only` のコメントがある message を、出力に使う。
+  - メンバーごとのコメントや ignore で、使う向きに出るメンバーが 1 つも無くなった message を、その向きに使う。
 
 subgraph のスキーマに `@oneOf` が入るので、gateway の側（composition と Router）も `@oneOf` を扱える必要がある。
 
@@ -651,7 +654,7 @@ flowchart LR
 - object 型にならない message に、キーか「共有できる」の指定がある
 - Mutation の request や、取り出しの無い response が、scalar や union になる
 - 出力の union に、出力に出るメンバーが 1 つも無い。または、enum に、GraphQL に出る値が 1 つも無い
-- 入力に使う `squash_union` の message に、入力に出るメンバーが 1 つも無い
+- `squash_union` の message を、oneof のコメント（`Input only`、`Output only`）が示す向きと逆の向きに使っている。または、使う向きに出るメンバーが 1 つも無い
 
 **mount で分かる誤り**
 
