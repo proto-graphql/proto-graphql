@@ -1,0 +1,20 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  getNothing: NoFieldsResponse!
+}
+
+type Mutation {
+  makeNothing(input: NoFieldsRequestInput!): NoFieldsResponse!
+}
+
+type NoFieldsResponse {
+  """noop field"""
+  _: Boolean
+}
+
+input NoFieldsRequestInput {
+  """noop field"""
+  _: Boolean
+}

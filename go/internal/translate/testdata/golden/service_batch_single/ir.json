@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "service": "translate.testdata.services.BatchService",
+  "query": [
+    {
+      "name": "user",
+      "type": {
+        "name": "BatchUser",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.BatchService/GetUser",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "BatchReview",
+      "message": "translate.testdata.services.BatchReview",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "userId",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "BatchUser",
+      "message": "translate.testdata.services.BatchUser",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "reviews",
+          "type": {
+            "name": "BatchReview",
+            "kind": "object",
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "limit",
+              "type": {
+                "name": "Int",
+                "kind": "scalar",
+                "nullable": true
+              },
+              "requestField": 2
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.services.BatchService/BatchGetReviews",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "batch": {
+                "keyField": 1,
+                "entityField": 1,
+                "entityKey": 2,
+                "maxBatchSize": 50
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

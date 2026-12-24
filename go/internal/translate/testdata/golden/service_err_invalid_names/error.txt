@@ -1,0 +1,3 @@
+translate.testdata.serviceerrors.BadArgRequest.a: GraphQL field name "bad-name" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; set (graphql.field).name or rename the proto field
+translate.testdata.serviceerrors.InvalidNamesService.BadField: GraphQL field name "bad-name" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; set (graphql.rpc).resolvers.field or rename the RPC
+translate.testdata.serviceerrors.InvalidNamesService.DuplicateArgs: GraphQL argument name "same" is used by multiple request fields: translate.testdata.serviceerrors.DuplicateArgsRequest.a, translate.testdata.serviceerrors.DuplicateArgsRequest.b; set (graphql.field).name or rename the proto fields so argument names are unique

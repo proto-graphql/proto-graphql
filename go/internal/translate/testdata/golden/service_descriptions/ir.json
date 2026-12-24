@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "service": "translate.testdata.services.DescriptionService",
+  "query": [
+    {
+      "name": "deprecatedThing",
+      "description": "Fetches a thing.\n The second line.",
+      "deprecationReason": "translate.testdata.services.DescriptionService.GetThing is mark as deprecated in a *.proto file.",
+      "type": {
+        "name": "Thing",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "deprecationReason": "service_descriptions.proto is mark as deprecated.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.DescriptionService/GetThing",
+          "responseField": 1
+        }
+      }
+    },
+    {
+      "name": "currentThing",
+      "type": {
+        "name": "Thing",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "deprecationReason": "service_descriptions.proto is mark as deprecated.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.DescriptionService/GetCurrentThing",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Thing",
+      "message": "translate.testdata.services.Thing",
+      "fields": [
+        {
+          "name": "body",
+          "deprecationReason": "service_descriptions.proto is mark as deprecated.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

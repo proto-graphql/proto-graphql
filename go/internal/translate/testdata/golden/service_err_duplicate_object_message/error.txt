@@ -1,0 +1,1 @@
+translate.testdata.serviceerrors.DuplicateUser: GraphQL field name "name" is defined more than once on type "DuplicateUser": translate.testdata.serviceerrors.DuplicateObjectMessageService.Get, translate.testdata.serviceerrors.DuplicateUser.name; set distinct (graphql.rpc).resolvers.field or (graphql.field).name values, or rename the RPC or proto field so the names are unique

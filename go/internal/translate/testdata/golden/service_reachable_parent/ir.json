@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "service": "translate.testdata.services.ReachableService",
+  "query": [
+    {
+      "name": "user",
+      "type": {
+        "name": "User",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.ReachableService/GetUser",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Badge",
+      "message": "translate.testdata.services.Badge",
+      "fields": [
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Profile",
+      "message": "translate.testdata.services.Profile",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "bio",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "badge",
+          "type": {
+            "name": "Badge",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.services.ReachableService/GetBadge",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "User",
+      "message": "translate.testdata.services.User",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "profile",
+          "type": {
+            "name": "Profile",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.services.ReachableService/GetProfile",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

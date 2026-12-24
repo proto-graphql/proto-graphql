@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package translate.testdata.services;
+
+import "graphql/schema.proto";
+
+// This file is deprecated.
+option deprecated = true;
+
+message Thing {
+  string body = 1;
+}
+
+message GetThingRequest {
+  string id = 1;
+}
+
+message GetThingResponse {
+  Thing thing = 1;
+}
+
+service DescriptionService {
+  option deprecated = true;
+
+  // Fetches a thing.
+  // The second line.
+  rpc GetThing(GetThingRequest) returns (GetThingResponse) {
+    option deprecated = true;
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "deprecatedThing", response_field: "thing" }]
+    };
+  }
+
+  rpc GetCurrentThing(GetThingRequest) returns (GetThingResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "currentThing", response_field: "thing" }]
+    };
+  }
+}

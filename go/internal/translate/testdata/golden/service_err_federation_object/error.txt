@@ -1,0 +1,1 @@
+translate.testdata.serviceerrors.FedUser: (graphql.object_type).federation is not supported yet; remove the federation option

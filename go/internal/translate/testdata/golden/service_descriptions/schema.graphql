@@ -1,0 +1,15 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  """
+  Fetches a thing.
+   The second line.
+  """
+  deprecatedThing(id: String @deprecated(reason: "service_descriptions.proto is mark as deprecated.")): Thing @deprecated(reason: "translate.testdata.services.DescriptionService.GetThing is mark as deprecated in a *.proto file.")
+  currentThing(id: String @deprecated(reason: "service_descriptions.proto is mark as deprecated.")): Thing
+}
+
+type Thing {
+  body: String! @deprecated(reason: "service_descriptions.proto is mark as deprecated.")
+}

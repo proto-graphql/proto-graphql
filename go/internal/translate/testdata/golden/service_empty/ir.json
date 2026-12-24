@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "service": "translate.testdata.services.EmptyService",
+  "query": [
+    {
+      "name": "ping",
+      "type": {
+        "name": "Boolean",
+        "kind": "scalar"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.EmptyService/Ping",
+          "returnsTrue": true
+        }
+      }
+    },
+    {
+      "name": "clear",
+      "type": {
+        "name": "Boolean",
+        "kind": "scalar"
+      },
+      "args": [
+        {
+          "name": "reason",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.EmptyService/Clear",
+          "returnsTrue": true
+        }
+      }
+    }
+  ],
+  "mutation": [
+    {
+      "name": "reset",
+      "type": {
+        "name": "Boolean",
+        "kind": "scalar"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.EmptyService/Reset",
+          "returnsTrue": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+translate.testdata.serviceerrors.ParentEmptyService.Get: resolver parent is empty; set parent to "Query", "Mutation", or the GraphQL name of an object type

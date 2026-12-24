@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "service": "translate.testdata.services.UserService",
+  "query": [
+    {
+      "name": "user",
+      "type": {
+        "name": "User",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.UserService/GetUser",
+          "responseField": 1
+        }
+      }
+    },
+    {
+      "name": "reviewsByUser",
+      "type": {
+        "name": "Review",
+        "kind": "object",
+        "list": true,
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "userId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        },
+        {
+          "name": "pageSize",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "requestField": 2
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.UserService/ListReviewsByUser",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Notice",
+      "message": "translate.testdata.services.Notice",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Review",
+      "message": "translate.testdata.services.Review",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "User",
+      "message": "translate.testdata.services.User",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "reviews",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "pageSize",
+              "type": {
+                "name": "Int",
+                "kind": "scalar",
+                "nullable": true
+              },
+              "requestField": 2
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.services.UserService/ListReviewsByUser",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "notices",
+          "type": {
+            "name": "Notice",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "kind",
+              "type": {
+                "name": "String",
+                "kind": "scalar"
+              },
+              "requestField": 1
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.services.UserService/GetNotice",
+              "responseField": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

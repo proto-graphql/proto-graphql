@@ -1,0 +1,3 @@
+translate.testdata.serviceerrors.StreamingService.BidiStream: streaming RPC cannot be exposed as a GraphQL field; remove (graphql.rpc).resolvers or set (graphql.rpc).ignore = true
+translate.testdata.serviceerrors.StreamingService.ClientStream: streaming RPC cannot be exposed as a GraphQL field; remove (graphql.rpc).resolvers or set (graphql.rpc).ignore = true
+translate.testdata.serviceerrors.StreamingService.ServerStream: streaming RPC cannot be exposed as a GraphQL field; remove (graphql.rpc).resolvers or set (graphql.rpc).ignore = true

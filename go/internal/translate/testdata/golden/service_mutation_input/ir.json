@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "service": "translate.testdata.services.MutationService",
+  "mutation": [
+    {
+      "name": "createReview",
+      "description": "Creates a review.",
+      "type": {
+        "name": "CreateReviewResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "CreateReviewRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.MutationService/CreateReview",
+          "inputArg": true
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "CreateReviewResponse",
+      "message": "translate.testdata.services.CreateReviewResponse",
+      "fields": [
+        {
+          "name": "review",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Review",
+      "message": "translate.testdata.services.Review",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "CreateReviewRequestInput",
+      "message": "translate.testdata.services.CreateReviewRequest",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "authorId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "number": 2
+        },
+        {
+          "name": "rating",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 3
+        }
+      ]
+    }
+  ]
+}

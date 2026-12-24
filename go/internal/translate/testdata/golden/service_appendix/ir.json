@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "service": "reviews.v1.ReviewService",
+  "query": [
+    {
+      "name": "review",
+      "type": {
+        "name": "Review",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/reviews.v1.ReviewService/GetReview",
+          "responseField": 1
+        }
+      }
+    },
+    {
+      "name": "reviewsByUser",
+      "type": {
+        "name": "Review",
+        "kind": "object",
+        "list": true,
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "userId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        },
+        {
+          "name": "pageSize",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "requestField": 2
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/reviews.v1.ReviewService/ListReviewsByUser",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "mutation": [
+    {
+      "name": "createReview",
+      "type": {
+        "name": "CreateReviewResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "CreateReviewRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/reviews.v1.ReviewService/CreateReview",
+          "inputArg": true
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "CreateReviewResponse",
+      "message": "reviews.v1.CreateReviewResponse",
+      "fields": [
+        {
+          "name": "review",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Review",
+      "message": "reviews.v1.Review",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "authorId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "CreateReviewRequestInput",
+      "message": "reviews.v1.CreateReviewRequest",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "authorId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "number": 2
+        }
+      ]
+    }
+  ]
+}

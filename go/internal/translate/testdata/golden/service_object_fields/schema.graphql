@@ -1,0 +1,23 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  user(id: ID!): User
+  reviewsByUser(userId: ID!, pageSize: Int): [Review!]
+}
+
+type Notice {
+  text: String!
+}
+
+type Review {
+  id: String!
+  body: String!
+}
+
+type User {
+  id: ID!
+  name: String!
+  reviews(pageSize: Int): [Review!]
+  notices(kind: String!): [Notice!]
+}
