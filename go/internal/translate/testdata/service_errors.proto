@@ -1,0 +1,620 @@
+syntax = "proto3";
+
+package translate.testdata.serviceerrors;
+
+import "google/protobuf/empty.proto";
+import "graphql/schema.proto";
+
+message Req {
+  string id = 1;
+}
+
+message Resp {
+  string body = 1;
+}
+
+service StreamingService {
+  rpc ClientStream(stream Req) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "clientStream" }] };
+  }
+  rpc ServerStream(Req) returns (stream Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "serverStream" }] };
+  }
+  rpc BidiStream(stream Req) returns (stream Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "bidiStream" }] };
+  }
+}
+
+service ParentEmptyService {
+  rpc Get(Req) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "" }] };
+  }
+}
+
+service BindingsOnRootsService {
+  rpc Get(Req) returns (Resp) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "get", bindings: [{ request_field: "id", parent_field: "id" }] }]
+    };
+  }
+  rpc Create(Req) returns (Resp) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Mutation", field: "create", bindings: [{ request_field: "id", parent_field: "id" }] }]
+    };
+  }
+}
+
+message BadArgRequest {
+  string a = 1 [(graphql.field).name = "bad-name"];
+}
+
+message DuplicateArgsRequest {
+  string a = 1 [(graphql.field).name = "same"];
+  string b = 2 [(graphql.field).name = "same"];
+}
+
+service InvalidNamesService {
+  rpc BadField(Req) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "bad-name" }] };
+  }
+  rpc BadArg(BadArgRequest) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "badArg" }] };
+  }
+  rpc DuplicateArgs(DuplicateArgsRequest) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "duplicateArgs" }] };
+  }
+}
+
+service DuplicateQueryService {
+  rpc First(Req) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "same" }] };
+  }
+  rpc Second(Req) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "same" }] };
+  }
+}
+
+service DuplicateMutationService {
+  rpc First(Req) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "same" }] };
+  }
+  rpc Second(Req) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "same" }] };
+  }
+}
+
+message DuplicateUser {
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetDuplicateUserRequest {
+  string user_id = 1 [(graphql.field).id = true];
+}
+
+message GetDuplicateUserResponse {
+  DuplicateUser user = 1;
+}
+
+service DuplicateObjectMessageService {
+  rpc Get(GetDuplicateUserRequest) returns (GetDuplicateUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "DuplicateUser"
+        field: "name"
+        response_field: "user"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message EmptyReq {}
+
+service DuplicateObjectRPCService {
+  rpc First(EmptyReq) returns (GetDuplicateUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "DuplicateUser", field: "reviews", response_field: "user" }]
+    };
+  }
+  rpc Second(EmptyReq) returns (GetDuplicateUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "DuplicateUser", field: "reviews", response_field: "user" }]
+    };
+  }
+}
+
+message Holder {
+  oneof contact {
+    ContactEmail email = 1;
+    ContactPhone phone = 2;
+  }
+}
+
+message ContactEmail {
+  string address = 1;
+}
+
+message ContactPhone {
+  string number = 1;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_ACTIVE = 1;
+}
+
+message Address {
+  string city = 1;
+}
+
+message HolderResponse {
+  Holder holder = 1;
+}
+
+message StatusResponse {
+  Status status = 1;
+}
+
+message SearchRequest {
+  Address address = 1;
+  string name = 2;
+  int64 big = 3;
+}
+
+message SimpleResponse {}
+
+message SearchResponse {
+  string body = 1;
+  int64 big = 2;
+}
+
+service ParentKindsService {
+  rpc GetHolder(EmptyReq) returns (HolderResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "holder", response_field: "holder" }]
+    };
+  }
+  rpc GetStatus(EmptyReq) returns (StatusResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "status", response_field: "status" }]
+    };
+  }
+  rpc Search(SearchRequest) returns (SearchResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "search", response_field: "big" }]
+    };
+  }
+  rpc BadEnum(EmptyReq) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Status", field: "badEnum" }] };
+  }
+  rpc BadInput(EmptyReq) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "AddressInput", field: "badInput" }] };
+  }
+  rpc BadUnion(EmptyReq) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "HolderContact", field: "badUnion" }] };
+  }
+  rpc BadScalar(EmptyReq) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "String", field: "badScalar" }] };
+  }
+  rpc BadCustomScalar(EmptyReq) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Int64", field: "badCustom" }] };
+  }
+  rpc BadOtherSubgraph(EmptyReq) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "OtherUser", field: "badOther" }] };
+  }
+}
+
+message SimpleResponseWithBody {
+  string body = 1;
+}
+
+message BindingUser {
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+  oneof contact {
+    BindingEmail email = 3;
+    BindingPhone phone = 4;
+  }
+}
+
+message BindingEmail {
+  string address = 1;
+}
+
+message BindingPhone {
+  string number = 1;
+}
+
+message GetBindingUserResponse {
+  BindingUser user = 1;
+}
+
+message GetBindingUserRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message IntUserRequest {
+  int32 user_id = 1;
+}
+
+message ListUserRequest {
+  repeated string user_ids = 1;
+}
+
+service BindingErrorsService {
+  rpc GetUser(GetBindingUserRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "user", response_field: "user" }]
+    };
+  }
+  rpc Extra(GetBindingUserRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "BindingUser", field: "extra", response_field: "user" }]
+    };
+  }
+  rpc MissingRequest(GetBindingUserRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BindingUser"
+        field: "missingRequest"
+        response_field: "user"
+        bindings: [{ request_field: "nope", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc MissingParent(GetBindingUserRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BindingUser"
+        field: "missingParent"
+        response_field: "user"
+        bindings: [{ request_field: "id", parent_field: "nope" }]
+      }]
+    };
+  }
+  rpc TypeMismatch(IntUserRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BindingUser"
+        field: "typeMismatch"
+        response_field: "user"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc ListMismatch(ListUserRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BindingUser"
+        field: "listMismatch"
+        response_field: "user"
+        bindings: [{ request_field: "user_ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc DuplicateBinding(GetBindingUserRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BindingUser"
+        field: "duplicateBinding"
+        response_field: "user"
+        bindings: [
+          { request_field: "id", parent_field: "id" },
+          { request_field: "id", parent_field: "id" }
+        ]
+      }]
+    };
+  }
+  rpc OneofParent(GetBindingUserRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BindingUser"
+        field: "oneofParent"
+        response_field: "user"
+        bindings: [{ request_field: "id", parent_field: "contact" }]
+      }]
+    };
+  }
+  rpc RPCFieldParent(GetBindingUserRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BindingUser"
+        field: "rpcFieldParent"
+        response_field: "user"
+        bindings: [{ request_field: "id", parent_field: "extra" }]
+      }]
+    };
+  }
+}
+
+message ResponseWithFields {
+  string secret = 1 [(graphql.field).ignore = true];
+  // Input only.
+  string input_only = 2;
+  string visible = 3;
+}
+
+service ResponseFieldErrorsService {
+  rpc Get(Req) returns (ResponseWithFields) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "missing", response_field: "missing" }]
+    };
+  }
+  rpc Ignored(Req) returns (ResponseWithFields) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "ignored", response_field: "secret" }]
+    };
+  }
+  rpc InputOnly(Req) returns (ResponseWithFields) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "inputOnly", response_field: "input_only" }]
+    };
+  }
+  rpc EmptyResp(Req) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "emptyResp", response_field: "body" }]
+    };
+  }
+}
+
+message BatchUser {
+  string id = 1;
+  string name = 2;
+  int32 rank = 3;
+  repeated string alt_ids = 4;
+}
+
+message BatchIdRequest {
+  repeated string ids = 1;
+  repeated string other = 2;
+}
+
+message BatchIntRequest {
+  repeated int32 ids = 1;
+}
+
+message BatchBoolRequest {
+  repeated bool ids = 1;
+}
+
+message BatchStringRequest {
+  string ids = 1;
+}
+
+message BatchUsersResponse {
+  repeated BatchUser users = 1;
+}
+
+message BatchUserOneResponse {
+  BatchUser users = 1;
+}
+
+message BatchNamesResponse {
+  repeated string names = 1;
+}
+
+message GetBatchUserRequest {
+  string id = 1;
+}
+
+message GetBatchUserResponse {
+  BatchUser user = 1;
+}
+
+service BatchErrorsService {
+  rpc GetUser(GetBindingUserRequest) returns (GetBindingUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "user", response_field: "user" }]
+    };
+  }
+  rpc GetBatchUser(GetBatchUserRequest) returns (GetBatchUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "batchUser", response_field: "user" }]
+    };
+  }
+  rpc MissingFields(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: {}
+      resolvers: [{
+        parent: "BatchUser"
+        field: "missingFields"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc KeyNotList(BatchStringRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "keyNotList"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc KeyNotScalar(BatchBoolRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "keyNotScalar"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc KeyMissing(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "missing" entity_field: "users" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "keyMissing"
+        bindings: [{ request_field: "missing", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc EntityNotList(BatchIdRequest) returns (BatchUserOneResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "entityNotList"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc EntityNotMessage(BatchIdRequest) returns (BatchNamesResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "names" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "entityNotMessage"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc EntityMissing(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "missing" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "entityMissing"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc EntityKeyMissing(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "missing" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "entityKeyMissing"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc EntityKeyRepeated(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "alt_ids" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "entityKeyRepeated"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc EntityKeyTypeMismatch(BatchIntRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "name" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "entityKeyTypeMismatch"
+        bindings: [{ request_field: "ids", parent_field: "rank" }]
+      }]
+    };
+  }
+  rpc BindingsMissing(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      resolvers: [{ parent: "BatchUser", field: "bindingsMissing" }]
+    };
+  }
+  rpc BindingsTwo(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "bindingsTwo"
+        bindings: [
+          { request_field: "ids", parent_field: "id" },
+          { request_field: "ids", parent_field: "id" }
+        ]
+      }]
+    };
+  }
+  rpc BindingWrongKey(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "bindingWrongKey"
+        bindings: [{ request_field: "other", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc ResponseFieldSet(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "responseFieldSet"
+        response_field: "users"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc ParentFieldList(BatchIdRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "parentFieldList"
+        bindings: [{ request_field: "ids", parent_field: "altIds" }]
+      }]
+    };
+  }
+  rpc ParentFieldTypeMismatch(BatchIntRequest) returns (BatchUsersResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "users" entity_key: "rank" }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "parentFieldTypeMismatch"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message FedReq {
+  repeated string ids = 1;
+}
+
+message FedError {
+  string id = 1;
+}
+
+message FedResp {
+  repeated FedError errors = 1;
+}
+
+service FederationRPCOptionService {
+  rpc BatchResolve(FedReq) returns (FedResp) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "errors" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+message FedUser {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1;
+}
+
+service FederationObjectOptionService {
+  rpc Get(EmptyReq) returns (FedUser) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "fedUser" }] };
+  }
+}
+
+message FedFieldUser {
+  string id = 1 [(graphql.field) = {
+    federation: { reference: { type: "OtherUser", key: "id", name: "other" } }
+  }];
+}
+
+service FederationFieldOptionService {
+  rpc Get(EmptyReq) returns (FedFieldUser) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "fedFieldUser" }] };
+  }
+}

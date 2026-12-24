@@ -1,0 +1,11 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  ping: Boolean!
+  clear(reason: String!): Boolean!
+}
+
+type Mutation {
+  reset: Boolean!
+}

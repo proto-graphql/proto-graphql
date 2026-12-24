@@ -1,0 +1,348 @@
+syntax = "proto3";
+
+package translate.testdata.services;
+
+import "google/protobuf/empty.proto";
+import "graphql/schema.proto";
+
+message Review {
+  string id = 1;
+  string body = 2;
+}
+
+message Address {
+  string city = 1;
+}
+
+message Email {
+  string address = 1;
+}
+
+message Phone {
+  string number = 1;
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_ADMIN = 1;
+  ROLE_MEMBER = 2;
+}
+
+message SearchReviewsRequest {
+  // Text to search for.
+  string query = 1;
+  optional int32 limit = 2;
+  Role role = 3;
+  Address address = 4;
+  oneof contact {
+    Email email = 5;
+    Phone phone = 6;
+  }
+  // Output only.
+  string secret = 7;
+}
+
+message SearchReviewsResponse {
+  repeated Review reviews = 1;
+}
+
+service QueryService {
+  // Searches reviews.
+  rpc SearchReviews(SearchReviewsRequest) returns (SearchReviewsResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", response_field: "reviews" }]
+    };
+  }
+}
+
+message CreateReviewRequest {
+  string body = 1;
+  string author_id = 2 [(graphql.field).id = true];
+  optional int32 rating = 3;
+}
+
+message CreateReviewResponse {
+  Review review = 1;
+}
+
+service MutationService {
+  // Creates a review.
+  rpc CreateReview(CreateReviewRequest) returns (CreateReviewResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
+  }
+}
+
+message ClearRequest {
+  string reason = 1;
+}
+
+service EmptyService {
+  rpc Ping(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ping" }] };
+  }
+
+  rpc Reset(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "reset" }] };
+  }
+
+  rpc Clear(ClearRequest) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "clear" }] };
+  }
+}
+
+message NoFieldsRequest {}
+
+message NoFieldsResponse {}
+
+service EmptyMessageService {
+  rpc GetNothing(NoFieldsRequest) returns (NoFieldsResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "getNothing" }] };
+  }
+
+  rpc MakeNothing(NoFieldsRequest) returns (NoFieldsResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "makeNothing" }] };
+  }
+}
+
+message HiddenRequest {
+  string id = 1;
+}
+
+message HiddenResponse {
+  Review review = 1;
+}
+
+message ShownRequest {
+  string id = 1;
+}
+
+message ShownResponse {
+  Review review = 1;
+}
+
+service IgnoreService {
+  rpc Hidden(HiddenRequest) returns (HiddenResponse) {
+    option (graphql.rpc) = {
+      ignore: true
+      resolvers: [{ parent: "Query", field: "hidden" }]
+    };
+  }
+
+  rpc BatchOnly(HiddenRequest) returns (HiddenResponse) {
+    option (graphql.rpc) = { batch: {} };
+  }
+
+  rpc Shown(ShownRequest) returns (ShownResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "shown", response_field: "review" }]
+    };
+  }
+}
+
+message User {
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetUserRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetUserResponse {
+  User user = 1;
+}
+
+message ListReviewsByUserRequest {
+  string user_id = 1 [(graphql.field).id = true];
+  optional int32 page_size = 2;
+}
+
+message ListReviewsByUserResponse {
+  repeated Review reviews = 1;
+}
+
+message Notice {
+  string text = 1;
+}
+
+message GetNoticeRequest {
+  string kind = 1;
+}
+
+message GetNoticeResponse {
+  repeated Notice notices = 1;
+}
+
+service UserService {
+  rpc GetUser(GetUserRequest) returns (GetUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "user", response_field: "user" }]
+    };
+  }
+
+  rpc ListReviewsByUser(ListReviewsByUserRequest) returns (ListReviewsByUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [
+        { parent: "Query", field: "reviewsByUser", response_field: "reviews" },
+        {
+          parent: "User"
+          field: "reviews"
+          response_field: "reviews"
+          bindings: [{ request_field: "user_id", parent_field: "id" }]
+        }
+      ]
+    };
+  }
+
+  rpc GetNotice(GetNoticeRequest) returns (GetNoticeResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "User", field: "notices", response_field: "notices" }]
+    };
+  }
+}
+
+message Profile {
+  string id = 1 [(graphql.field).id = true];
+  string bio = 2;
+}
+
+message GetProfileRequest {
+  string user_id = 1 [(graphql.field).id = true];
+}
+
+message GetProfileResponse {
+  Profile profile = 1;
+}
+
+message Badge {
+  string label = 1;
+}
+
+message GetBadgeRequest {
+  string user_id = 1 [(graphql.field).id = true];
+}
+
+message GetBadgeResponse {
+  Badge badge = 1;
+}
+
+service ReachableService {
+  rpc GetUser(GetUserRequest) returns (GetUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "user", response_field: "user" }]
+    };
+  }
+
+  rpc GetProfile(GetProfileRequest) returns (GetProfileResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "User"
+        field: "profile"
+        response_field: "profile"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc GetBadge(GetBadgeRequest) returns (GetBadgeResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Profile"
+        field: "badge"
+        response_field: "badge"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message BatchUser {
+  string id = 1;
+  string name = 2;
+}
+
+message GetBatchUserRequest {
+  string id = 1;
+}
+
+message GetBatchUserResponse {
+  BatchUser user = 1;
+}
+
+message BatchGetReviewsRequest {
+  repeated string user_ids = 1;
+  optional int32 limit = 2;
+}
+
+message BatchGetReviewsResponse {
+  repeated BatchReview reviews = 1;
+}
+
+message BatchReview {
+  string id = 1;
+  string user_id = 2;
+  string body = 3;
+}
+
+service BatchService {
+  rpc GetUser(GetBatchUserRequest) returns (GetBatchUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "user", response_field: "user" }]
+    };
+  }
+
+  rpc BatchGetReviews(BatchGetReviewsRequest) returns (BatchGetReviewsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "user_ids" entity_field: "reviews" entity_key: "user_id" max_batch_size: 50 }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "reviews"
+        bindings: [{ request_field: "user_ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message BatchGetUserReviewsRequest {
+  repeated string user_ids = 1;
+}
+
+message BatchGetUserReviewsResponse {
+  repeated BatchReview reviews = 1;
+}
+
+service BatchGroupService {
+  rpc GetUser(GetBatchUserRequest) returns (GetBatchUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "user", response_field: "user" }]
+    };
+  }
+
+  rpc BatchGetUserReviews(BatchGetUserReviewsRequest) returns (BatchGetUserReviewsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "user_ids" entity_field: "reviews" entity_key: "user_id" group: true }
+      resolvers: [{
+        parent: "BatchUser"
+        field: "allReviews"
+        bindings: [{ request_field: "user_ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message BatchOnQueryRequest {
+  string id = 1;
+}
+
+message BatchOnQueryResponse {
+  Review review = 1;
+}
+
+service BatchOnQueryService {
+  rpc GetBatchReview(BatchOnQueryRequest) returns (BatchOnQueryResponse) {
+    option (graphql.rpc) = {
+      batch: {}
+      resolvers: [{ parent: "Query", field: "batchReview", response_field: "review" }]
+    };
+  }
+}

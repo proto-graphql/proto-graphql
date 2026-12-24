@@ -1,0 +1,1 @@
+Mutation: GraphQL field name "same" is defined more than once on Mutation: translate.testdata.serviceerrors.DuplicateMutationService.First, translate.testdata.serviceerrors.DuplicateMutationService.Second; set distinct (graphql.rpc).resolvers.field values or rename the RPCs so field names are unique

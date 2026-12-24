@@ -38,6 +38,7 @@ enum link__Purpose { SECURITY EXECUTION }
 
 type compiled struct {
 	messages map[protoreflect.FullName]protoreflect.MessageDescriptor
+	services map[protoreflect.FullName]protoreflect.ServiceDescriptor
 }
 
 func compileTestdata(t *testing.T) *compiled {
@@ -61,7 +62,10 @@ func compileTestdata(t *testing.T) *compiled {
 	if err != nil {
 		t.Fatalf("compile testdata: %v", err)
 	}
-	c := &compiled{messages: map[protoreflect.FullName]protoreflect.MessageDescriptor{}}
+	c := &compiled{
+		messages: map[protoreflect.FullName]protoreflect.MessageDescriptor{},
+		services: map[protoreflect.FullName]protoreflect.ServiceDescriptor{},
+	}
 	seen := map[string]bool{}
 	var visit func(protoreflect.FileDescriptor)
 	visit = func(file protoreflect.FileDescriptor) {
@@ -70,6 +74,10 @@ func compileTestdata(t *testing.T) *compiled {
 		}
 		seen[file.Path()] = true
 		collectMessages(file.Messages(), c.messages)
+		for i := 0; i < file.Services().Len(); i++ {
+			svc := file.Services().Get(i)
+			c.services[svc.FullName()] = svc
+		}
 		imports := file.Imports()
 		for i := 0; i < imports.Len(); i++ {
 			imp := imports.Get(i)
@@ -123,6 +131,15 @@ func (c *compiled) message(t *testing.T, name string) protoreflect.MessageDescri
 		t.Fatalf("message %s not found in testdata", name)
 	}
 	return m
+}
+
+func (c *compiled) service(t *testing.T, name string) protoreflect.ServiceDescriptor {
+	t.Helper()
+	svc, ok := c.services[protoreflect.FullName(name)]
+	if !ok {
+		t.Fatalf("service %s not found in testdata", name)
+	}
+	return svc
 }
 
 func (c *compiled) messagesFor(t *testing.T, names []string) []protoreflect.MessageDescriptor {
@@ -432,6 +449,76 @@ func checkGoldenSDL(name, schema string) error {
 	return err
 }
 
+func TestServiceGolden(t *testing.T) {
+	data := compileTestdata(t)
+	svcPkg := "translate.testdata.services."
+	errPkg := "translate.testdata.serviceerrors."
+	cases := []struct {
+		name    string
+		service string
+		opts    translate.Options
+		wantErr bool
+	}{
+		{name: "service_query_args", service: svcPkg + "QueryService"},
+		{name: "service_mutation_input", service: svcPkg + "MutationService"},
+		{name: "service_empty", service: svcPkg + "EmptyService"},
+		{name: "service_empty_messages", service: svcPkg + "EmptyMessageService"},
+		{name: "service_ignore", service: svcPkg + "IgnoreService"},
+		{name: "service_object_fields", service: svcPkg + "UserService"},
+		{name: "service_reachable_parent", service: svcPkg + "ReachableService"},
+		{name: "service_batch_single", service: svcPkg + "BatchService"},
+		{name: "service_batch_group", service: svcPkg + "BatchGroupService"},
+		{name: "service_batch_on_query", service: svcPkg + "BatchOnQueryService"},
+		{name: "service_descriptions", service: svcPkg + "DescriptionService"},
+		{name: "service_appendix", service: "reviews.v1.ReviewService"},
+		{name: "service_err_streaming", service: errPkg + "StreamingService", wantErr: true},
+		{name: "service_err_parent_empty", service: errPkg + "ParentEmptyService", wantErr: true},
+		{name: "service_err_bindings_on_roots", service: errPkg + "BindingsOnRootsService", wantErr: true},
+		{name: "service_err_invalid_names", service: errPkg + "InvalidNamesService", wantErr: true},
+		{name: "service_err_duplicate_query", service: errPkg + "DuplicateQueryService", wantErr: true},
+		{name: "service_err_duplicate_mutation", service: errPkg + "DuplicateMutationService", wantErr: true},
+		{name: "service_err_duplicate_object_message", service: errPkg + "DuplicateObjectMessageService", wantErr: true},
+		{name: "service_err_duplicate_object_rpc", service: errPkg + "DuplicateObjectRPCService", wantErr: true},
+		{name: "service_err_parent_kinds", service: errPkg + "ParentKindsService", wantErr: true},
+		{name: "service_err_bindings", service: errPkg + "BindingErrorsService", wantErr: true},
+		{name: "service_err_response_field", service: errPkg + "ResponseFieldErrorsService", wantErr: true},
+		{name: "service_err_batch", service: errPkg + "BatchErrorsService", wantErr: true},
+		{name: "service_err_federation_rpc", service: errPkg + "FederationRPCOptionService", wantErr: true},
+		{name: "service_err_federation_object", service: errPkg + "FederationObjectOptionService", wantErr: true},
+		{name: "service_err_federation_field", service: errPkg + "FederationFieldOptionService", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			subgraph, err := translate.Service(data.service(t, tc.service), tc.opts)
+			dir := filepath.Join("testdata", "golden", tc.name)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("Service() error = nil, want error")
+				}
+				if subgraph != nil {
+					t.Fatalf("Service() subgraph = %v, want nil on error", subgraph)
+				}
+				compareGolden(t, filepath.Join(dir, "error.txt"), err.Error()+"\n")
+				return
+			}
+			if err != nil {
+				t.Fatalf("Service() error = %v", err)
+			}
+			irJSON, err := ir.Encode(subgraph)
+			if err != nil {
+				t.Fatalf("ir.Encode() error = %v", err)
+			}
+			compareGolden(t, filepath.Join(dir, "ir.json"), irJSON+"\n")
+			schema := sdl.Print(subgraph)
+			compareGolden(t, filepath.Join(dir, "schema.graphql"), schema)
+			validateGoldenSDL(t, tc.name, schema)
+			if _, err := ir.Decode(irJSON); err != nil {
+				t.Fatalf("ir.Decode() error = %v", err)
+			}
+		})
+	}
+}
+
 func TestSchemaValidationCatchesInvalidSDL(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -583,6 +670,25 @@ func TestTypesErrorsAreDeterministic(t *testing.T) {
 	for i, prefix := range wantOrder {
 		if !strings.HasPrefix(lines[i], prefix) {
 			t.Errorf("error line %d = %q, want prefix %q", i, lines[i], prefix)
+		}
+	}
+}
+
+func TestServiceErrorsAreDeterministic(t *testing.T) {
+	data := compileTestdata(t)
+	svc := data.service(t, "translate.testdata.serviceerrors.BatchErrorsService")
+	var first string
+	for i := 0; i < 5; i++ {
+		_, err := translate.Service(svc, translate.Options{})
+		if err == nil {
+			t.Fatal("Service() error = nil, want error")
+		}
+		if i == 0 {
+			first = err.Error()
+			continue
+		}
+		if err.Error() != first {
+			t.Fatalf("error changed between runs:\n%s\nvs\n%s", first, err.Error())
 		}
 	}
 }

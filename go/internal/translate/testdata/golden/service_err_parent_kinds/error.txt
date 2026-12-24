@@ -1,0 +1,6 @@
+translate.testdata.serviceerrors.ParentKindsService.BadCustomScalar: parent type "Int64" is a GraphQL scalar type, not an object type; set resolvers.parent to an object type name
+translate.testdata.serviceerrors.ParentKindsService.BadEnum: parent type "Status" is a GraphQL enum type, not an object type; set resolvers.parent to an object type name
+translate.testdata.serviceerrors.ParentKindsService.BadInput: parent type "AddressInput" is a GraphQL input type, not an object type; set resolvers.parent to an object type name
+translate.testdata.serviceerrors.ParentKindsService.BadOtherSubgraph: parent type "OtherUser" is not a reachable object type in this service; adding a field to a type from another subgraph is not supported yet; use an object type defined in this service or remove this resolver
+translate.testdata.serviceerrors.ParentKindsService.BadScalar: parent type "String" is a GraphQL scalar type, not an object type; set resolvers.parent to an object type name
+translate.testdata.serviceerrors.ParentKindsService.BadUnion: parent type "HolderContact" is a GraphQL union type, not an object type; set resolvers.parent to an object type name
