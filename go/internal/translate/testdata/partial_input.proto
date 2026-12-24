@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package translate.testdata.partial;
+
+import "graphql/schema.proto";
+
+message Partial {
+  string a = 1 [(graphql.field).partial_input_nullability = NULLABLE];
+}
+
+message NoPartial {
+  option (graphql.input_type).no_partial = true;
+
+  string b = 1;
+}
+
+message Root {
+  Partial partial = 1;
+  NoPartial no_partial = 2;
+}

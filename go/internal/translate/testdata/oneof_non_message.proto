@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package translate.testdata.oneofnonmessage;
+
+import "google/protobuf/timestamp.proto";
+
+message Bad {
+  oneof mixed {
+    int32 count = 1;
+    A member = 2;
+    Status status = 3;
+    google.protobuf.Timestamp ts = 4;
+  }
+}
+
+message A {
+  string body = 1;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_OPEN = 1;
+}

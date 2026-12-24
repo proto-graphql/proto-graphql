@@ -1,0 +1,48 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type A {
+  body: String!
+}
+
+type B {
+  imageUrl: String!
+}
+
+type Parent {
+  normal: String!
+  opt: String
+  """Required. disallow not_set."""
+  requiredOneof: ParentRequiredOneof!
+  optionalOneof: ParentOptionalOneof
+  option_2: ParentOption_2
+  line_1Text: ParentLine_1Text
+}
+
+input AInput {
+  body: String!
+}
+
+input BInput {
+  imageUrl: String!
+}
+
+input ParentInput {
+  normal: String!
+  a: AInput
+  b: BInput
+  c: AInput
+  d: BInput
+  opt: String
+  numberedOption: AInput
+  numberedMember: BInput
+}
+
+union ParentLine_1Text = B
+
+union ParentOption_2 = A
+
+union ParentOptionalOneof = A | B
+
+"""Required. disallow not_set."""
+union ParentRequiredOneof = A | B

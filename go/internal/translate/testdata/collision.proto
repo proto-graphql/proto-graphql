@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package translate.testdata.collision;
+
+import "graphql/schema.proto";
+
+message CollisionRoot {
+  First first = 1;
+  Second second = 2;
+  EnumOwner enum = 3;
+}
+
+message First {
+  option (graphql.object_type).name = "Same";
+
+  string body = 1;
+}
+
+message Second {
+  option (graphql.object_type).name = "Same";
+
+  int32 count = 1;
+}
+
+enum EnumOwner {
+  option (graphql.enum_type).name = "Same";
+
+  ENUM_OWNER_UNSPECIFIED = 0;
+  ENUM_OWNER_A = 1;
+}
+
+message OneofCollisionRoot {
+  OneofParent parent = 1;
+  OneofParentSharedPayload payload = 2;
+}
+
+message OneofParent {
+  oneof shared_payload {
+    PlainA first = 1;
+    PlainB second = 2;
+  }
+}
+
+message PlainA {
+  string body = 1;
+}
+
+message PlainB {
+  string body = 1;
+}
+
+message OneofParentSharedPayload {
+  string body = 1;
+}

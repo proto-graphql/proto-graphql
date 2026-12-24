@@ -1,0 +1,24 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type User {
+  """Required."""
+  id: ID!
+  numericId: ID!
+  ids: [ID!]!
+  unchanged: String!
+  """Required."""
+  msgId: ID!
+  nullableId: ID
+}
+
+input UserInput {
+  """Required."""
+  id: ID!
+  numericId: ID!
+  ids: [ID!]!
+  unchanged: String!
+  """Required."""
+  msgId: ID!
+  nullableId: ID
+}

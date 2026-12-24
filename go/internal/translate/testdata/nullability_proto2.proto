@@ -1,0 +1,14 @@
+syntax = "proto2";
+
+package translate.testdata.proto2;
+
+message M {
+  required string req = 1;
+  optional string opt = 2;
+  required Sub sub = 3;
+  optional Sub sub_opt = 4;
+}
+
+message Sub {
+  optional string body = 1;
+}

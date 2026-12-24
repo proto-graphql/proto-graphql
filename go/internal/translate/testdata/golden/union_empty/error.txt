@@ -1,0 +1,2 @@
+translate.testdata.unionempty.Root.empty: union "RootEmpty" has no members after removing ignored and input-only fields; keep at least one message member or ignore the whole union
+translate.testdata.unionempty.SquashEmpty: union "SquashEmpty" has no members after removing ignored and input-only fields; keep at least one message member or ignore the whole union

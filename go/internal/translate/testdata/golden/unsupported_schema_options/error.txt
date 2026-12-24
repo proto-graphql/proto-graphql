@@ -1,0 +1,2 @@
+schema_requests.proto: (graphql.schema).requests_as_inputs is not supported; remove the option or translate the request type explicitly
+schema_responses.proto: (graphql.schema).responses_as_payloads is not supported; remove the option or translate the response type explicitly

@@ -1,0 +1,24 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Parent {
+  child: ParentChild
+}
+
+type ParentChild {
+  body: String!
+  e: ParentChildChildEnum
+}
+
+input ParentChildInput {
+  body: String!
+  e: ParentChildChildEnum
+}
+
+input ParentInput {
+  child: ParentChildInput
+}
+
+enum ParentChildChildEnum {
+  A
+}

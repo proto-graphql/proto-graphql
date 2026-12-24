@@ -1,0 +1,48 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Commented {
+  """Hello description."""
+  desc: String!
+  """Required. Output only."""
+  requiredOutput: String!
+  """Output only. Required."""
+  outputRequired: String!
+  """Output only."""
+  outputOnly: String!
+  """Required. This is a sentence with detail."""
+  requiredSecondNotBehavior: String!
+  """Required.Output only."""
+  glued: String!
+  """Required. disallow not_set."""
+  reqOneof: CommentedReqOneof!
+}
+
+type Member {
+  body: String!
+}
+
+input CommentedInput {
+  """Hello description."""
+  desc: String!
+  """Required. Input only."""
+  requiredInput: String!
+  """Input only. Required."""
+  inputRequired: String!
+  """Input only."""
+  inputOnly: String!
+  """Required. Input only. Output only."""
+  thirdIgnored: String!
+  """Required. This is a sentence with detail."""
+  requiredSecondNotBehavior: String!
+  a: MemberInput
+  """Required.Output only."""
+  glued: String!
+}
+
+input MemberInput {
+  body: String!
+}
+
+"""Required. disallow not_set."""
+union CommentedReqOneof = Member

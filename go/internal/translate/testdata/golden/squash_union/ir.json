@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Member1",
+      "message": "translate.testdata.squash.Member1",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Member2",
+      "message": "translate.testdata.squash.Member2",
+      "fields": [
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Wrapper",
+      "message": "translate.testdata.squash.Wrapper",
+      "fields": [
+        {
+          "name": "content",
+          "type": {
+            "name": "Content",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "ContentInput",
+      "message": "translate.testdata.squash.Content",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "Member1Input",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "image",
+          "type": {
+            "name": "Member2Input",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "Member1Input",
+      "message": "translate.testdata.squash.Member1",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "Member2Input",
+      "message": "translate.testdata.squash.Member2",
+      "fields": [
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "WrapperInput",
+      "message": "translate.testdata.squash.Wrapper",
+      "fields": [
+        {
+          "name": "content",
+          "type": {
+            "name": "ContentInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        }
+      ]
+    }
+  ],
+  "unions": [
+    {
+      "name": "Content",
+      "message": "translate.testdata.squash.Content",
+      "oneof": "content",
+      "members": [
+        {
+          "type": "Member1",
+          "number": 1
+        },
+        {
+          "type": "Member2",
+          "number": 2
+        }
+      ]
+    }
+  ]
+}

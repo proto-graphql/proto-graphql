@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package translate.testdata.scalaroverrides;
+
+import "google/protobuf/timestamp.proto";
+
+message Overridden {
+  int64 big = 1;
+  int32 small = 2;
+  Custom custom = 3;
+  google.protobuf.Timestamp ts = 4;
+  string plain = 5;
+}
+
+message Custom {
+  string body = 1;
+}

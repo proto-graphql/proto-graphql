@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package translate.testdata.squash;
+
+import "graphql/schema.proto";
+
+message Wrapper {
+  Content content = 1;
+}
+
+message Content {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    Member1 text = 1;
+    Member2 image = 2;
+  }
+}
+
+message Member1 {
+  string body = 1;
+}
+
+message Member2 {
+  int32 count = 1;
+}

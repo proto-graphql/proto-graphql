@@ -1,0 +1,6 @@
+translate.testdata.invalidnames.BadEnum: GraphQL type name "Bad-Enum" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; set a different (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type
+translate.testdata.invalidnames.BadType: GraphQL type name "__BadType" starts with "__", which is reserved in GraphQL; set a different (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type
+translate.testdata.invalidnames.Root.bad_field: GraphQL field name "foo-bar" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; set (graphql.field).name or rename the proto field
+translate.testdata.invalidnames.Root.double_underscore_field: GraphQL field name "__hidden" starts with "__", which is reserved in GraphQL; set (graphql.field).name or rename the proto field
+translate.testdata.invalidnames.SIZE_2XL: GraphQL enum value name "2XL" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; rename the proto value so the name after prefix removal is valid
+translate.testdata.invalidnames.SIZE___BAD: GraphQL enum value name "__BAD" starts with "__", which is reserved in GraphQL; rename the proto value so the name after prefix removal is valid

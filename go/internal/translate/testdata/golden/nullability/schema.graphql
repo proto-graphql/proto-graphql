@@ -1,0 +1,60 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Msg {
+  body: String!
+}
+
+type Null {
+  """Required."""
+  reqComment: String!
+  implicitScalar: String!
+  optionalScalar: String
+  """Required."""
+  requiredMsg: Msg!
+  plainMsg: Msg
+  """Required."""
+  requiredEnum: Kind!
+  plainEnum: Kind
+  """Required."""
+  requiredScalars: [String!]!
+  optionalMsgs: [Msg!]
+  """Required."""
+  requiredMsgs: [Msg!]!
+  """Required."""
+  explicitNullable: String
+  explicitOutputNonnull: Msg!
+  explicitNonnull: String!
+  deprecatedInput: String! @deprecated(reason: "translate.testdata.nullability.Null.deprecated_input is mark as deprecated in a *.proto file.")
+}
+
+input MsgInput {
+  body: String!
+}
+
+input NullInput {
+  """Required."""
+  reqComment: String!
+  implicitScalar: String!
+  optionalScalar: String
+  """Required."""
+  requiredMsg: MsgInput!
+  plainMsg: MsgInput
+  """Required."""
+  requiredEnum: Kind!
+  plainEnum: Kind
+  """Required."""
+  requiredScalars: [String!]!
+  optionalMsgs: [MsgInput!]
+  """Required."""
+  requiredMsgs: [MsgInput!]!
+  """Required."""
+  explicitNullable: String!
+  explicitOutputNonnull: MsgInput
+  explicitNonnull: String!
+  deprecatedInput: String @deprecated(reason: "translate.testdata.nullability.Null.deprecated_input is mark as deprecated in a *.proto file.")
+}
+
+enum Kind {
+  A
+}

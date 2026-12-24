@@ -1,0 +1,1 @@
+translate.testdata.unionduplicate.Root.o: union "RootO" has multiple members of GraphQL type "Foo" (translate.testdata.unionduplicate.Root.after, translate.testdata.unionduplicate.Root.before); a union cannot contain the same type twice, which is not supported; ignore one member with (graphql.field).ignore or split the members into different types

@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Overridden",
+      "message": "translate.testdata.scalaroverrides.Overridden",
+      "fields": [
+        {
+          "name": "big",
+          "type": {
+            "name": "BigInt",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "small",
+          "type": {
+            "name": "SmallInt",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "custom",
+          "type": {
+            "name": "Date",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "ts",
+          "type": {
+            "name": "Instant",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 4
+            }
+          }
+        },
+        {
+          "name": "plain",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 5
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "OverriddenInput",
+      "message": "translate.testdata.scalaroverrides.Overridden",
+      "fields": [
+        {
+          "name": "big",
+          "type": {
+            "name": "BigInt",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "small",
+          "type": {
+            "name": "SmallInt",
+            "kind": "scalar"
+          },
+          "number": 2
+        },
+        {
+          "name": "custom",
+          "type": {
+            "name": "Date",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 3
+        },
+        {
+          "name": "ts",
+          "type": {
+            "name": "Instant",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 4
+        },
+        {
+          "name": "plain",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 5
+        }
+      ]
+    }
+  ],
+  "scalars": [
+    "BigInt",
+    "Date",
+    "Instant",
+    "SmallInt"
+  ]
+}

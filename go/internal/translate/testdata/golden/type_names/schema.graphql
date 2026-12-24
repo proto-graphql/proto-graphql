@@ -1,0 +1,58 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type ApiCustom {
+  body: String!
+}
+
+type ApiOuter {
+  inner: ApiOuterRenamedInner
+}
+
+type ApiOuterRenamedInner {
+  value: String!
+}
+
+type ApiRoot {
+  renamed: ApiCustom
+  renamedEnum: ApiCustomEnum
+  inner: ApiRootInner
+  outer: ApiOuter
+  kind: ApiRootKind
+}
+
+type ApiRootInner {
+  body: String!
+}
+
+input ApiCustomInput {
+  body: String!
+}
+
+input ApiOuterInput {
+  inner: ApiOuterRenamedInnerInput
+}
+
+input ApiOuterRenamedInnerInput {
+  value: String!
+}
+
+input ApiRootInnerInput {
+  body: String!
+}
+
+input ApiRootInput {
+  renamed: ApiCustomInput
+  renamedEnum: ApiCustomEnum
+  inner: ApiRootInnerInput
+  outer: ApiOuterInput
+  kind: ApiRootKind
+}
+
+enum ApiCustomEnum {
+  A
+}
+
+enum ApiRootKind {
+  A
+}

@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package translate.testdata.empty;
+
+import "graphql/schema.proto";
+
+message Empty {}
+
+message AllRemoved {
+  string a = 1 [(graphql.field).ignore = true];
+  string b = 2 [(graphql.field).ignore = true];
+}
+
+message ObjectEmpty {
+  // Input only.
+  string a = 1;
+  // Input only.
+  string b = 2;
+}
+
+message InputEmpty {
+  // Output only.
+  string a = 1;
+  // Output only.
+  string b = 2;
+}

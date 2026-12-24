@@ -1,0 +1,28 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type NoPartial {
+  b: String!
+}
+
+type Partial {
+  a: String!
+}
+
+type Root {
+  partial: Partial
+  noPartial: NoPartial
+}
+
+input NoPartialInput {
+  b: String!
+}
+
+input PartialInput {
+  a: String!
+}
+
+input RootInput {
+  partial: PartialInput
+  noPartial: NoPartialInput
+}
