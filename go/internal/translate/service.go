@@ -138,6 +138,7 @@ func (t *Translator) collectJobs(svc protoreflect.ServiceDescriptor) []*resolver
 		if len(resolvers) == 0 && !entityResolver {
 			continue
 		}
+		t.checkDeclaredMessages(md)
 		if md.IsStreamingClient() || md.IsStreamingServer() {
 			if len(resolvers) > 0 {
 				t.addError(ref, "%s: streaming RPC cannot be exposed as a GraphQL field; remove (graphql.rpc).resolvers or set (graphql.rpc).ignore = true", ref)
@@ -161,6 +162,28 @@ func (t *Translator) collectJobs(svc protoreflect.ServiceDescriptor) []*resolver
 		}
 	}
 	return jobs
+}
+
+// checkDeclaredMessages validates options on the request and response messages
+// of an RPC that is exposed by the service, whether or not either message
+// becomes a GraphQL type.
+func (t *Translator) checkDeclaredMessages(md protoreflect.MethodDescriptor) {
+	request := md.Input()
+	response := md.Output()
+	if t.objectTypeOptions(request).GetInterface() {
+		t.addInterfaceError(request)
+	}
+	if t.objectTypeOptions(response).GetInterface() {
+		t.addInterfaceError(response)
+	}
+	t.checkFile(request.ParentFile())
+	t.checkFile(response.ParentFile())
+	if t.isIgnoredInputType(request) {
+		t.addIgnoredRootError(request)
+	}
+	if t.isIgnoredType(response) {
+		t.addIgnoredRootError(response)
+	}
 }
 
 func procedureName(md protoreflect.MethodDescriptor) string {
@@ -316,12 +339,17 @@ func (t *Translator) prepareJob(j *resolverJob) (prepOK, returnOK bool) {
 	ref := string(j.method.FullName())
 	parent := j.resolver.GetParent()
 	ok := true
+	requestIgnored := t.isIgnoredInputType(j.request)
+	if requestIgnored {
+		t.addIgnoredRootError(j.request)
+		ok = false
+	}
 	if (parent == "Query" || parent == "Mutation") && len(j.resolver.GetBindings()) > 0 {
 		ok = false
 		t.addError(ref, "%s: resolvers.parent %q does not allow bindings; remove bindings or set parent to an object type", ref, parent)
 	}
 	if parent == "Mutation" {
-		if string(j.request.FullName()) != emptyMessageFullName {
+		if !requestIgnored && string(j.request.FullName()) != emptyMessageFullName {
 			refType, inOK := t.AddInputMessage(j.request)
 			if !inOK {
 				ok = false
@@ -337,7 +365,7 @@ func (t *Translator) prepareJob(j *resolverJob) (prepOK, returnOK bool) {
 			}
 		}
 	} else if parent == "Query" {
-		if string(j.request.FullName()) != emptyMessageFullName {
+		if !requestIgnored && string(j.request.FullName()) != emptyMessageFullName {
 			var argsOK bool
 			j.args, argsOK = t.buildArguments(j, nil)
 			if !argsOK {
@@ -347,7 +375,7 @@ func (t *Translator) prepareJob(j *resolverJob) (prepOK, returnOK bool) {
 	} else if j.opts.GetBatch() != nil {
 		prepOK = t.prepareBatchJob(j)
 		return ok && prepOK, j.returnOK
-	} else if string(j.request.FullName()) != emptyMessageFullName {
+	} else if !requestIgnored && string(j.request.FullName()) != emptyMessageFullName {
 		exclude := t.argExclusions(j)
 		var argsOK bool
 		j.args, argsOK = t.buildArguments(j, exclude)
@@ -383,7 +411,7 @@ func (t *Translator) prepareBatchJob(j *resolverJob) bool {
 	} else if b.GetKeyField() != "" && bindings[0].GetRequestField() != b.GetKeyField() {
 		report("%s: binding request_field %q must equal batch.key_field %q; set the binding request_field to batch.key_field", ref, bindings[0].GetRequestField(), b.GetKeyField())
 	}
-	if string(j.request.FullName()) != emptyMessageFullName {
+	if !t.isIgnoredInputType(j.request) && string(j.request.FullName()) != emptyMessageFullName {
 		var argsOK bool
 		j.args, argsOK = t.buildArguments(j, t.argExclusions(j))
 		if !argsOK {
@@ -450,6 +478,10 @@ func (t *Translator) buildArguments(j *resolverJob, exclude map[int32]bool) ([]*
 
 func (t *Translator) resolveResponse(j *resolverJob) (ir.TypeRef, int32, bool, bool) {
 	ref := string(j.method.FullName())
+	if t.isIgnoredType(j.response) {
+		t.addIgnoredRootError(j.response)
+		return ir.TypeRef{}, 0, false, false
+	}
 	responseField := j.resolver.GetResponseField()
 	if string(j.response.FullName()) == emptyMessageFullName {
 		if responseField != "" {
@@ -476,11 +508,7 @@ func (t *Translator) resolveResponse(j *resolverJob) (ir.TypeRef, int32, bool, b
 			t.addError(ref, "%s: response_field %q on %s refers to a field with (graphql.field).federation.reference, which is not supported as response_field; remove response_field to return the whole response", ref, responseField, j.response.FullName())
 			return ir.TypeRef{}, 0, false, false
 		}
-		if t.fieldOptions(fd).GetSkipResolver() {
-			t.addSkipResolverError(fd)
-			return ir.TypeRef{}, 0, false, false
-		}
-		f, ok := t.AddOutputField(fd)
+		f, ok := t.addOutputField(fd, true)
 		if !ok {
 			t.addError(ref, "%s: response field %q on %s cannot be translated as an output field; choose another response_field or remove it", ref, responseField, j.response.FullName())
 			return ir.TypeRef{}, 0, false, false

@@ -2,10 +2,20 @@ syntax = "proto3";
 
 package translate.testdata.ignorefile;
 
+import "google/protobuf/empty.proto";
 import "graphql/schema.proto";
 
 option (graphql.schema).ignore = true;
 
 message IgnoredByFile {
   string body = 1;
+}
+
+service IgnoredFileService {
+  rpc Get(IgnoredByFile) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get" }] };
+  }
+  rpc Create(IgnoredByFile) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "create" }] };
+  }
 }

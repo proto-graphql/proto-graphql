@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "service": "translate.testdata.schemaignorereqresp.NormalService",
+  "query": [
+    {
+      "name": "normal",
+      "type": {
+        "name": "GetNormalResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.schemaignorereqresp.NormalService/GetNormal"
+        }
+      }
+    }
+  ],
+  "mutation": [
+    {
+      "name": "createNormal",
+      "type": {
+        "name": "CreateNormalResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "CreateNormalRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.schemaignorereqresp.NormalService/CreateNormal",
+          "inputArg": true
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "CreateNormalResponse",
+      "message": "translate.testdata.schemaignorereqresp.CreateNormalResponse",
+      "fields": [
+        {
+          "name": "normal",
+          "type": {
+            "name": "Normal",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "GetNormalResponse",
+      "message": "translate.testdata.schemaignorereqresp.GetNormalResponse",
+      "fields": [
+        {
+          "name": "normal",
+          "type": {
+            "name": "Normal",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Normal",
+      "message": "translate.testdata.schemaignorereqresp.Normal",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "CreateNormalRequestInput",
+      "message": "translate.testdata.schemaignorereqresp.CreateNormalRequest",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package translate.testdata.batchfields;
+
+import "graphql/schema.proto";
+
+message BatchItem {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+}
+
+message KeyRequest {
+  repeated string ids = 1 [(graphql.field).id = true];
+}
+
+message KeyIgnoredRequest {
+  repeated string ids = 1 [(graphql.field) = { id: true ignore: true }];
+}
+
+message KeyOutputOnlyRequest {
+  // Output only.
+  repeated string ids = 1 [(graphql.field).id = true];
+}
+
+message OkResponse {
+  repeated BatchItem items = 1;
+}
+
+message IgnoredEntityResponse {
+  repeated BatchItem items = 1 [(graphql.field).ignore = true];
+}
+
+message InputOnlyEntityResponse {
+  // Input only.
+  repeated BatchItem items = 1;
+}
+
+service BatchKeyIgnoredService {
+  rpc Resolve(KeyIgnoredRequest) returns (OkResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+service BatchKeyOutputOnlyService {
+  rpc Resolve(KeyOutputOnlyRequest) returns (OkResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+service BatchEntityIgnoredService {
+  rpc Resolve(KeyRequest) returns (IgnoredEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+service BatchEntityInputOnlyService {
+  rpc Resolve(KeyRequest) returns (InputOnlyEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}

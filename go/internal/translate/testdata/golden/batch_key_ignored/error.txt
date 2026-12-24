@@ -1,0 +1,1 @@
+translate.testdata.batchfields.BatchKeyIgnoredService.Resolve: batch.key_field "ids" on translate.testdata.batchfields.KeyIgnoredRequest must be an input field; remove the ignore or Output only behavior from the field

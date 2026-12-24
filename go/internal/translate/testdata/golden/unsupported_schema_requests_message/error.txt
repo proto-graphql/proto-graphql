@@ -1,0 +1,1 @@
+schema_requests.proto: (graphql.schema).requests_as_inputs is not supported; remove the option or translate the request type explicitly

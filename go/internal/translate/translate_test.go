@@ -407,6 +407,34 @@ func TestTypesGolden(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "skip_resolver_single_oneof_member",
+			outputs: []string{p + "skipresolver.SingleOneofRoot"},
+			wantErr: true,
+		},
+		{
+			name:    "skip_resolver_entity_key_field",
+			outputs: []string{p + "skipresolver.EntityKeyRoot"},
+			wantErr: true,
+		},
+		{
+			name:    "union_member_options",
+			outputs: []string{p + "unionmemberoptions.UnionMemberRoot"},
+		},
+		{
+			name:   "shareable_input_only",
+			inputs: []string{p + "shareableoptions.InputOnlyShareable"},
+		},
+		{
+			name:    "shareable_squash_union",
+			outputs: []string{p + "shareableoptions.SquashShareableRoot"},
+			wantErr: true,
+		},
+		{
+			name:    "shareable_ignored",
+			outputs: []string{p + "shareableoptions.ShareableRoot"},
+			wantErr: true,
+		},
+		{
 			name:    "enum_empty",
 			outputs: []string{p + "enumempty.Root"},
 			inputs:  []string{p + "enumempty.Root"},
@@ -599,6 +627,23 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_err_overlap", service: errPkg + "OverlapService", wantErr: true},
 		{name: "skip_resolver_response_field", service: "translate.testdata.skipresolver.ResponseFieldSkipService", wantErr: true},
 		{name: "skip_resolver_batch_entity_field", service: "translate.testdata.skipresolver.BatchEntitySkipService", wantErr: true},
+		{name: "skip_resolver_bound_field", service: "translate.testdata.skipresolver.BoundFieldSkipService", wantErr: true},
+		{name: "unsupported_interface_request", service: "translate.testdata.interface.InterfaceRequestService", wantErr: true},
+		{name: "unsupported_interface_response", service: "translate.testdata.interface.InterfaceResponseService", wantErr: true},
+		{name: "unsupported_schema_requests_message", service: "translate.testdata.schemarequests.RequestService", wantErr: true},
+		{name: "unsupported_schema_responses_message", service: "translate.testdata.schemaresponses.ResponseService", wantErr: true},
+		{name: "ignored_object_query_request", service: "translate.testdata.ignoredrequests.ObjectIgnoredQueryService", wantErr: true},
+		{name: "ignored_object_mutation_request", service: "translate.testdata.ignoredrequests.ObjectIgnoredMutationService", wantErr: true},
+		{name: "ignored_object_parent_field_request", service: "translate.testdata.ignoredrequests.ObjectIgnoredParentFieldService", wantErr: true},
+		{name: "ignored_schema_request", service: "translate.testdata.ignorefile.IgnoredFileService", wantErr: true},
+		{name: "ignored_input_query_request", service: "translate.testdata.ignoredrequests.InputIgnoredQueryService", wantErr: true},
+		{name: "ignored_response_field", service: "translate.testdata.ignoredrequests.IgnoredResponseFieldService", wantErr: true},
+		{name: "ignored_response_whole", service: "translate.testdata.ignoredrequests.IgnoredResponseWholeService", wantErr: true},
+		{name: "batch_key_ignored", service: "translate.testdata.batchfields.BatchKeyIgnoredService", wantErr: true},
+		{name: "batch_key_output_only", service: "translate.testdata.batchfields.BatchKeyOutputOnlyService", wantErr: true},
+		{name: "batch_entity_ignored", service: "translate.testdata.batchfields.BatchEntityIgnoredService", wantErr: true},
+		{name: "batch_entity_input_only", service: "translate.testdata.batchfields.BatchEntityInputOnlyService", wantErr: true},
+		{name: "service_schema_ignore_reqresp", service: "translate.testdata.schemaignorereqresp.NormalService"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -629,6 +674,34 @@ func TestServiceGolden(t *testing.T) {
 				t.Fatalf("ir.Decode() error = %v", err)
 			}
 		})
+	}
+}
+
+func TestIgnoreRequestsResponsesDoesNotChangeOutput(t *testing.T) {
+	data := compileTestdata(t)
+	withOption, err := translate.Service(data.service(t, "translate.testdata.schemaignorereqresp.NormalService"), translate.Options{})
+	if err != nil {
+		t.Fatalf("Service(ignore_requests/responses) error = %v", err)
+	}
+	withoutOption, err := translate.Service(data.service(t, "translate.testdata.schemakeepreqresp.NormalService"), translate.Options{})
+	if err != nil {
+		t.Fatalf("Service(no ignore_requests/responses) error = %v", err)
+	}
+	if got, want := sdl.Print(withOption), sdl.Print(withoutOption); got != want {
+		t.Fatalf("SDL with ignore_requests/responses differs:\ngot:\n%s\nwant:\n%s", got, want)
+	}
+	gotIR, err := ir.Encode(withOption)
+	if err != nil {
+		t.Fatalf("ir.Encode(with option) error = %v", err)
+	}
+	wantIR, err := ir.Encode(withoutOption)
+	if err != nil {
+		t.Fatalf("ir.Encode(without option) error = %v", err)
+	}
+	gotNorm := strings.ReplaceAll(string(gotIR), "translate.testdata.schemaignorereqresp", "translate.testdata.normalized")
+	wantNorm := strings.ReplaceAll(string(wantIR), "translate.testdata.schemakeepreqresp", "translate.testdata.normalized")
+	if gotNorm != wantNorm {
+		t.Fatalf("IR with ignore_requests/responses differs:\ngot:\n%s\nwant:\n%s", gotNorm, wantNorm)
 	}
 }
 

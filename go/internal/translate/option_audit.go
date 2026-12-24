@@ -33,33 +33,33 @@ func (e optionAuditEntry) key() string {
 var optionAuditTable = []optionAuditEntry{
 	// GraphqlSchemaOptions
 	{message: "graphql.GraphqlSchemaOptions", field: "type_prefix", handling: optionHandlingUsed, note: "Prefixes generated GraphQL type names."},
-	{message: "graphql.GraphqlSchemaOptions", field: "ignore_requests", handling: optionHandlingNoop, note: "Only types reachable from the service declarations are emitted, so ignoring request messages cannot change the output."},
-	{message: "graphql.GraphqlSchemaOptions", field: "ignore_responses", handling: optionHandlingNoop, note: "Only types reachable from the service declarations are emitted, so ignoring response messages cannot change the output."},
-	{message: "graphql.GraphqlSchemaOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the types declared in the proto file from the output."},
-	{message: "graphql.GraphqlSchemaOptions", field: "requests_as_inputs", handling: optionHandlingError, note: "Rejected because renaming request messages to input types is not supported; remove the option or translate the request type explicitly."},
-	{message: "graphql.GraphqlSchemaOptions", field: "responses_as_payloads", handling: optionHandlingError, note: "Rejected because renaming response messages to payload types is not supported; remove the option or translate the response type explicitly."},
+	{message: "graphql.GraphqlSchemaOptions", field: "ignore_requests", handling: optionHandlingNoop, note: "Request messages are not suppressed by this option: fields of a declared RPC request still become arguments or input types, and only types reachable from the service declarations are emitted."},
+	{message: "graphql.GraphqlSchemaOptions", field: "ignore_responses", handling: optionHandlingNoop, note: "Response messages are not suppressed by this option: fields of a declared RPC response still become output types or response fields, and only types reachable from the service declarations are emitted."},
+	{message: "graphql.GraphqlSchemaOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the types declared in the proto file from the output; a declared RPC request or response message in the file is rejected as a translation root."},
+	{message: "graphql.GraphqlSchemaOptions", field: "requests_as_inputs", handling: optionHandlingError, note: "Rejected because renaming request messages to input types is not supported; checked on translated types and on declared RPC request and response messages. Remove the option or translate the request type explicitly."},
+	{message: "graphql.GraphqlSchemaOptions", field: "responses_as_payloads", handling: optionHandlingError, note: "Rejected because renaming response messages to payload types is not supported; checked on translated types and on declared RPC request and response messages. Remove the option or translate the response type explicitly."},
 
 	// GraphqlObjectTypeOptions
-	{message: "graphql.GraphqlObjectTypeOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the message's GraphQL object and input types."},
+	{message: "graphql.GraphqlObjectTypeOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the message's GraphQL object and input types; a declared RPC request or response message that is ignored is rejected as a translation root."},
 	{message: "graphql.GraphqlObjectTypeOptions", field: "squash_union", handling: optionHandlingUsed, note: "Emits a GraphQL union instead of an object type for the message."},
-	{message: "graphql.GraphqlObjectTypeOptions", field: "interface", handling: optionHandlingError, note: "Rejected because GraphQL interfaces are not supported; use an object type or remove the option."},
+	{message: "graphql.GraphqlObjectTypeOptions", field: "interface", handling: optionHandlingError, note: "Rejected because GraphQL interfaces are not supported; checked on translated types and on declared RPC request and response messages. Use an object type or remove the option."},
 	{message: "graphql.GraphqlObjectTypeOptions", field: "name", handling: optionHandlingUsed, note: "Overrides the generated GraphQL type name of the message."},
 	{message: "graphql.GraphqlObjectTypeOptions", field: "federation", handling: optionHandlingUsed, note: "Reads the nested federation options (key and shareable) for the object type."},
 
 	// GraphqlObjectTypeFederationOptions
 	{message: "graphql.GraphqlObjectTypeFederationOptions", field: "key", handling: optionHandlingUsed, note: "Declares the field that identifies the message as a federation entity in output object types; an input-only message has no entity concept, so the option does not apply when the message is reached only as an input type."},
-	{message: "graphql.GraphqlObjectTypeFederationOptions", field: "shareable", handling: optionHandlingUsed, note: "Marks the generated object type @shareable."},
+	{message: "graphql.GraphqlObjectTypeFederationOptions", field: "shareable", handling: optionHandlingUsed, note: "Marks the generated object type @shareable; rejected when the message is not translated as an object type (for example squash_union, interface, scalar mapping, or ignore), but ignored when the message is reached only as an input type."},
 
 	// GraphqlInputTypeOptions
 	{message: "graphql.GraphqlInputTypeOptions", field: "no_partial", handling: optionHandlingNoop, note: "Partial input types are never generated, so suppressing them cannot change the output."},
-	{message: "graphql.GraphqlInputTypeOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the message's GraphQL input type."},
+	{message: "graphql.GraphqlInputTypeOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the message's GraphQL input type; a declared RPC request message ignored by this option is rejected as a translation root."},
 
 	// GraphqlFieldOptions
-	{message: "graphql.GraphqlFieldOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the field from GraphQL output and input types and arguments."},
-	{message: "graphql.GraphqlFieldOptions", field: "name", handling: optionHandlingUsed, note: "Overrides the GraphQL field or argument name."},
-	{message: "graphql.GraphqlFieldOptions", field: "skip_resolver", handling: optionHandlingError, note: "Rejected when the field becomes an object output field or a union member because the Go implementation cannot call a resolver written by hand; remove the option or set (graphql.field).ignore = true to omit the field."},
+	{message: "graphql.GraphqlFieldOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the field from GraphQL output and input types and arguments; batch.key_field must be an input field and batch.entity_field must be an output field, so ignoring either is rejected."},
+	{message: "graphql.GraphqlFieldOptions", field: "name", handling: optionHandlingUsed, note: "Overrides the GraphQL field or argument name; oneof member fields that become union members have no field name, so the option does not apply there."},
+	{message: "graphql.GraphqlFieldOptions", field: "skip_resolver", handling: optionHandlingError, note: "Rejected when the field is translated into the output schema (object field, union member, response_field target, federation reference field, or batch.entity_field) because the Go implementation cannot call a resolver written by hand; remove the option, and for response_field, entity key, and batch.entity_field fields ignore = true does not fix it. For regular object and union member fields, ignore = true omits the field."},
 	{message: "graphql.GraphqlFieldOptions", field: "id", handling: optionHandlingUsed, note: "Maps the field to the GraphQL ID scalar in output and input types."},
-	{message: "graphql.GraphqlFieldOptions", field: "output_nullability", handling: optionHandlingUsed, note: "Controls whether the field is non-null in GraphQL output types and reference fields."},
+	{message: "graphql.GraphqlFieldOptions", field: "output_nullability", handling: optionHandlingUsed, note: "Controls whether the field is non-null in GraphQL output types and reference fields; oneof member fields that become union members have no nullability, so the option does not apply there."},
 	{message: "graphql.GraphqlFieldOptions", field: "input_nullability", handling: optionHandlingUsed, note: "Controls whether the field is non-null in GraphQL input types and entity resolver requests."},
 	{message: "graphql.GraphqlFieldOptions", field: "partial_input_nullability", handling: optionHandlingNoop, note: "Partial input types are never generated, so partial input nullability cannot change the output."},
 	{message: "graphql.GraphqlFieldOptions", field: "federation", handling: optionHandlingUsed, note: "Reads the nested federation options (reference) for the field."},
@@ -102,8 +102,8 @@ var optionAuditTable = []optionAuditEntry{
 	{message: "graphql.GraphqlRpcFederationOptions", field: "entity_resolver", handling: optionHandlingUsed, note: "Declares the RPC as the entity resolver for the returned federation entity."},
 
 	// GraphqlRpcBatchOptions
-	{message: "graphql.GraphqlRpcBatchOptions", field: "key_field", handling: optionHandlingUsed, note: "Names the repeated request field carrying the batch keys."},
-	{message: "graphql.GraphqlRpcBatchOptions", field: "entity_field", handling: optionHandlingUsed, note: "Names the repeated response field carrying the batch results."},
+	{message: "graphql.GraphqlRpcBatchOptions", field: "key_field", handling: optionHandlingUsed, note: "Names the repeated request field carrying the batch keys; it must be an input field (not ignored or Output only)."},
+	{message: "graphql.GraphqlRpcBatchOptions", field: "entity_field", handling: optionHandlingUsed, note: "Names the repeated response field carrying the batch results; it must be an output field (not ignored or Input only)."},
 	{message: "graphql.GraphqlRpcBatchOptions", field: "entity_key", handling: optionHandlingUsed, note: "Names the entity field used to match results to keys."},
 	{message: "graphql.GraphqlRpcBatchOptions", field: "group", handling: optionHandlingUsed, note: "Makes a batch object field return a list of matching entities."},
 	{message: "graphql.GraphqlRpcBatchOptions", field: "max_batch_size", handling: optionHandlingUsed, note: "Limits how many keys one batch RPC call sends; 0 means unlimited."},
