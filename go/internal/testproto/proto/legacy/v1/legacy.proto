@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package legacy.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/legacy/v1;legacyv1";
+
+message Item {
+  int32 id = 1 [(graphql.field).id = true];
+  string i64 = 2;
+}
+
+message GetItemRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetItemResponse {
+  Item item = 1;
+}
+
+service ItemService {
+  // Query.item
+  rpc GetItem(GetItemRequest) returns (GetItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "item", response_field: "item" }]
+    };
+  }
+}

@@ -1,5 +1,17 @@
-// Package graphqlconnect provides the definitions for GraphQL subgraphs
-// generated from Connect services by protoc-gen-graphqlconnect.
+// Package graphqlconnect runs GraphQL subgraphs backed by Connect services.
+//
+// protoc-gen-graphqlconnect generates a Subgraph definition for a service.
+// Mount the handler on an HTTP mux together with the Connect server so GraphQL
+// requests execute the server's RPCs, interceptors, and implementations:
+//
+//	server := connect.NewServer()
+//	reviewsv1connect.RegisterReviewServiceHandler(server, impl)
+//	mux := http.NewServeMux()
+//	connecthttp.Mount(mux, server)
+//	err := graphqlconnect.Mount(mux, "/graphql/reviews", server,
+//		reviewsv1graphqlconnect.ReviewServiceSubgraph,
+//		graphqlconnect.WithScalar("DateTime", graphqlconnect.DateTimeISO8601),
+//	)
 package graphqlconnect
 
 // Subgraph is the translated definition of one GraphQL subgraph, as embedded

@@ -1,0 +1,15 @@
+# Generate from the repository root:
+#
+#   buf generate --config go/internal/testproto/buf.yaml --template go/internal/testproto/buf.gen.yaml --path go/internal/testproto/proto/items/v1
+#   buf generate --config go/internal/testproto/buf.yaml --template go/internal/testproto/buf.gen.yaml --path go/internal/testproto/proto/legacy/v1
+version: v2
+plugins:
+  - local: ["go", "run", "-C", "go", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]
+    out: go/internal/testproto/gen
+    opt: paths=source_relative
+  - local: ["go", "run", "-C", "go", "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@v2.2.0"]
+    out: go/internal/testproto/gen
+    opt: paths=source_relative
+  - local: ["go", "run", "-C", "go", "./cmd/protoc-gen-graphqlconnect"]
+    out: go/internal/testproto/gen
+    opt: paths=source_relative
