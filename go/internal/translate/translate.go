@@ -75,6 +75,7 @@ type Translator struct {
 	queryFields    []*ir.Field
 	mutationFields []*ir.Field
 	rpcFieldNames  map[string]map[string]bool
+	messageDescs   map[string]protoreflect.MessageDescriptor
 }
 
 // New creates a Translator with the given options.
@@ -100,6 +101,7 @@ func New(opts Options) *Translator {
 		owners:       map[string][]typeOwner{},
 		checkedFiles: map[string]bool{},
 		errSeen:      map[string]bool{},
+		messageDescs: map[string]protoreflect.MessageDescriptor{},
 	}
 	t.validateScalarOptions(opts.Scalars)
 	return t
@@ -491,6 +493,7 @@ func (t *Translator) addObjectMessage(m protoreflect.MessageDescriptor) {
 		return
 	}
 	t.doneObjects[full] = true
+	t.messageDescs[full] = m
 	t.checkFile(m.ParentFile())
 	t.checkObjectFederation(m)
 	options := t.objectTypeOptions(m)
