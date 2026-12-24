@@ -1,0 +1,1 @@
+translate.testdata.skipresolver.OutputRoot.resolved_by_hand: (graphql.field).skip_resolver is not supported because the Go implementation cannot call a resolver written by hand; remove the option or set (graphql.field).ignore = true to omit this field

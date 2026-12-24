@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package translate.testdata.skipresolver;
+
+import "graphql/schema.proto";
+
+message OutputRoot {
+  string kept = 1;
+  string resolved_by_hand = 2 [(graphql.field).skip_resolver = true];
+}
+
+message NonErrorRoot {
+  string kept = 1;
+  string ignored_skip = 2 [(graphql.field) = { ignore: true skip_resolver: true }];
+  // Input only.
+  string input_only_skip = 3 [(graphql.field).skip_resolver = true];
+}
+
+message InputOnlyMessage {
+  string value = 1 [(graphql.field).skip_resolver = true];
+}
+
+message PlainRoot {
+  string kept = 1;
+}
+
+message UnreachableMessage {
+  string value = 1 [(graphql.field).skip_resolver = true];
+}

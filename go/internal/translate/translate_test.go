@@ -375,6 +375,23 @@ func TestTypesGolden(t *testing.T) {
 			inputs:  []string{p + "partial.Root"},
 		},
 		{
+			name:    "skip_resolver_error",
+			outputs: []string{p + "skipresolver.OutputRoot"},
+			wantErr: true,
+		},
+		{
+			name:    "skip_resolver_non_object_output",
+			outputs: []string{p + "skipresolver.NonErrorRoot"},
+		},
+		{
+			name:   "skip_resolver_input_only_message",
+			inputs: []string{p + "skipresolver.InputOnlyMessage"},
+		},
+		{
+			name:    "skip_resolver_unreachable",
+			outputs: []string{p + "skipresolver.PlainRoot"},
+		},
+		{
 			name:    "enum_empty",
 			outputs: []string{p + "enumempty.Root"},
 			inputs:  []string{p + "enumempty.Root"},

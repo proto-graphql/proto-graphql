@@ -180,6 +180,10 @@ func (t *Translator) AddOutputField(fd protoreflect.FieldDescriptor) (*ir.Field,
 	if isInputOnlyField(fd) || t.isIgnoredField(fd) {
 		return nil, false
 	}
+	if t.fieldOptions(fd).GetSkipResolver() {
+		t.addSkipResolverError(fd)
+		return nil, false
+	}
 	if fd.IsMap() {
 		t.addMapError(fd)
 		return nil, false
@@ -446,6 +450,11 @@ func (t *Translator) addIgnoredRootError(m protoreflect.MessageDescriptor) {
 
 func (t *Translator) addMapError(fd protoreflect.FieldDescriptor) {
 	t.addError(string(fd.FullName()), "%s: map fields are not supported; replace the map with a repeated message field", fd.FullName())
+}
+
+func (t *Translator) addSkipResolverError(fd protoreflect.FieldDescriptor) {
+	full := string(fd.FullName())
+	t.addError(full, "%s: (graphql.field).skip_resolver is not supported because the Go implementation cannot call a resolver written by hand; remove the option or set (graphql.field).ignore = true to omit this field", full)
 }
 
 func (t *Translator) resolveObjectMessageType(md protoreflect.MessageDescriptor) (string, ir.TypeKind, bool) {
