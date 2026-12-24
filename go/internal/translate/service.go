@@ -499,11 +499,19 @@ func (t *Translator) buildArguments(j *resolverJob, exclude map[int32]bool) ([]*
 		})
 	}
 	squash := t.objectTypeOptions(j.request).GetSquashUnion()
+	var squashOneof protoreflect.OneofDescriptor
+	var squashOK bool
 	if squash {
-		t.addInputMessage(j.request)
+		squashOneof, squashOK = t.squashOneof(j.request)
+		if squashOK && !t.oneofMembersExcluded(squashOneof, exclude) {
+			t.addInputMessage(j.request)
+		}
 	}
 	for i := 0; i < j.request.Oneofs().Len(); i++ {
 		od := j.request.Oneofs().Get(i)
+		if squash && (!squashOK || od.Name() != squashOneof.Name()) {
+			continue
+		}
 		if !t.oneofExposesInput(od) || t.oneofMembersExcluded(od, exclude) {
 			continue
 		}

@@ -926,15 +926,18 @@ func (t *Translator) addSquashInputMessage(m protoreflect.MessageDescriptor) {
 		Message:     full,
 		OneOf:       true,
 	}
+	t.inputs[full] = in
 	od, ok := t.squashOneof(m)
 	if !ok {
-		t.inputs[full] = in
 		return
 	}
 	in.Oneof = string(od.Name())
 	if isOutputOnlyField(od) {
 		t.addError(full, "%s: squash_union message oneof %q is Output only, but the message is used as an input type; remove Output only from the oneof or stop using the message as an input type", full, od.Name())
-		t.inputs[full] = in
+		return
+	}
+	if !t.oneofHasInputMembers(od) {
+		t.addError(full, "%s: squash_union input type %q has no input fields; keep at least one oneof member exposed as input or ignore the whole message", full, name)
 		return
 	}
 	fields, members := t.oneofInputFields(od)
@@ -943,7 +946,6 @@ func (t *Translator) addSquashInputMessage(m protoreflect.MessageDescriptor) {
 	}
 	t.checkDuplicateNames("input field", name, full, members)
 	in.Fields = fields
-	t.inputs[full] = in
 }
 
 func (t *Translator) addOneofInputType(od protoreflect.OneofDescriptor, parent protoreflect.MessageDescriptor) *ir.Input {
@@ -954,22 +956,22 @@ func (t *Translator) addOneofInputType(od protoreflect.OneofDescriptor, parent p
 	}
 	t.doneOneofInputs[key] = true
 	t.checkFile(parent.ParentFile())
-	fields, members := t.oneofInputFields(od)
-	if len(fields) == 0 {
+	if !t.oneofHasInputMembers(od) {
 		return nil
 	}
 	name := t.gqlTypeName(od) + "Input"
 	t.registerType(name, "input", key, fullName)
-	t.checkDuplicateNames("input field", name, fullName, members)
 	in := &ir.Input{
 		Name:        name,
 		Description: description(od),
 		Message:     string(parent.FullName()),
 		OneOf:       true,
 		Oneof:       string(od.Name()),
-		Fields:      fields,
 	}
 	t.oneofInputs[key] = in
+	fields, members := t.oneofInputFields(od)
+	t.checkDuplicateNames("input field", name, fullName, members)
+	in.Fields = fields
 	return in
 }
 
@@ -1016,16 +1018,20 @@ func (t *Translator) oneofInputFields(od protoreflect.OneofDescriptor) ([]*ir.In
 	return fields, members
 }
 
-func (t *Translator) oneofExposesInput(od protoreflect.OneofDescriptor) bool {
-	if od.IsSynthetic() || t.isIgnoredField(od) || isOutputOnlyField(od) {
-		return false
-	}
+func (t *Translator) oneofHasInputMembers(od protoreflect.OneofDescriptor) bool {
 	for i := 0; i < od.Fields().Len(); i++ {
 		if !t.isIgnoredInputField(od.Fields().Get(i)) {
 			return true
 		}
 	}
 	return false
+}
+
+func (t *Translator) oneofExposesInput(od protoreflect.OneofDescriptor) bool {
+	if od.IsSynthetic() || t.isIgnoredField(od) || isOutputOnlyField(od) {
+		return false
+	}
+	return t.oneofHasInputMembers(od)
 }
 
 func (t *Translator) inputField(fd protoreflect.FieldDescriptor) (*ir.InputField, bool) {

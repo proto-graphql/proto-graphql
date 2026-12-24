@@ -190,3 +190,19 @@ message SquashInputOnly {
     SquashVideo video = 2;
   }
 }
+
+message SquashMemberOuter {
+  oneof choice {
+    SquashContent member = 1;
+    string text = 2;
+  }
+}
+
+message SquashSelf {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    SquashSelf child = 1;
+    SquashBlog blog = 2;
+  }
+}
