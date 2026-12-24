@@ -113,7 +113,7 @@ func (t *Translator) entityKey(md protoreflect.MessageDescriptor) *entityKeyInfo
 		t.addError(full, "%s: federation key field %q is a oneof member; move the key field out of the oneof or remove (graphql.object_type).federation.key", full, name)
 		return info
 	}
-	if t.isIgnoredField(fd) || isInputOnlyField(fd) {
+	if t.isIgnoredOutputField(fd) {
 		t.addError(full, "%s: federation key field %q is not exposed in the object type; remove the ignore or Input only behavior from the key field, or remove (graphql.object_type).federation.key", full, name)
 		return info
 	}
@@ -502,7 +502,7 @@ func (t *Translator) validateBatchFields(ref string, request, response protorefl
 			report("%s: batch.key_field %q on %s must be a repeated scalar field; set batch.key_field to a repeated string or 32/64-bit integer field", ref, b.GetKeyField(), request.FullName())
 		} else if !isBatchKeyKind(candidate.Kind()) {
 			report("%s: batch.key_field %q on %s has unsupported element type %s; use a repeated string or 32/64-bit integer field (wrapper message types are not supported)", ref, b.GetKeyField(), request.FullName(), candidate.Kind())
-		} else if isOutputOnlyField(candidate) || t.isIgnoredField(candidate) {
+		} else if t.isIgnoredInputField(candidate) {
 			report("%s: batch.key_field %q on %s must be an input field; remove the ignore or Output only behavior from the field", ref, b.GetKeyField(), request.FullName())
 		} else {
 			keyFd = candidate
@@ -515,7 +515,7 @@ func (t *Translator) validateBatchFields(ref string, request, response protorefl
 			report("%s: batch.entity_field %q is not a field on response message %s; set batch.entity_field to a repeated message field on the response", ref, b.GetEntityField(), response.FullName())
 		} else if !ef.IsList() || ef.IsMap() || (ef.Kind() != protoreflect.MessageKind && ef.Kind() != protoreflect.GroupKind) {
 			report("%s: batch.entity_field %q on %s must be a repeated message field; set batch.entity_field to one", ref, b.GetEntityField(), response.FullName())
-		} else if isInputOnlyField(ef) || t.isIgnoredField(ef) {
+		} else if t.isIgnoredOutputField(ef) {
 			report("%s: batch.entity_field %q on %s must be an output field; remove the ignore or Input only behavior from the field", ref, b.GetEntityField(), response.FullName())
 		} else {
 			if t.fieldOptions(ef).GetSkipResolver() {
@@ -585,7 +585,7 @@ func (t *Translator) collectEntityResolver(md protoreflect.MethodDescriptor, rpc
 			if fd.Number() == keyFd.Number() {
 				continue
 			}
-			if isOutputOnlyField(fd) || t.isIgnoredField(fd) {
+			if t.isIgnoredInputField(fd) {
 				continue
 			}
 			if t.isRequiredField(fd, inputNullability) && t.deprecationReason(fd) == "" {

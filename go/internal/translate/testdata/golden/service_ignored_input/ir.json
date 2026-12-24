@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "service": "translate.testdata.serviceerrors.IgnoredInputService",
+  "query": [
+    {
+      "name": "queryArg",
+      "type": {
+        "name": "IgnoredInputResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "kept",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "requestField": 3
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.serviceerrors.IgnoredInputService/QueryArg"
+        }
+      }
+    }
+  ],
+  "mutation": [
+    {
+      "name": "create",
+      "type": {
+        "name": "IgnoredInputResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "IgnoredInputRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.serviceerrors.IgnoredInputService/Create",
+          "inputArg": true
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "IgnoredInputParent",
+      "message": "translate.testdata.serviceerrors.IgnoredInputParent",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "something",
+          "type": {
+            "name": "IgnoredInputParent",
+            "kind": "object",
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "kept",
+              "type": {
+                "name": "String",
+                "kind": "scalar"
+              },
+              "requestField": 3
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.serviceerrors.IgnoredInputService/ObjectArg",
+              "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "batchParents",
+          "type": {
+            "name": "IgnoredInputParent",
+            "kind": "object",
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "kept",
+              "type": {
+                "name": "String",
+                "kind": "scalar"
+              },
+              "requestField": 4
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.serviceerrors.IgnoredInputService/BatchArg",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "batch": {
+                "keyField": 1,
+                "entityField": 1,
+                "entityKey": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "IgnoredInputResponse",
+      "message": "translate.testdata.serviceerrors.IgnoredInputResponse",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "IgnoredInputRequestInput",
+      "message": "translate.testdata.serviceerrors.IgnoredInputRequest",
+      "fields": [
+        {
+          "name": "kept",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 3
+        }
+      ]
+    }
+  ]
+}

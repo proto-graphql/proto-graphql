@@ -1,0 +1,24 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  queryArg(kept: String!): IgnoredInputResponse!
+}
+
+type Mutation {
+  create(input: IgnoredInputRequestInput!): IgnoredInputResponse!
+}
+
+type IgnoredInputParent {
+  id: String!
+  something(kept: String!): IgnoredInputParent
+  batchParents(kept: String!): IgnoredInputParent
+}
+
+type IgnoredInputResponse {
+  body: String!
+}
+
+input IgnoredInputRequestInput {
+  kept: String!
+}

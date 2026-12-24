@@ -181,7 +181,7 @@ func (t *Translator) AddOutputField(fd protoreflect.FieldDescriptor) (*ir.Field,
 }
 
 func (t *Translator) addOutputField(fd protoreflect.FieldDescriptor, forceRemoveOnly bool) (*ir.Field, bool) {
-	if isInputOnlyField(fd) || t.isIgnoredField(fd) {
+	if t.isIgnoredOutputField(fd) {
 		return nil, false
 	}
 	if t.fieldOptions(fd).GetSkipResolver() {
@@ -197,7 +197,7 @@ func (t *Translator) addOutputField(fd protoreflect.FieldDescriptor, forceRemove
 // AddInputField converts fd as an input field and returns the field. It
 // reports false when the field is ignored or filtered out.
 func (t *Translator) AddInputField(fd protoreflect.FieldDescriptor) (*ir.InputField, bool) {
-	if isOutputOnlyField(fd) || t.isIgnoredField(fd) {
+	if t.isIgnoredInputField(fd) {
 		return nil, false
 	}
 	if fd.IsMap() {
@@ -740,7 +740,7 @@ func (t *Translator) oneofMembers(unionFull, unionName string, od protoreflect.O
 	seenFields := map[string][]string{}
 	for i := 0; i < od.Fields().Len(); i++ {
 		fd := od.Fields().Get(i)
-		if isInputOnlyField(fd) || t.isIgnoredField(fd) {
+		if t.isIgnoredOutputField(fd) {
 			continue
 		}
 		if t.fieldOptions(fd).GetSkipResolver() {
