@@ -398,6 +398,7 @@ type Item struct {
 	Overflow      uint32        `protobuf:"varint,40,opt,name=overflow,proto3" json:"overflow,omitempty"`
 	NanValue      float32       `protobuf:"fixed32,41,opt,name=nan_value,json=nanValue,proto3" json:"nan_value,omitempty"`
 	Statuses      []Status      `protobuf:"varint,42,rep,packed,name=statuses,proto3,enum=items.v1.Status" json:"statuses,omitempty"`
+	Contents      []*Content    `protobuf:"bytes,43,rep,name=contents,proto3" json:"contents,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -733,6 +734,13 @@ func (x *Item) GetNanValue() float32 {
 func (x *Item) GetStatuses() []Status {
 	if x != nil {
 		return x.Statuses
+	}
+	return nil
+}
+
+func (x *Item) GetContents() []*Content {
+	if x != nil {
+		return x.Contents
 	}
 	return nil
 }
@@ -1370,7 +1378,7 @@ const file_items_v1_items_proto_rawDesc = "" +
 	"\x05Email\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\"\x1f\n" +
 	"\x05Phone\x12\x16\n" +
-	"\x06number\x18\x01 \x01(\tR\x06number\"\xb2\v\n" +
+	"\x06number\x18\x01 \x01(\tR\x06number\"\xe1\v\n" +
 	"\x04Item\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\x12\x10\n" +
 	"\x03i32\x18\x02 \x01(\x05R\x03i32\x12\x10\n" +
@@ -1416,7 +1424,8 @@ const file_items_v1_items_proto_rawDesc = "" +
 	"\x03ids\x18' \x03(\tB\x06\u0080\x01\x02 \x01R\x03ids\x12\"\n" +
 	"\boverflow\x18( \x01(\rB\x06\u0080\x01\x02X\x01R\boverflow\x12#\n" +
 	"\tnan_value\x18) \x01(\x02B\x06\u0080\x01\x02X\x01R\bnanValue\x12,\n" +
-	"\bstatuses\x18* \x03(\x0e2\x10.items.v1.StatusR\bstatusesB\b\n" +
+	"\bstatuses\x18* \x03(\x0e2\x10.items.v1.StatusR\bstatuses\x12-\n" +
+	"\bcontents\x18+ \x03(\v2\x11.items.v1.ContentR\bcontentsB\b\n" +
 	"\x06choiceB\x06\n" +
 	"\x04_opt\"\xc6\n" +
 	"\n" +
@@ -1567,49 +1576,50 @@ var file_items_v1_items_proto_depIdxs = []int32{
 	2,  // 18: items.v1.Item.detail_choice:type_name -> items.v1.Detail
 	3,  // 19: items.v1.Item.content:type_name -> items.v1.Content
 	0,  // 20: items.v1.Item.statuses:type_name -> items.v1.Status
-	13, // 21: items.v1.CreateItemRequest.ts:type_name -> google.protobuf.Timestamp
-	14, // 22: items.v1.CreateItemRequest.w_i32:type_name -> google.protobuf.Int32Value
-	15, // 23: items.v1.CreateItemRequest.w_i64:type_name -> google.protobuf.Int64Value
-	16, // 24: items.v1.CreateItemRequest.w_u32:type_name -> google.protobuf.UInt32Value
-	17, // 25: items.v1.CreateItemRequest.w_u64:type_name -> google.protobuf.UInt64Value
-	18, // 26: items.v1.CreateItemRequest.w_f:type_name -> google.protobuf.FloatValue
-	19, // 27: items.v1.CreateItemRequest.w_d:type_name -> google.protobuf.DoubleValue
-	20, // 28: items.v1.CreateItemRequest.w_b:type_name -> google.protobuf.BoolValue
-	21, // 29: items.v1.CreateItemRequest.w_s:type_name -> google.protobuf.StringValue
-	22, // 30: items.v1.CreateItemRequest.w_by:type_name -> google.protobuf.BytesValue
-	0,  // 31: items.v1.CreateItemRequest.status:type_name -> items.v1.Status
-	2,  // 32: items.v1.CreateItemRequest.details:type_name -> items.v1.Detail
-	2,  // 33: items.v1.CreateItemRequest.detail_list:type_name -> items.v1.Detail
-	4,  // 34: items.v1.CreateItemRequest.email:type_name -> items.v1.Email
-	5,  // 35: items.v1.CreateItemRequest.phone:type_name -> items.v1.Phone
-	0,  // 36: items.v1.CreateItemRequest.statuses:type_name -> items.v1.Status
-	6,  // 37: items.v1.CreateItemResponse.item:type_name -> items.v1.Item
-	6,  // 38: items.v1.GetItemResponse.item:type_name -> items.v1.Item
-	0,  // 39: items.v1.ListItemsRequest.status:type_name -> items.v1.Status
-	6,  // 40: items.v1.ListItemsResponse.items:type_name -> items.v1.Item
-	9,  // 41: items.v1.ItemService.GetItem:input_type -> items.v1.GetItemRequest
-	9,  // 42: items.v1.ItemService.DirectItem:input_type -> items.v1.GetItemRequest
-	23, // 43: items.v1.ItemService.FeaturedItem:input_type -> google.protobuf.Empty
-	11, // 44: items.v1.ItemService.ListItems:input_type -> items.v1.ListItemsRequest
-	7,  // 45: items.v1.ItemService.PreviewItem:input_type -> items.v1.CreateItemRequest
-	23, // 46: items.v1.ItemService.Ping:input_type -> google.protobuf.Empty
-	23, // 47: items.v1.ItemService.WaitA:input_type -> google.protobuf.Empty
-	23, // 48: items.v1.ItemService.WaitB:input_type -> google.protobuf.Empty
-	7,  // 49: items.v1.ItemService.CreateItem:input_type -> items.v1.CreateItemRequest
-	10, // 50: items.v1.ItemService.GetItem:output_type -> items.v1.GetItemResponse
-	6,  // 51: items.v1.ItemService.DirectItem:output_type -> items.v1.Item
-	10, // 52: items.v1.ItemService.FeaturedItem:output_type -> items.v1.GetItemResponse
-	12, // 53: items.v1.ItemService.ListItems:output_type -> items.v1.ListItemsResponse
-	8,  // 54: items.v1.ItemService.PreviewItem:output_type -> items.v1.CreateItemResponse
-	23, // 55: items.v1.ItemService.Ping:output_type -> google.protobuf.Empty
-	23, // 56: items.v1.ItemService.WaitA:output_type -> google.protobuf.Empty
-	23, // 57: items.v1.ItemService.WaitB:output_type -> google.protobuf.Empty
-	8,  // 58: items.v1.ItemService.CreateItem:output_type -> items.v1.CreateItemResponse
-	50, // [50:59] is the sub-list for method output_type
-	41, // [41:50] is the sub-list for method input_type
-	41, // [41:41] is the sub-list for extension type_name
-	41, // [41:41] is the sub-list for extension extendee
-	0,  // [0:41] is the sub-list for field type_name
+	3,  // 21: items.v1.Item.contents:type_name -> items.v1.Content
+	13, // 22: items.v1.CreateItemRequest.ts:type_name -> google.protobuf.Timestamp
+	14, // 23: items.v1.CreateItemRequest.w_i32:type_name -> google.protobuf.Int32Value
+	15, // 24: items.v1.CreateItemRequest.w_i64:type_name -> google.protobuf.Int64Value
+	16, // 25: items.v1.CreateItemRequest.w_u32:type_name -> google.protobuf.UInt32Value
+	17, // 26: items.v1.CreateItemRequest.w_u64:type_name -> google.protobuf.UInt64Value
+	18, // 27: items.v1.CreateItemRequest.w_f:type_name -> google.protobuf.FloatValue
+	19, // 28: items.v1.CreateItemRequest.w_d:type_name -> google.protobuf.DoubleValue
+	20, // 29: items.v1.CreateItemRequest.w_b:type_name -> google.protobuf.BoolValue
+	21, // 30: items.v1.CreateItemRequest.w_s:type_name -> google.protobuf.StringValue
+	22, // 31: items.v1.CreateItemRequest.w_by:type_name -> google.protobuf.BytesValue
+	0,  // 32: items.v1.CreateItemRequest.status:type_name -> items.v1.Status
+	2,  // 33: items.v1.CreateItemRequest.details:type_name -> items.v1.Detail
+	2,  // 34: items.v1.CreateItemRequest.detail_list:type_name -> items.v1.Detail
+	4,  // 35: items.v1.CreateItemRequest.email:type_name -> items.v1.Email
+	5,  // 36: items.v1.CreateItemRequest.phone:type_name -> items.v1.Phone
+	0,  // 37: items.v1.CreateItemRequest.statuses:type_name -> items.v1.Status
+	6,  // 38: items.v1.CreateItemResponse.item:type_name -> items.v1.Item
+	6,  // 39: items.v1.GetItemResponse.item:type_name -> items.v1.Item
+	0,  // 40: items.v1.ListItemsRequest.status:type_name -> items.v1.Status
+	6,  // 41: items.v1.ListItemsResponse.items:type_name -> items.v1.Item
+	9,  // 42: items.v1.ItemService.GetItem:input_type -> items.v1.GetItemRequest
+	9,  // 43: items.v1.ItemService.DirectItem:input_type -> items.v1.GetItemRequest
+	23, // 44: items.v1.ItemService.FeaturedItem:input_type -> google.protobuf.Empty
+	11, // 45: items.v1.ItemService.ListItems:input_type -> items.v1.ListItemsRequest
+	7,  // 46: items.v1.ItemService.PreviewItem:input_type -> items.v1.CreateItemRequest
+	23, // 47: items.v1.ItemService.Ping:input_type -> google.protobuf.Empty
+	23, // 48: items.v1.ItemService.WaitA:input_type -> google.protobuf.Empty
+	23, // 49: items.v1.ItemService.WaitB:input_type -> google.protobuf.Empty
+	7,  // 50: items.v1.ItemService.CreateItem:input_type -> items.v1.CreateItemRequest
+	10, // 51: items.v1.ItemService.GetItem:output_type -> items.v1.GetItemResponse
+	6,  // 52: items.v1.ItemService.DirectItem:output_type -> items.v1.Item
+	10, // 53: items.v1.ItemService.FeaturedItem:output_type -> items.v1.GetItemResponse
+	12, // 54: items.v1.ItemService.ListItems:output_type -> items.v1.ListItemsResponse
+	8,  // 55: items.v1.ItemService.PreviewItem:output_type -> items.v1.CreateItemResponse
+	23, // 56: items.v1.ItemService.Ping:output_type -> google.protobuf.Empty
+	23, // 57: items.v1.ItemService.WaitA:output_type -> google.protobuf.Empty
+	23, // 58: items.v1.ItemService.WaitB:output_type -> google.protobuf.Empty
+	8,  // 59: items.v1.ItemService.CreateItem:output_type -> items.v1.CreateItemResponse
+	51, // [51:60] is the sub-list for method output_type
+	42, // [42:51] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_items_v1_items_proto_init() }

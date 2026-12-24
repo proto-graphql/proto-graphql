@@ -1087,6 +1087,20 @@ var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
           }
         },
         {
+          "name": "contents",
+          "type": {
+            "name": "Content",
+            "kind": "union",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 43
+            }
+          }
+        },
+        {
           "name": "choice",
           "type": {
             "name": "ItemChoice",
