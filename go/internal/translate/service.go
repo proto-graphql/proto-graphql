@@ -273,7 +273,7 @@ func (t *Translator) validateJobNames(j *resolverJob) {
 		if exclude[int32(fd.Number())] {
 			continue
 		}
-		if isOutputOnlyField(fd) || t.isIgnoredField(fd) || fd.IsMap() {
+		if t.isIgnoredInputField(fd) || fd.IsMap() {
 			continue
 		}
 		argName := t.fieldName(fd)
@@ -446,7 +446,7 @@ func (t *Translator) buildArguments(j *resolverJob, exclude map[int32]bool) ([]*
 		if exclude[int32(fd.Number())] {
 			continue
 		}
-		if isOutputOnlyField(fd) || t.isIgnoredField(fd) {
+		if t.isIgnoredInputField(fd) {
 			continue
 		}
 		if fd.IsMap() {
@@ -458,9 +458,7 @@ func (t *Translator) buildArguments(j *resolverJob, exclude map[int32]bool) ([]*
 		f, fieldOK := t.AddInputField(fd)
 		if !fieldOK {
 			ok = false
-			if (fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.GroupKind) && t.isIgnoredInputType(fd.Message()) {
-				t.addError(ref, "%s: request field %s references message %s whose input type is not generated (ignored via (graphql.input_type).ignore); remove the ignore option or set (graphql.rpc).ignore = true", ref, fd.FullName(), fd.Message().FullName())
-			} else if len(t.errs) == before {
+			if len(t.errs) == before {
 				t.addError(ref, "%s: request field %s cannot be translated to a GraphQL argument type; make the field translatable or set (graphql.rpc).ignore = true", ref, fd.FullName())
 			}
 			continue
@@ -496,7 +494,7 @@ func (t *Translator) resolveResponse(j *resolverJob) (ir.TypeRef, int32, bool, b
 			t.addError(ref, "%s: response message %s has no field %q; set resolvers.response_field to a field on the response message or remove it to return the whole response", ref, j.response.FullName(), responseField)
 			return ir.TypeRef{}, 0, false, false
 		}
-		if isInputOnlyField(fd) || t.isIgnoredField(fd) {
+		if t.isIgnoredOutputField(fd) {
 			t.addError(ref, "%s: response field %q on %s is not exposed as an output field (it is ignored or Input only); choose another response_field or remove it", ref, responseField, j.response.FullName())
 			return ir.TypeRef{}, 0, false, false
 		}
@@ -607,6 +605,9 @@ func (t *Translator) processObjectJob(j *resolverJob, obj *ir.Object) (*ir.Field
 		reqFd := fieldByName(j.request, reqName)
 		if reqFd == nil {
 			report("%s: binding request_field %q is not a field on request message %s; set request_field to a field on the request or remove the binding", ref, reqName, j.request.FullName())
+		} else if t.isIgnoredInputField(reqFd) {
+			report("%s: binding request_field %s is not exposed as an input field (it is ignored or Output only); choose another request_field or remove the binding", ref, reqFd.FullName())
+			continue
 		} else if reqFd.IsMap() {
 			t.addMapError(reqFd)
 			ok = false

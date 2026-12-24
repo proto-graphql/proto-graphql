@@ -122,6 +122,7 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 		"translate.testdata.services.BatchOnQueryService",
 		"translate.testdata.services.BatchService",
 		"translate.testdata.schemakeepreqresp.NormalService",
+		"translate.testdata.serviceerrors.IgnoredInputService",
 		"translate.testdata.schemaignorereqresp.NormalService",
 		"translate.testdata.services.DescriptionService",
 		"translate.testdata.services.EmptyMessageService",

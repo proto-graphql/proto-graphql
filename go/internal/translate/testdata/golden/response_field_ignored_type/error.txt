@@ -1,0 +1,2 @@
+translate.testdata.ignoredfielderrors.ResponseFieldIgnoredService.IgnoredEnum: response field "ignored_enum" on translate.testdata.ignoredfielderrors.IgnoredResponseFields is not exposed as an output field (it is ignored or Input only); choose another response_field or remove it
+translate.testdata.ignoredfielderrors.ResponseFieldIgnoredService.IgnoredObject: response field "ignored_object" on translate.testdata.ignoredfielderrors.IgnoredResponseFields is not exposed as an output field (it is ignored or Input only); choose another response_field or remove it

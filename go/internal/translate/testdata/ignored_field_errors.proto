@@ -1,0 +1,146 @@
+syntax = "proto3";
+
+package translate.testdata.ignoredfielderrors;
+
+import "graphql/schema.proto";
+
+message IgnoredInputMessage {
+  option (graphql.input_type).ignore = true;
+
+  string body = 1;
+}
+
+enum IgnoredEnum {
+  option (graphql.enum_type).ignore = true;
+
+  IGNORED_ENUM_UNSPECIFIED = 0;
+  IGNORED_ENUM_ONE = 1;
+}
+
+message IgnoredOutputMessage {
+  option (graphql.object_type).ignore = true;
+
+  string body = 1;
+}
+
+message Parent {
+  string id = 1 [(graphql.field).id = true];
+  IgnoredInputMessage ignored_message = 2;
+  string name = 3;
+}
+
+message ParentRequest {
+  string id = 1;
+}
+
+message ParentResponse {
+  Parent parent = 1;
+}
+
+message Response {
+  string body = 1;
+}
+
+message BindingIgnoredInputRequest {
+  IgnoredInputMessage ignored_message = 1;
+}
+
+message BindingIgnoredEnumRequest {
+  IgnoredEnum ignored_enum = 1;
+}
+
+service BindingIgnoredService {
+  rpc GetParent(ParentRequest) returns (ParentResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "parent", response_field: "parent" }] };
+  }
+  rpc ExtraIgnoredInput(BindingIgnoredInputRequest) returns (Response) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Parent"
+        field: "extraInput"
+        response_field: "body"
+        bindings: [{ request_field: "ignored_message", parent_field: "ignored_message" }]
+      }]
+    };
+  }
+  rpc ExtraIgnoredEnum(BindingIgnoredEnumRequest) returns (Response) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Parent"
+        field: "extraEnum"
+        response_field: "body"
+        bindings: [{ request_field: "ignored_enum", parent_field: "name" }]
+      }]
+    };
+  }
+}
+
+message NamedEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+}
+
+message NamedBatchResponse {
+  repeated NamedEntity items = 1;
+}
+
+message BatchEnumKeyRequest {
+  repeated IgnoredEnum keys = 1;
+}
+
+message BatchMessageKeyRequest {
+  repeated IgnoredInputMessage keys = 1;
+}
+
+service BatchKeyIgnoredEnumService {
+  rpc Resolve(BatchEnumKeyRequest) returns (NamedBatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "keys" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+service BatchKeyIgnoredMessageService {
+  rpc Resolve(BatchMessageKeyRequest) returns (NamedBatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "keys" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+message IgnoredResponseFields {
+  IgnoredOutputMessage ignored_object = 1;
+  IgnoredEnum ignored_enum = 2;
+  string visible = 3;
+}
+
+message EmptyRequest {}
+
+service ResponseFieldIgnoredService {
+  rpc IgnoredObject(EmptyRequest) returns (IgnoredResponseFields) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ignoredObject", response_field: "ignored_object" }] };
+  }
+  rpc IgnoredEnum(EmptyRequest) returns (IgnoredResponseFields) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ignoredEnum", response_field: "ignored_enum" }] };
+  }
+}
+
+message IgnoredEntityBatchResponse {
+  repeated IgnoredOutputMessage items = 1;
+}
+
+message KeyRequest {
+  repeated string ids = 1;
+}
+
+service BatchEntityIgnoredTypeService {
+  rpc Resolve(KeyRequest) returns (IgnoredEntityBatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}

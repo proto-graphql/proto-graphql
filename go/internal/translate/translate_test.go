@@ -621,7 +621,7 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_err_bindings", service: errPkg + "BindingErrorsService", wantErr: true},
 		{name: "service_err_response_field", service: errPkg + "ResponseFieldErrorsService", wantErr: true},
 		{name: "service_err_batch", service: errPkg + "BatchErrorsService", wantErr: true},
-		{name: "service_err_ignored_input", service: errPkg + "IgnoredInputErrorsService", wantErr: true},
+		{name: "service_ignored_input", service: errPkg + "IgnoredInputService"},
 		{name: "service_err_response_kind", service: errPkg + "ResponseKindErrorsService", wantErr: true},
 		{name: "service_err_oneof_binding_duplicate", service: errPkg + "DuplicateOneofBindingService", wantErr: true},
 		{name: "service_err_overlap", service: errPkg + "OverlapService", wantErr: true},
@@ -644,6 +644,11 @@ func TestServiceGolden(t *testing.T) {
 		{name: "batch_entity_ignored", service: "translate.testdata.batchfields.BatchEntityIgnoredService", wantErr: true},
 		{name: "batch_entity_input_only", service: "translate.testdata.batchfields.BatchEntityInputOnlyService", wantErr: true},
 		{name: "service_schema_ignore_reqresp", service: "translate.testdata.schemaignorereqresp.NormalService"},
+		{name: "binding_ignored_input_field", service: "translate.testdata.ignoredfielderrors.BindingIgnoredService", wantErr: true},
+		{name: "batch_key_ignored_enum", service: "translate.testdata.ignoredfielderrors.BatchKeyIgnoredEnumService", wantErr: true},
+		{name: "batch_key_ignored_message", service: "translate.testdata.ignoredfielderrors.BatchKeyIgnoredMessageService", wantErr: true},
+		{name: "response_field_ignored_type", service: "translate.testdata.ignoredfielderrors.ResponseFieldIgnoredService", wantErr: true},
+		{name: "batch_entity_ignored_type", service: "translate.testdata.ignoredfielderrors.BatchEntityIgnoredTypeService", wantErr: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
