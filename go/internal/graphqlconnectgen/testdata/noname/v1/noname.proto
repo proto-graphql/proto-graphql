@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package noname.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/noname/v1";
+
+message GetNonameRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetNonameResponse {
+  string value = 1;
+}
+
+service NonameService {
+  rpc GetNoname(GetNonameRequest) returns (GetNonameResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "noname", response_field: "value" }]
+    };
+  }
+}

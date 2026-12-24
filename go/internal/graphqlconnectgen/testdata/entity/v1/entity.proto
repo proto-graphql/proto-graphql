@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package entity.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/entity/v1;entityv1";
+
+message Widget {
+  option (graphql.object_type).federation = { key: ["id"] };
+  string id = 1 [(graphql.field).id = true];
+  string label = 2;
+}
+
+message BatchGetWidgetsRequest {
+  repeated string ids = 1;
+}
+
+message BatchGetWidgetsResponse {
+  repeated Widget widgets = 1;
+}
+
+service WidgetService {
+  rpc BatchGetWidgets(BatchGetWidgetsRequest) returns (BatchGetWidgetsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "widgets" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}

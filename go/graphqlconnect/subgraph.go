@@ -12,8 +12,7 @@ type Subgraph struct {
 //
 // It only stores the string: it does not decode or validate the definition and
 // never panics. Generated code calls NewSubgraph while initializing package
-// variables, so a malformed definition must fail when the subgraph is mounted
-// rather than during package initialization.
+// variables, so a malformed definition must not panic during initialization.
 func NewSubgraph(definition string) *Subgraph {
 	return &Subgraph{definition: definition}
 }
