@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/proto-graphql/proto-graphql/go/graphqlconnect"
@@ -277,4 +278,47 @@ func assertJSONDataOnly(t *testing.T, resp *gqlHTTPResponse, want string) {
 		gotBytes, _ := json.Marshal(resp.Data)
 		t.Fatalf("data mismatch\ngot:  %s\nwant: %s", gotBytes, want)
 	}
+}
+
+type funcCodec struct {
+	encode func(protoreflect.FieldDescriptor, protoreflect.Value) (any, error)
+	decode func(protoreflect.FieldDescriptor, any) (protoreflect.Value, error)
+}
+
+func (c funcCodec) Encode(fd protoreflect.FieldDescriptor, v protoreflect.Value) (any, error) {
+	return c.encode(fd, v)
+}
+
+func (c funcCodec) Decode(fd protoreflect.FieldDescriptor, v any) (protoreflect.Value, error) {
+	return c.decode(fd, v)
+}
+
+func optionsWithInt64(codec graphqlconnect.ScalarCodec) []graphqlconnect.Option {
+	return []graphqlconnect.Option{
+		graphqlconnect.WithScalar("Int64", codec),
+		graphqlconnect.WithScalar("Byte", graphqlconnect.ByteBase64),
+		graphqlconnect.WithScalar("DateTime", graphqlconnect.DateTimeISO8601),
+	}
+}
+
+func optionsWithDateTime(codec graphqlconnect.ScalarCodec) []graphqlconnect.Option {
+	return []graphqlconnect.Option{
+		graphqlconnect.WithScalar("Int64", graphqlconnect.Int64String),
+		graphqlconnect.WithScalar("Byte", graphqlconnect.ByteBase64),
+		graphqlconnect.WithScalar("DateTime", codec),
+	}
+}
+
+func callHandlerRecover(t *testing.T, h http.Handler, query string) any {
+	t.Helper()
+	body, _ := jsonMarshal(map[string]any{"query": query})
+	req := httptest.NewRequest(http.MethodPost, "/graphql", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	var recovered any
+	func() {
+		defer func() { recovered = recover() }()
+		h.ServeHTTP(rec, req)
+	}()
+	return recovered
 }

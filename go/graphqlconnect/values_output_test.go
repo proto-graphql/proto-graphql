@@ -412,3 +412,89 @@ func TestOutputFloat32ShortestRepresentation(t *testing.T) {
 	resp := doGraphQL(t, h, `{ item(id: "f") { f d wF } }`, nil, nil)
 	assertJSONData(t, resp, `{"item": {"f": 0.1, "d": 0.1, "wF": 0.1}}`)
 }
+
+func TestListElementErrorPaths(t *testing.T) {
+	query := `{ item(id: "c") { id contents { __typename ... on Money { currency } ... on Detail { note } } } }`
+
+	t.Run("valid repeated squash union", func(t *testing.T) {
+		svc := &testService{
+			getItem: func(context.Context, *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+				return &itemsv1.GetItemResponse{Item: &itemsv1.Item{
+					Id: "c",
+					Contents: []*itemsv1.Content{
+						{Content: &itemsv1.Content_Money{Money: &itemsv1.Money{Currency: "USD"}}},
+						{Content: &itemsv1.Content_Detail{Detail: &itemsv1.Detail{Note: "n"}}},
+					},
+				}}, nil
+			},
+		}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, query, nil, nil)
+		assertJSONData(t, resp, `{"item": {"id": "c", "contents": [{"__typename": "Money", "currency": "USD"}, {"__typename": "Detail", "note": "n"}]}}`)
+	})
+
+	t.Run("unset element reports index path", func(t *testing.T) {
+		svc := &testService{
+			getItem: func(context.Context, *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+				return &itemsv1.GetItemResponse{Item: &itemsv1.Item{
+					Id: "c",
+					Contents: []*itemsv1.Content{
+						{Content: &itemsv1.Content_Detail{Detail: &itemsv1.Detail{Note: "n"}}},
+						{},
+						{Content: &itemsv1.Content_Money{Money: &itemsv1.Money{Currency: "USD"}}},
+					},
+				}}, nil
+			},
+		}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, query, nil, nil)
+		assertJSONDataOnly(t, resp, `{"item": {"id": "c", "contents": null}}`)
+		if len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+		if got := pathStrings(resp.Errors[0].Path); len(got) != 3 || got[0] != "item" || got[1] != "contents" || got[2] != "1" {
+			t.Fatalf("path = %v, want item.contents[1]", got)
+		}
+	})
+
+	t.Run("conversion error reports index path", func(t *testing.T) {
+		doc := generatedItemsIR(t)
+		for _, u := range doc.Unions {
+			if u.Name != "Content" {
+				continue
+			}
+			members := u.Members[:0]
+			for _, m := range u.Members {
+				if m.Type != "Money" {
+					members = append(members, m)
+				}
+			}
+			u.Members = members
+		}
+		svc := &testService{
+			getItem: func(context.Context, *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+				return &itemsv1.GetItemResponse{Item: &itemsv1.Item{
+					Id: "c",
+					Contents: []*itemsv1.Content{
+						{Content: &itemsv1.Content_Detail{Detail: &itemsv1.Detail{Note: "n"}}},
+						{Content: &itemsv1.Content_Money{Money: &itemsv1.Money{Currency: "USD"}}},
+					},
+				}}, nil
+			},
+		}
+		server := connect.NewServer()
+		itemsv1connect.RegisterItemServiceHandler(server, svc)
+		h, err := graphqlconnect.NewHandler(server, subgraphFromIR(t, doc), defaultOptions()...)
+		if err != nil {
+			t.Fatalf("NewHandler: %v", err)
+		}
+		resp := doGraphQL(t, h, `{ item(id: "c") { id contents { ... on Detail { note } } } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `{"item": {"id": "c", "contents": null}}`)
+		if len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+		if got := pathStrings(resp.Errors[0].Path); len(got) != 3 || got[0] != "item" || got[1] != "contents" || got[2] != "1" {
+			t.Fatalf("path = %v, want item.contents[1]", got)
+		}
+	})
+}

@@ -362,3 +362,96 @@ func TestInputNoopFieldIsIgnored(t *testing.T) {
 		t.Fatalf("create requests = %+v", svc.createRequests)
 	}
 }
+
+func TestRuntimeNonNullInputErrors(t *testing.T) {
+	t.Run("argument null", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `query($id: ID = "x") { item(id: $id) { id } }`, map[string]any{"id": nil}, nil)
+		assertJSONDataOnly(t, resp, `{"item": null}`)
+		if len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+		if got := pathStrings(resp.Errors[0].Path); len(got) != 1 || got[0] != "item" {
+			t.Fatalf("path = %v", got)
+		}
+		if svc.getItemCallCount != 0 {
+			t.Fatalf("RPC called despite null non-null argument")
+		}
+	})
+
+	t.Run("input object field null", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `mutation M($id: ID = "x") {
+			createItem(input: { id: $id }) { item { id } }
+		}`, map[string]any{"id": nil}, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(svc.createRequests) != 0 {
+			t.Fatalf("RPC called despite null input field")
+		}
+		if len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+	})
+
+	t.Run("input argument null", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `mutation M($input: CreateItemRequestInput = { id: "x" }) {
+			createItem(input: $input) { item { id } }
+		}`, map[string]any{"input": nil}, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(svc.createRequests) != 0 {
+			t.Fatalf("RPC called despite null input argument")
+		}
+		if len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+	})
+
+	t.Run("nested input field null", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `mutation M($note: String = "x") {
+			createItem(input: { id: "x", details: { note: $note } }) { item { id } }
+		}`, map[string]any{"note": nil}, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(svc.createRequests) != 0 {
+			t.Fatalf("RPC called despite null nested input field")
+		}
+		if len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+	})
+
+	t.Run("nested input field in list null", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `mutation M($note: String = "x") {
+			createItem(input: { id: "x", detailList: [{ note: $note }] }) { item { id } }
+		}`, map[string]any{"note": nil}, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(svc.createRequests) != 0 {
+			t.Fatalf("RPC called despite null nested list field")
+		}
+		if len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+	})
+
+	t.Run("list element null", func(t *testing.T) {
+		svc := &testService{}
+		h := buildHandler(t, svc, nil, nil)
+		resp := doGraphQL(t, h, `mutation M($tag: String = "x") {
+			createItem(input: { id: "x", tags: [$tag] }) { item { id } }
+		}`, map[string]any{"tag": nil}, nil)
+		assertJSONDataOnly(t, resp, `null`)
+		if len(svc.createRequests) != 0 {
+			t.Fatalf("RPC called despite null list element")
+		}
+		if len(resp.Errors) != 1 || resp.Errors[0].Extensions != nil {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+	})
+}
