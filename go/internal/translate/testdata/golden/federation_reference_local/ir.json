@@ -1,0 +1,272 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.LocalCommentService",
+  "query": [
+    {
+      "name": "comment",
+      "type": {
+        "name": "LocalComment",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.LocalCommentService/GetLocalComment",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "mutation": [
+    {
+      "name": "createComment",
+      "type": {
+        "name": "CreateLocalCommentResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "CreateLocalCommentRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.LocalCommentService/CreateLocalComment",
+          "inputArg": true
+        }
+      }
+    },
+    {
+      "name": "saveComment",
+      "type": {
+        "name": "SaveLocalCommentResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "SaveLocalCommentRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.LocalCommentService/SaveLocalComment",
+          "inputArg": true
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "CreateLocalCommentResponse",
+      "message": "translate.testdata.federation.CreateLocalCommentResponse",
+      "fields": [
+        {
+          "name": "comment",
+          "type": {
+            "name": "LocalComment",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "LocalComment",
+      "message": "translate.testdata.federation.LocalComment",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "user",
+          "type": {
+            "name": "LocalUser",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 2,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "LocalUser",
+      "description": "Reference to an entity resolved by the same service.",
+      "message": "translate.testdata.federation.LocalUser",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.federation.LocalCommentService/BatchGetLocalUsers",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    },
+    {
+      "name": "SaveLocalCommentResponse",
+      "message": "translate.testdata.federation.SaveLocalCommentResponse",
+      "fields": [
+        {
+          "name": "comment",
+          "type": {
+            "name": "LocalComment",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "CreateLocalCommentRequestInput",
+      "message": "translate.testdata.federation.CreateLocalCommentRequest",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "userId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "LocalCommentInput",
+      "message": "translate.testdata.federation.LocalComment",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "userId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "number": 2
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 3
+        }
+      ]
+    },
+    {
+      "name": "SaveLocalCommentRequestInput",
+      "message": "translate.testdata.federation.SaveLocalCommentRequest",
+      "fields": [
+        {
+          "name": "comment",
+          "type": {
+            "name": "LocalCommentInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        }
+      ]
+    }
+  ]
+}

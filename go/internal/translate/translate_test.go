@@ -453,6 +453,8 @@ func TestServiceGolden(t *testing.T) {
 	data := compileTestdata(t)
 	svcPkg := "translate.testdata.services."
 	errPkg := "translate.testdata.serviceerrors."
+	fedPkg := "translate.testdata.federation."
+	fedErrPkg := "translate.testdata.federationerrors."
 	cases := []struct {
 		name    string
 		service string
@@ -475,6 +477,69 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_id_binding", service: svcPkg + "IDBindingService"},
 		{name: "service_descriptions", service: svcPkg + "DescriptionService"},
 		{name: "service_appendix", service: "reviews.v1.ReviewService"},
+		{name: "federation_entity_basic", service: fedPkg + "ItemService"},
+		{name: "federation_entity_root_only", service: fedPkg + "TagService"},
+		{name: "federation_entity_query_resolver", service: fedPkg + "ArticleService"},
+		{
+			name:    "federation_shareable",
+			service: fedPkg + "ShareableService",
+			opts: translate.Options{Shareable: []string{
+				fedPkg + "ShareableByArgument",
+				fedPkg + "NotInService",
+			}},
+		},
+		{
+			name:    "federation_shareable_option_invalid",
+			service: fedPkg + "SimpleFederationQueryService",
+			opts: translate.Options{Shareable: []string{
+				"",
+				"bad-name",
+				".Leading",
+				"Trailing.",
+				"a..b",
+			}},
+			wantErr: true,
+		},
+		{name: "federation_reference_local", service: fedPkg + "LocalCommentService"},
+		{name: "federation_reference_other", service: fedPkg + "ExternalReviewService"},
+		{name: "federation_reference_repeated", service: fedPkg + "TeamService"},
+		{name: "federation_reference_non_null", service: fedPkg + "NoteService"},
+		{name: "federation_other_parent_non_batch", service: fedPkg + "ParentReviewService"},
+		{name: "federation_other_parent_batch_single", service: fedPkg + "BatchParentReviewService"},
+		{name: "federation_other_parent_batch_group", service: fedPkg + "GroupParentReviewService"},
+		{name: "federation_other_reference_and_fields", service: fedPkg + "BothReviewService"},
+		{name: "federation_err_entity_key_composite", service: fedErrPkg + "EntityKeyCompositeService", wantErr: true},
+		{name: "federation_err_entity_key_missing", service: fedErrPkg + "MissingKeyService", wantErr: true},
+		{name: "federation_err_entity_key_repeated", service: fedErrPkg + "RepeatedKeyService", wantErr: true},
+		{name: "federation_err_entity_key_type", service: fedErrPkg + "BoolKeyService", wantErr: true},
+		{name: "federation_err_entity_key_unexposed", service: fedErrPkg + "EntityKeyUnexposedService", wantErr: true},
+		{name: "federation_err_entity_key_oneof", service: fedErrPkg + "EntityKeyOneofService", wantErr: true},
+		{name: "federation_err_entity_key_union", service: fedErrPkg + "EntityKeyUnionService", wantErr: true},
+		{name: "federation_err_entity_resolver_batch_missing", service: fedErrPkg + "EntityResolverMissingBatchService", wantErr: true},
+		{name: "federation_err_entity_resolver_group", service: fedErrPkg + "EntityResolverGroupService", wantErr: true},
+		{name: "federation_err_entity_resolver_no_key", service: fedErrPkg + "EntityResolverNoKeyService", wantErr: true},
+		{name: "federation_err_entity_resolver_key_mismatch", service: fedErrPkg + "EntityResolverKeyMismatchService", wantErr: true},
+		{name: "federation_err_entity_resolver_required_field", service: fedErrPkg + "EntityResolverRequiredFieldService", wantErr: true},
+		{name: "federation_err_entity_resolver_streaming", service: fedErrPkg + "EntityResolverStreamingService", wantErr: true},
+		{name: "federation_err_entity_no_resolver", service: fedErrPkg + "OrphanEntityService", wantErr: true},
+		{name: "federation_err_entity_duplicate_resolver", service: fedErrPkg + "EntityResolverDuplicateService", wantErr: true},
+		{name: "federation_err_reference_missing_fields", service: fedErrPkg + "MissingReferenceFieldsService", wantErr: true},
+		{name: "federation_err_reference_invalid_names", service: fedErrPkg + "InvalidReferenceNamesService", wantErr: true},
+		{name: "federation_err_reference_type", service: fedErrPkg + "WrongReferenceTypeService", wantErr: true},
+		{name: "federation_err_reference_oneof", service: fedErrPkg + "OneofReferenceService", wantErr: true},
+		{name: "federation_err_reference_own_key", service: fedErrPkg + "OwnKeyReferenceService", wantErr: true},
+		{name: "federation_err_reference_non_entity", service: fedErrPkg + "ReferenceNonEntityService", wantErr: true},
+		{name: "federation_err_reference_key_mismatch", service: fedErrPkg + "ReferenceKeyMismatchService", wantErr: true},
+		{name: "federation_err_reference_kind_mismatch", service: fedErrPkg + "ReferenceKindMismatchService", wantErr: true},
+		{name: "federation_err_reference_unresolved", service: fedErrPkg + "ReferenceUnresolvedService", wantErr: true},
+		{name: "federation_err_other_parent_no_bindings", service: fedErrPkg + "NoBindingParentService", wantErr: true},
+		{name: "federation_err_other_parent_composite_bindings", service: fedErrPkg + "CompositeBindingsService", wantErr: true},
+		{name: "federation_err_other_key_name_conflict", service: fedErrPkg + "ConflictKeyNameService", wantErr: true},
+		{name: "federation_err_other_key_type_conflict", service: fedErrPkg + "ConflictKeyTypeService", wantErr: true},
+		{name: "federation_err_reference_collisions", service: fedErrPkg + "CollisionReferenceService", wantErr: true},
+		{name: "federation_err_other_duplicate_field", service: fedErrPkg + "DuplicateOtherFieldService", wantErr: true},
+		{name: "federation_err_other_parent_invalid_name", service: fedErrPkg + "InvalidOtherParentNameService", wantErr: true},
+		{name: "federation_err_reference_duplicate_name", service: fedErrPkg + "DuplicateReferenceNameService", wantErr: true},
 		{name: "service_err_streaming", service: errPkg + "StreamingService", wantErr: true},
 		{name: "service_err_parent_empty", service: errPkg + "ParentEmptyService", wantErr: true},
 		{name: "service_err_bindings_on_roots", service: errPkg + "BindingsOnRootsService", wantErr: true},
@@ -487,9 +552,6 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_err_bindings", service: errPkg + "BindingErrorsService", wantErr: true},
 		{name: "service_err_response_field", service: errPkg + "ResponseFieldErrorsService", wantErr: true},
 		{name: "service_err_batch", service: errPkg + "BatchErrorsService", wantErr: true},
-		{name: "service_err_federation_rpc", service: errPkg + "FederationRPCOptionService", wantErr: true},
-		{name: "service_err_federation_object", service: errPkg + "FederationObjectOptionService", wantErr: true},
-		{name: "service_err_federation_field", service: errPkg + "FederationFieldOptionService", wantErr: true},
 		{name: "service_err_ignored_input", service: errPkg + "IgnoredInputErrorsService", wantErr: true},
 		{name: "service_err_response_kind", service: errPkg + "ResponseKindErrorsService", wantErr: true},
 		{name: "service_err_oneof_binding_duplicate", service: errPkg + "DuplicateOneofBindingService", wantErr: true},
@@ -525,6 +587,45 @@ func TestServiceGolden(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestServiceAppendixMatchesDesignSchema(t *testing.T) {
+	data := compileTestdata(t)
+	subgraph, err := translate.Service(data.service(t, "reviews.v1.ReviewService"), translate.Options{})
+	if err != nil {
+		t.Fatalf("Service() error = %v", err)
+	}
+	got := sdl.Print(subgraph)
+	wantBytes, err := os.ReadFile(filepath.Join("..", "sdl", "testdata", "appendix_a_design.graphql"))
+	if err != nil {
+		t.Fatalf("read design appendix schema: %v", err)
+	}
+	if gotNorm, wantNorm := normalizeAppendixSDL(got), normalizeAppendixSDL(string(wantBytes)); gotNorm != wantNorm {
+		t.Fatalf("appendix schema mismatch:\ngot:\n%s\nwant:\n%s", gotNorm, wantNorm)
+	}
+}
+
+func normalizeAppendixSDL(schema string) string {
+	var lines []string
+	for _, line := range strings.Split(schema, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, `"""`) {
+			continue
+		}
+		line = strings.ReplaceAll(line, "federation/v2.0", "federation/v2")
+		line = strings.ReplaceAll(line, "federation/v2.x", "federation/v2")
+		lines = append(lines, strings.TrimRight(line, " \t"))
+	}
+	text := strings.TrimSpace(strings.Join(lines, "\n"))
+	var defs []string
+	for _, def := range strings.Split(text, "\n\n") {
+		def = strings.TrimSpace(def)
+		if def != "" {
+			defs = append(defs, def)
+		}
+	}
+	sort.Strings(defs)
+	return strings.Join(defs, "\n\n") + "\n"
 }
 
 func TestSchemaValidationCatchesInvalidSDL(t *testing.T) {

@@ -1,0 +1,3 @@
+translate.testdata.federationerrors.MissingReferenceFields.a: reference type is required; set (graphql.field).federation.reference.type to the referenced GraphQL object type name
+translate.testdata.federationerrors.MissingReferenceFields.b: reference key is required; set (graphql.field).federation.reference.key to the referenced entity's key field name
+translate.testdata.federationerrors.MissingReferenceFields.c: reference name is required; set (graphql.field).federation.reference.name to the GraphQL field name that replaces this field

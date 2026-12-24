@@ -1,0 +1,2 @@
+translate.testdata.federationerrors.CompositeKeyItem: composite federation keys are not supported; set (graphql.object_type).federation.key to exactly one string or 32/64-bit integer field name
+translate.testdata.federationerrors.SpaceKeyItem: composite federation keys are not supported; set (graphql.object_type).federation.key to exactly one string or 32/64-bit integer field name

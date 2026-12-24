@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.OneofReference.target_id: a reference cannot be set on a oneof member; move the field out of the oneof or remove (graphql.field).federation.reference

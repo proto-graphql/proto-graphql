@@ -668,51 +668,6 @@ service BatchErrorsService {
   }
 }
 
-message FedReq {
-  repeated string ids = 1;
-}
-
-message FedError {
-  string id = 1;
-}
-
-message FedResp {
-  repeated FedError errors = 1;
-}
-
-service FederationRPCOptionService {
-  rpc BatchResolve(FedReq) returns (FedResp) {
-    option (graphql.rpc) = {
-      batch: { key_field: "ids" entity_field: "errors" entity_key: "id" }
-      federation: { entity_resolver: true }
-    };
-  }
-}
-
-message FedUser {
-  option (graphql.object_type).federation = { key: ["id"] };
-  string id = 1;
-}
-
-service FederationObjectOptionService {
-  rpc Get(EmptyReq) returns (FedUser) {
-    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "fedUser" }] };
-  }
-}
-
-message FedFieldUser {
-  string id = 1 [(graphql.field) = {
-    federation: { reference: { type: "OtherUser", key: "id", name: "other" } }
-  }];
-}
-
-service FederationFieldOptionService {
-  rpc Get(EmptyReq) returns (FedFieldUser) {
-    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "fedFieldUser" }] };
-  }
-}
-
-
 message IgnoredInput {
   option (graphql.input_type).ignore = true;
   string body = 1;

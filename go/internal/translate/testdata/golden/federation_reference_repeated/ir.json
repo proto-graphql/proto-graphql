@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.TeamService",
+  "query": [
+    {
+      "name": "team",
+      "type": {
+        "name": "Team",
+        "kind": "object",
+        "nullable": true
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.TeamService/GetTeam",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Team",
+      "description": "Repeated reference.",
+      "message": "translate.testdata.federation.Team",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "members",
+          "type": {
+            "name": "TeamMember",
+            "kind": "object",
+            "list": true
+          },
+          "source": {
+            "reference": {
+              "number": 2,
+              "key": "id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TeamMember",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {}
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ]
+    }
+  ]
+}
