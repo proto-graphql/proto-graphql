@@ -71,6 +71,10 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 	if err != nil {
 		return nil, err
 	}
+	if nilErrs := checkNilIRElements(irDoc); len(nilErrs) > 0 {
+		errs = append(errs, nilErrs...)
+		return nil, errors.Join(errs...)
+	}
 	c := &compiled{
 		ir:       irDoc,
 		server:   server,
@@ -131,6 +135,7 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 	v.checkEnums()
 	v.checkUnions()
 	v.checkRootFields()
+	v.checkTypeRefs()
 	v.checkScalarList()
 	errs = append(errs, v.errs...)
 
@@ -187,9 +192,6 @@ func (v *mountValidator) addError(format string, args ...any) {
 func (v *mountValidator) checkProcedures() {
 	var procs []string
 	add := func(proc string) {
-		if proc == "" {
-			return
-		}
 		for _, existing := range procs {
 			if existing == proc {
 				return
@@ -327,8 +329,8 @@ func (v *mountValidator) checkObjects() {
 				}
 			}
 			if src.Oneof != nil {
-				if f.Type.Kind != ir.KindUnion {
-					v.addError("%s: oneof source requires a union type, got %s", fctx, f.Type.Kind)
+				if f.Type.List || f.Type.Kind != ir.KindUnion {
+					v.addError("%s: oneof source requires a non-list union type, got kind %s list=%t", fctx, f.Type.Kind, f.Type.List)
 				}
 				if md != nil {
 					od := md.Oneofs().ByName(protoreflect.Name(src.Oneof.Name))
@@ -340,30 +342,15 @@ func (v *mountValidator) checkObjects() {
 				}
 			}
 			if src.Noop != nil {
+				if f.Type.Kind != ir.KindScalar || f.Type.Name != "Boolean" || f.Type.List {
+					v.addError("%s: noop field must have Boolean type, got %s (kind %s, list=%t)", fctx, f.Type.Name, f.Type.Kind, f.Type.List)
+				}
 			}
-			nonNil := 0
-			if src.ProtoField != nil {
-				nonNil++
-			}
-			if src.Oneof != nil {
-				nonNil++
-			}
-			if src.Reference != nil {
-				nonNil++
-			}
-			if src.RPC != nil {
-				nonNil++
-			}
-			if src.Key != nil {
-				nonNil++
-			}
-			if src.Noop != nil {
-				nonNil++
-			}
+			nonNil := fieldSourceCount(src)
 			if nonNil == 0 {
 				v.addError("%s: field has no source", fctx)
 			} else if nonNil > 1 {
-				v.addError("%s: field has multiple sources", fctx)
+				v.addError("%s: field has %d sources, want exactly one", fctx, nonNil)
 			}
 		}
 	}
@@ -462,6 +449,14 @@ func (v *mountValidator) checkEnums() {
 func (v *mountValidator) checkUnions() {
 	for _, u := range v.irDoc.Unions {
 		ctx := fmt.Sprintf("union %q", u.Name)
+		if u.Oneof == "" {
+			v.addError("%s: oneof name is empty", ctx)
+		}
+		for _, member := range u.Members {
+			if _, ok := v.objects[member.Type]; !ok {
+				v.addError("%s: member type %q is not an object type defined in the IR", ctx, member.Type)
+			}
+		}
 		if len(v.methods) == 0 {
 			continue
 		}
@@ -583,39 +578,33 @@ func (v *mountValidator) checkRootFields() {
 	check := func(kind string, fields []*ir.Field, isMutation bool) {
 		for _, f := range fields {
 			ctx := fmt.Sprintf("%s field %q", kind, f.Name)
+			if count := fieldSourceCount(f.Source); count != 1 {
+				v.addError("%s: field has %d sources, want exactly one", ctx, count)
+			}
 			rpc := f.Source.RPC
 			if rpc == nil {
 				v.addError("%s: root fields must have an RPC source", ctx)
 				continue
 			}
+			if len(rpc.Bindings) > 0 {
+				v.addError("%s: root field RPC source cannot have bindings", ctx)
+			}
+			if rpc.Batch != nil {
+				v.addError("%s: root field RPC source cannot have batch", ctx)
+			}
 			md := v.methods[rpc.Procedure]
 			if md == nil {
+				if rpc.InputArg {
+					v.checkInputArgShape(ctx, f, nil)
+				}
 				continue
 			}
 			req := md.Input()
 			resp := md.Output()
-			if isMutation {
-				if rpc.InputArg {
-					var inputArg *ir.Argument
-					for _, a := range f.Args {
-						if a.Name == "input" {
-							inputArg = a
-							break
-						}
-					}
-					if inputArg == nil {
-						v.addError("%s: mutation field with inputArg must have an argument named \"input\"", ctx)
-					} else {
-						actx := fmt.Sprintf("%s argument %q", ctx, inputArg.Name)
-						if inputArg.Type.Kind != ir.KindInput {
-							v.addError("%s: input argument must have an input object type, got %s", actx, inputArg.Type.Kind)
-						} else if in := v.inputs[inputArg.Type.Name]; in == nil {
-							v.addError("%s: input type %q is not defined in the IR", actx, inputArg.Type.Name)
-						} else if in.Message != string(req.FullName()) {
-							v.addError("%s: input type %q maps to message %q, but RPC request is %q", actx, inputArg.Type.Name, in.Message, req.FullName())
-						}
-					}
-				} else if len(f.Args) > 0 {
+			if rpc.InputArg {
+				v.checkInputArgShape(ctx, f, req)
+			} else if isMutation {
+				if len(f.Args) > 0 {
 					v.addError("%s: mutation field arguments require inputArg", ctx)
 				}
 			} else {
@@ -641,8 +630,95 @@ func (v *mountValidator) checkRootFields() {
 	check("mutation", v.irDoc.Mutation, true)
 }
 
+func (v *mountValidator) checkInputArgShape(ctx string, f *ir.Field, req protoreflect.MessageDescriptor) {
+	if len(f.Args) != 1 || f.Args[0].Name != "input" {
+		v.addError("%s: inputArg requires exactly one argument named \"input\"", ctx)
+		return
+	}
+	arg := f.Args[0]
+	actx := fmt.Sprintf("%s argument %q", ctx, arg.Name)
+	if arg.RequestField != 0 {
+		v.addError("%s: inputArg argument must have requestField 0, got %d", actx, arg.RequestField)
+	}
+	if arg.Type.Kind != ir.KindInput || arg.Type.List {
+		v.addError("%s: input argument must have a non-list input object type, got kind %s list=%t", actx, arg.Type.Kind, arg.Type.List)
+		return
+	}
+	in := v.inputs[arg.Type.Name]
+	if in == nil {
+		v.addError("%s: input type %q is not defined in the IR", actx, arg.Type.Name)
+		return
+	}
+	if req != nil && in.Message != string(req.FullName()) {
+		v.addError("%s: input type %q maps to message %q, but RPC request is %q", actx, arg.Type.Name, in.Message, req.FullName())
+	}
+}
+
+func (v *mountValidator) checkTypeRefs() {
+	declaredScalars := map[string]bool{}
+	for _, name := range v.irDoc.Scalars {
+		declaredScalars[name] = true
+	}
+	check := func(tr ir.TypeRef, ctx string) {
+		switch tr.Kind {
+		case ir.KindScalar:
+			if !isBuiltinScalar(tr.Name) && !declaredScalars[tr.Name] {
+				v.addError("%s: scalar type %q is not declared in the IR", ctx, tr.Name)
+			}
+		case ir.KindEnum:
+			if _, ok := v.enums[tr.Name]; !ok {
+				v.addError("%s: enum type %q is not defined in the IR", ctx, tr.Name)
+			}
+		case ir.KindObject:
+			if _, ok := v.objects[tr.Name]; !ok {
+				v.addError("%s: object type %q is not defined in the IR", ctx, tr.Name)
+			}
+		case ir.KindUnion:
+			if _, ok := v.unions[tr.Name]; !ok {
+				v.addError("%s: union type %q is not defined in the IR", ctx, tr.Name)
+			}
+		case ir.KindInput:
+			if _, ok := v.inputs[tr.Name]; !ok {
+				v.addError("%s: input type %q is not defined in the IR", ctx, tr.Name)
+			}
+		default:
+			v.addError("%s: unknown GraphQL type kind %q", ctx, tr.Kind)
+		}
+	}
+	checkArgs := func(ctx string, args []*ir.Argument) {
+		for _, a := range args {
+			check(a.Type, fmt.Sprintf("%s argument %q", ctx, a.Name))
+		}
+	}
+	for _, f := range v.irDoc.Query {
+		ctx := fmt.Sprintf("query field %q", f.Name)
+		check(f.Type, ctx)
+		checkArgs(ctx, f.Args)
+	}
+	for _, f := range v.irDoc.Mutation {
+		ctx := fmt.Sprintf("mutation field %q", f.Name)
+		check(f.Type, ctx)
+		checkArgs(ctx, f.Args)
+	}
+	for _, o := range v.irDoc.Objects {
+		for _, f := range o.Fields {
+			ctx := fmt.Sprintf("object type %q field %q", o.Name, f.Name)
+			check(f.Type, ctx)
+			checkArgs(ctx, f.Args)
+		}
+	}
+	for _, in := range v.irDoc.Inputs {
+		for _, f := range in.Fields {
+			check(f.Type, fmt.Sprintf("input type %q field %q", in.Name, f.Name))
+		}
+	}
+}
+
 func (v *mountValidator) checkResponseField(ctx string, rpc *ir.RPCSource, resp protoreflect.MessageDescriptor, typ ir.TypeRef) {
 	if rpc.ReturnsTrue {
+		if rpc.ResponseField != 0 {
+			v.addError("%s: returnsTrue cannot be combined with responseField", ctx)
+		}
 		if resp.FullName() != emptyMessageFullName {
 			v.addError("%s: returnsTrue requires response message google.protobuf.Empty, got %s", ctx, resp.FullName())
 		}
@@ -673,4 +749,102 @@ func (v *mountValidator) checkResponseField(ctx string, rpc *ir.RPCSource, resp 
 	if o.Message != string(resp.FullName()) {
 		v.addError("%s: object type %q maps to message %q, but RPC response is %q", ctx, typ.Name, o.Message, resp.FullName())
 	}
+}
+
+func fieldSourceCount(src ir.FieldSource) int {
+	count := 0
+	if src.ProtoField != nil {
+		count++
+	}
+	if src.Oneof != nil {
+		count++
+	}
+	if src.Reference != nil {
+		count++
+	}
+	if src.RPC != nil {
+		count++
+	}
+	if src.Key != nil {
+		count++
+	}
+	if src.Noop != nil {
+		count++
+	}
+	return count
+}
+
+func checkNilIRElements(doc *ir.Subgraph) []error {
+	var errs []error
+	add := func(path string) {
+		errs = append(errs, fmt.Errorf("%s is null", path))
+	}
+	var checkField func(path string, f *ir.Field)
+	checkField = func(path string, f *ir.Field) {
+		if f == nil {
+			add(path)
+			return
+		}
+		for i, a := range f.Args {
+			if a == nil {
+				add(fmt.Sprintf("%s.args[%d]", path, i))
+			}
+		}
+		if f.Source.RPC != nil {
+			for i, b := range f.Source.RPC.Bindings {
+				if b == nil {
+					add(fmt.Sprintf("%s.source.rpc.bindings[%d]", path, i))
+				}
+			}
+		}
+	}
+	for i, f := range doc.Query {
+		checkField(fmt.Sprintf("query[%d]", i), f)
+	}
+	for i, f := range doc.Mutation {
+		checkField(fmt.Sprintf("mutation[%d]", i), f)
+	}
+	for i, o := range doc.Objects {
+		if o == nil {
+			add(fmt.Sprintf("objects[%d]", i))
+			continue
+		}
+		for j, f := range o.Fields {
+			checkField(fmt.Sprintf("objects[%d].fields[%d]", i, j), f)
+		}
+	}
+	for i, in := range doc.Inputs {
+		if in == nil {
+			add(fmt.Sprintf("inputs[%d]", i))
+			continue
+		}
+		for j, f := range in.Fields {
+			if f == nil {
+				add(fmt.Sprintf("inputs[%d].fields[%d]", i, j))
+			}
+		}
+	}
+	for i, e := range doc.Enums {
+		if e == nil {
+			add(fmt.Sprintf("enums[%d]", i))
+			continue
+		}
+		for j, val := range e.Values {
+			if val == nil {
+				add(fmt.Sprintf("enums[%d].values[%d]", i, j))
+			}
+		}
+	}
+	for i, u := range doc.Unions {
+		if u == nil {
+			add(fmt.Sprintf("unions[%d]", i))
+			continue
+		}
+		for j, m := range u.Members {
+			if m == nil {
+				add(fmt.Sprintf("unions[%d].members[%d]", i, j))
+			}
+		}
+	}
+	return errs
 }
