@@ -599,7 +599,7 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 	if rpc.InputArg {
 		v.addError("%s: object field cannot use inputArg", fctx)
 	}
-	selectedOneofs := map[protoreflect.FullName]protoreflect.FieldNumber{}
+	selectedOneofs := map[protoreflect.FullName]map[protoreflect.FieldNumber]bool{}
 	if method == nil {
 		if rpc.InputArg {
 			v.checkInputArgShape(fctx, f, nil)
@@ -627,8 +627,13 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 				}
 				v.checkTypeRef(arg.Type, fd, actx)
 				v.checkScalarUsage(arg.Type, fd, actx)
-				if err := checkOneofConflict(fd, selectedOneofs, "argument "+arg.Name); err != nil {
-					v.addError("%s: %v", actx, err)
+				if od := fd.ContainingOneof(); od != nil && !od.IsSynthetic() {
+					members := selectedOneofs[od.FullName()]
+					if members == nil {
+						members = map[protoreflect.FieldNumber]bool{}
+						selectedOneofs[od.FullName()] = members
+					}
+					members[fd.Number()] = true
 				}
 			}
 		}
@@ -730,9 +735,24 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 			v.addError("%s: request field number %d is not found on request message %s", bctx, b.RequestField, method.Input().FullName())
 			continue
 		}
-		if err := checkOneofConflict(reqFD, selectedOneofs, "binding "+b.ParentField); err != nil {
-			v.addError("%s: %v", bctx, err)
-			continue
+		if od := reqFD.ContainingOneof(); od != nil && !od.IsSynthetic() {
+			members := selectedOneofs[od.FullName()]
+			conflict := false
+			for number := range members {
+				if number != reqFD.Number() {
+					conflict = true
+					break
+				}
+			}
+			if conflict {
+				v.addError("%s: field %q conflicts with another member of oneof %q; set at most one member", bctx, reqFD.Name(), od.Name())
+				continue
+			}
+			if members == nil {
+				members = map[protoreflect.FieldNumber]bool{}
+				selectedOneofs[od.FullName()] = members
+			}
+			members[reqFD.Number()] = true
 		}
 		if parentField.Source.ProtoField != nil {
 			if md != nil {

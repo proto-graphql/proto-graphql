@@ -2,11 +2,14 @@ package graphqlconnect_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 
@@ -26,8 +29,16 @@ func newTwoWayBarrier() *twoWayBarrier {
 	}
 }
 
-func (b *twoWayBarrier) wait() {
-	b.started <- struct{}{}
+const barrierTimeout = 3 * time.Second
+
+func (b *twoWayBarrier) wait() error {
+	startTimer := time.NewTimer(barrierTimeout)
+	defer startTimer.Stop()
+	select {
+	case b.started <- struct{}{}:
+	case <-startTimer.C:
+		return errors.New("concurrent call did not start before deadline")
+	}
 	b.once.Do(func() {
 		go func() {
 			<-b.started
@@ -35,18 +46,29 @@ func (b *twoWayBarrier) wait() {
 			close(b.release)
 		}()
 	})
-	<-b.release
+	timer := time.NewTimer(barrierTimeout)
+	defer timer.Stop()
+	select {
+	case <-b.release:
+		return nil
+	case <-timer.C:
+		return errors.New("concurrent calls did not meet before deadline")
+	}
 }
 
 func TestSiblingRPCFieldsRunConcurrently(t *testing.T) {
 	svc := newTestFederationService()
 	barrier := newTwoWayBarrier()
 	svc.relatedReviewsFunc = func(_ context.Context, req *federationv1.RelatedReviewsRequest) (*federationv1.RelatedReviewsResponse, error) {
-		barrier.wait()
+		if err := barrier.wait(); err != nil {
+			return nil, connect.NewError(connect.CodeUnavailable, err.Error())
+		}
 		return &federationv1.RelatedReviewsResponse{Reviews: []*federationv1.Review{svc.reviews[req.GetReviewId()]}}, nil
 	}
 	svc.inRegionFunc = func(_ context.Context, req *federationv1.ReviewsInRegionRequest) (*federationv1.ReviewsInRegionResponse, error) {
-		barrier.wait()
+		if err := barrier.wait(); err != nil {
+			return nil, connect.NewError(connect.CodeUnavailable, err.Error())
+		}
 		return &federationv1.ReviewsInRegionResponse{Reviews: []*federationv1.Review{svc.reviews[req.GetReviewId()]}}, nil
 	}
 	h := buildFederationHandler(t, svc, nil)
@@ -67,11 +89,15 @@ func TestEntityTypeAndChunkRunsConcurrently(t *testing.T) {
 		svc := newTestFederationService()
 		barrier := newTwoWayBarrier()
 		svc.batchReviewsFunc = func([]string) ([]*federationv1.Review, error) {
-			barrier.wait()
+			if err := barrier.wait(); err != nil {
+				return nil, err
+			}
 			return []*federationv1.Review{svc.reviews["r1"]}, nil
 		}
 		svc.batchProductsFunc = func([]int32) ([]*federationv1.Product, error) {
-			barrier.wait()
+			if err := barrier.wait(); err != nil {
+				return nil, err
+			}
 			return []*federationv1.Product{svc.products[1]}, nil
 		}
 		h := buildFederationHandler(t, svc, nil)
@@ -95,7 +121,9 @@ func TestEntityTypeAndChunkRunsConcurrently(t *testing.T) {
 		svc := newTestFederationService()
 		barrier := newTwoWayBarrier()
 		svc.batchProductsFunc = func(ids []int32) ([]*federationv1.Product, error) {
-			barrier.wait()
+			if err := barrier.wait(); err != nil {
+				return nil, err
+			}
 			var out []*federationv1.Product
 			for _, id := range ids {
 				if p := svc.products[id]; p != nil {
@@ -127,11 +155,15 @@ func TestConcurrentErrorAndPanicOrder(t *testing.T) {
 		svc := newTestFederationService()
 		barrier := newTwoWayBarrier()
 		svc.relatedReviewsFunc = func(context.Context, *federationv1.RelatedReviewsRequest) (*federationv1.RelatedReviewsResponse, error) {
-			barrier.wait()
+			if err := barrier.wait(); err != nil {
+				return nil, err
+			}
 			return nil, connect.NewError(connect.CodeInvalidArgument, "related failed")
 		}
 		svc.inRegionFunc = func(context.Context, *federationv1.ReviewsInRegionRequest) (*federationv1.ReviewsInRegionResponse, error) {
-			barrier.wait()
+			if err := barrier.wait(); err != nil {
+				return nil, err
+			}
 			return nil, connect.NewError(connect.CodeInvalidArgument, "region failed")
 		}
 		h := buildFederationHandler(t, svc, nil)
@@ -159,7 +191,7 @@ func TestConcurrentErrorAndPanicOrder(t *testing.T) {
 		}
 	})
 
-	t.Run("errors follow field then parent order", func(t *testing.T) {
+	t.Run("errors follow response order", func(t *testing.T) {
 		svc := newTestFederationService()
 		svc.relatedReviewsFunc = func(_ context.Context, req *federationv1.RelatedReviewsRequest) (*federationv1.RelatedReviewsResponse, error) {
 			return nil, connect.NewError(connect.CodeInvalidArgument, "related "+req.GetReviewId())
@@ -184,11 +216,11 @@ func TestConcurrentErrorAndPanicOrder(t *testing.T) {
 		}
 		wantPaths := []string{
 			"_entities.0.relatedReviews",
-			"_entities.1.relatedReviews",
 			"_entities.0.inRegion",
+			"_entities.1.relatedReviews",
 			"_entities.1.inRegion",
 		}
-		wantMsgs := []string{"related r1", "related r2", "region r1", "region r2"}
+		wantMsgs := []string{"related r1", "region r1", "related r2", "region r2"}
 		for i := range wantPaths {
 			if got := strings.Join(pathStrings(resp.Errors[i].Path), "."); got != wantPaths[i] {
 				t.Fatalf("error[%d] path = %s, want %s", i, got, wantPaths[i])
@@ -389,5 +421,92 @@ func TestNonBatchRPCFieldPartialParentError(t *testing.T) {
 	defer svc.mu.Unlock()
 	if len(svc.recentReviewsCalls) != 2 {
 		t.Fatalf("RecentReviewsByUser calls = %+v, want 2", svc.recentReviewsCalls)
+	}
+}
+
+func TestConcurrentPanicOrder(t *testing.T) {
+	t.Run("entity type groups", func(t *testing.T) {
+		svc := newTestFederationService()
+		svc.batchReviewsFunc = func([]string) ([]*federationv1.Review, error) {
+			panic("review boom")
+		}
+		svc.batchProductsFunc = func([]int32) ([]*federationv1.Product, error) {
+			panic("product boom")
+		}
+		h := buildFederationHandler(t, svc, nil)
+		recovered := callHandlerRecover(t, h, `{
+			_entities(representations: [
+				{__typename: "Review", id: "r1"},
+				{__typename: "Product", id: 1}
+			]) { __typename }
+		}`)
+		err, ok := recovered.(error)
+		if !ok || !strings.Contains(err.Error(), "review boom") || strings.Contains(err.Error(), "product boom") || !strings.Contains(err.Error(), "goroutine") {
+			t.Fatalf("recovered = %v, want first representation panic with stack", recovered)
+		}
+	})
+
+	t.Run("entity chunks", func(t *testing.T) {
+		svc := newTestFederationService()
+		svc.batchProductsFunc = func(ids []int32) ([]*federationv1.Product, error) {
+			panic("chunk-" + strconv.Itoa(int(ids[0])))
+		}
+		h := buildFederationHandler(t, svc, nil)
+		recovered := callHandlerRecover(t, h, `{
+			_entities(representations: [
+				{__typename: "Product", id: 1},
+				{__typename: "Product", id: 2},
+				{__typename: "Product", id: 3},
+				{__typename: "Product", id: 4}
+			]) { __typename }
+		}`)
+		err, ok := recovered.(error)
+		if !ok || !strings.Contains(err.Error(), "chunk-1") || strings.Contains(err.Error(), "chunk-3") || !strings.Contains(err.Error(), "goroutine") {
+			t.Fatalf("recovered = %v, want first chunk panic with stack", recovered)
+		}
+	})
+
+	t.Run("batch field chunks", func(t *testing.T) {
+		svc := newTestFederationService()
+		svc.featuredReviewFunc = func(ids []string) ([]*federationv1.Review, error) {
+			panic("featured-" + ids[0])
+		}
+		h := buildFederationHandler(t, svc, nil)
+		recovered := callHandlerRecover(t, h, `{
+			_entities(representations: [
+				{__typename: "User", id: "u1"},
+				{__typename: "User", id: "u2"},
+				{__typename: "User", id: "u3"}
+			]) { ... on User { featuredReview { id } } }
+		}`)
+		err, ok := recovered.(error)
+		if !ok || !strings.Contains(err.Error(), "featured-u1") || strings.Contains(err.Error(), "featured-u3") || !strings.Contains(err.Error(), "goroutine") {
+			t.Fatalf("recovered = %v, want first parent chunk panic with stack", recovered)
+		}
+	})
+}
+
+func TestEntitiesMixedErrorOrder(t *testing.T) {
+	svc := newTestFederationService()
+	svc.relatedReviewsFunc = func(context.Context, *federationv1.RelatedReviewsRequest) (*federationv1.RelatedReviewsResponse, error) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "related failed")
+	}
+	h := buildFederationHandler(t, svc, nil)
+	resp := doGraphQL(t, h, `{
+		_entities(representations: [
+			{__typename: "Review", id: "r1"},
+			{__typename: "User"}
+		]) {
+			... on Review { id relatedReviews { id } }
+		}
+	}`, nil, nil)
+	if len(resp.Errors) != 2 {
+		t.Fatalf("errors = %+v, want 2", resp.Errors)
+	}
+	if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.0.relatedReviews" {
+		t.Fatalf("first error path = %s", got)
+	}
+	if got := strings.Join(pathStrings(resp.Errors[1].Path), "."); got != "_entities.1" {
+		t.Fatalf("second error path = %s", got)
 	}
 }

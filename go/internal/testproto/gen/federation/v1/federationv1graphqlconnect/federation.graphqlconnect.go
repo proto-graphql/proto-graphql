@@ -145,6 +145,50 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       }
     },
     {
+      "name": "Lead",
+      "message": "federation.v1.Lead",
+      "fields": [
+        {
+          "name": "status",
+          "type": {
+            "name": "Color",
+            "kind": "enum"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "product",
+          "type": {
+            "name": "Product",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "statusCheck",
+          "type": {
+            "name": "Color",
+            "kind": "enum"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/CheckLead",
+              "responseField": 1
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Member",
       "message": "federation.v1.Member",
       "fields": [
@@ -246,6 +290,27 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "source": {
             "protoField": {
               "number": 2
+            }
+          }
+        },
+        {
+          "name": "reviews",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListReviewsByProduct",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
             }
           }
         }
@@ -494,6 +559,47 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
               }
             }
           }
+        },
+        {
+          "name": "byPick",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "text",
+              "type": {
+                "name": "String",
+                "kind": "scalar",
+                "nullable": true
+              },
+              "requestField": 2
+            },
+            {
+              "name": "count",
+              "type": {
+                "name": "Int",
+                "kind": "scalar",
+                "nullable": true
+              },
+              "requestField": 3
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListReviewsByPick",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
         }
       ],
       "key": [
@@ -565,6 +671,18 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
             "reference": {
               "number": 4,
               "key": "id"
+            }
+          }
+        },
+        {
+          "name": "lead",
+          "type": {
+            "name": "Lead",
+            "kind": "object"
+          },
+          "source": {
+            "protoField": {
+              "number": 5
             }
           }
         }

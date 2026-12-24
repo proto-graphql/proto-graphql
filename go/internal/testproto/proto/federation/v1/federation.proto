@@ -58,6 +58,11 @@ message Member {
   }];
 }
 
+message Lead {
+  Color status = 1 [(graphql.field) = { output_nullability: NON_NULL }];
+  Product product = 2;
+}
+
 message Team {
   string id = 1 [(graphql.field).id = true];
   repeated Member members = 2;
@@ -68,6 +73,7 @@ message Team {
     output_nullability: NON_NULL
     federation: { reference: { type: "Product", key: "id", name: "requiredProducts" } }
   }];
+  Lead lead = 5 [(graphql.field) = { output_nullability: NON_NULL }];
 }
 
 message Note {
@@ -193,6 +199,32 @@ message BatchGetReviewsByRegionRequest {
 
 message BatchGetReviewsByRegionResponse {
   repeated Review reviews = 1;
+}
+
+message ListReviewsByPickRequest {
+  string review_id = 1 [(graphql.field).id = true];
+  oneof pick {
+    string text = 2 [(graphql.field) = { input_nullability: NULLABLE }];
+    int32 count = 3 [(graphql.field) = { input_nullability: NULLABLE }];
+  }
+}
+
+message ListReviewsByPickResponse {
+  repeated Review reviews = 1;
+}
+
+message ListReviewsByProductRequest {
+  int32 product_id = 1;
+}
+
+message ListReviewsByProductResponse {
+  repeated Review reviews = 1;
+}
+
+message CheckLeadRequest {}
+
+message CheckLeadResponse {
+  Color status = 1 [(graphql.field) = { output_nullability: NON_NULL }];
 }
 
 service FederationService {
@@ -322,6 +354,34 @@ service FederationService {
         field: "reviewsByRegion"
         bindings: [{ request_field: "regions", parent_field: "region" }]
       }]
+    };
+  }
+
+  rpc ListReviewsByPick(ListReviewsByPickRequest) returns (ListReviewsByPickResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Review"
+        field: "byPick"
+        response_field: "reviews"
+        bindings: [{ request_field: "review_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListReviewsByProduct(ListReviewsByProductRequest) returns (ListReviewsByProductResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Product"
+        field: "reviews"
+        response_field: "reviews"
+        bindings: [{ request_field: "product_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc CheckLead(CheckLeadRequest) returns (CheckLeadResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Lead", field: "statusCheck", response_field: "status" }]
     };
   }
 }
