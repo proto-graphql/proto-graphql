@@ -27,24 +27,59 @@ const (
 // Generate runs protoc-gen-graphqlconnect for req and returns the response.
 // Plugin argument and translation errors are reported in the response error.
 func Generate(req *pluginpb.CodeGeneratorRequest) *pluginpb.CodeGeneratorResponse {
+	if err := checkSupportedParameters(req.GetParameter()); err != nil {
+		return errorResponse(err)
+	}
 	opts := &pluginOptions{scalars: map[string]string{}}
 	gen, err := (protogen.Options{ParamFunc: opts.setParam}).New(req)
 	if err != nil {
-		return &pluginpb.CodeGeneratorResponse{
-			Error:             proto.String(err.Error()),
-			SupportedFeatures: proto.Uint64(supportedFeatures),
-		}
+		return errorResponse(err)
 	}
 	gen.SupportedFeatures = supportedFeatures
-	if err := generate(gen, translate.Options{Scalars: opts.scalars, Shareable: opts.shareable}); err != nil {
+	translateOpts := translate.Options{Scalars: opts.scalars, Shareable: opts.shareable}
+	if err := optionErrors(opts, translateOpts); err != nil {
+		gen.Error(err)
+		return gen.Response()
+	}
+	if err := generate(gen, translateOpts); err != nil {
 		gen.Error(err)
 	}
 	return gen.Response()
 }
 
+func errorResponse(err error) *pluginpb.CodeGeneratorResponse {
+	return &pluginpb.CodeGeneratorResponse{
+		Error:             proto.String(err.Error()),
+		SupportedFeatures: proto.Uint64(supportedFeatures),
+	}
+}
+
+// checkSupportedParameters rejects parameters that protogen handles itself but
+// this plugin does not support, before protogen can act on them.
+func checkSupportedParameters(parameter string) error {
+	var errs []string
+	for _, param := range strings.Split(parameter, ",") {
+		name, _, _ := strings.Cut(param, "=")
+		if name == "" {
+			continue
+		}
+		switch {
+		case name == "paths", name == "module", name == "scalar", name == "shareable":
+		case strings.HasPrefix(name, "M"):
+		default:
+			errs = append(errs, fmt.Sprintf("unsupported plugin argument %q", name))
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(errs, "\n"))
+}
+
 type pluginOptions struct {
 	scalars   map[string]string
 	shareable []string
+	errs      []string
 }
 
 func (o *pluginOptions) setParam(name, value string) error {
@@ -52,43 +87,48 @@ func (o *pluginOptions) setParam(name, value string) error {
 	case "scalar":
 		protoType, scalarName, ok := strings.Cut(value, "=")
 		if !ok {
-			return fmt.Errorf("invalid scalar argument %q: expected scalar=<proto type>=<GraphQL scalar>", value)
+			o.errs = append(o.errs, fmt.Sprintf("scalar=%s: expected scalar=<proto type>=<GraphQL scalar>", value))
+			return nil
 		}
 		if protoType == "" || scalarName == "" {
-			return fmt.Errorf("invalid scalar argument %q: both the proto type and the GraphQL scalar name must be non-empty", value)
-		}
-		if !validGraphQLName(scalarName) {
-			return fmt.Errorf("invalid scalar argument %q: %q is not a valid GraphQL scalar name", value, scalarName)
+			o.errs = append(o.errs, fmt.Sprintf("scalar=%s: both the proto type and the GraphQL scalar name must be non-empty", value))
+			return nil
 		}
 		if prev, ok := o.scalars[protoType]; ok && prev != scalarName {
-			return fmt.Errorf("invalid scalar argument %q: scalar type %q is already mapped to %q", value, protoType, prev)
+			o.errs = append(o.errs, fmt.Sprintf("scalar=%s: scalar type %q is already mapped to %q", value, protoType, prev))
+			return nil
 		}
 		o.scalars[protoType] = scalarName
 	case "shareable":
-		if value == "" {
-			return errors.New("invalid shareable argument: message full name must be non-empty")
-		}
 		o.shareable = append(o.shareable, value)
 	default:
-		return fmt.Errorf("unknown plugin argument %q", name)
+		o.errs = append(o.errs, fmt.Sprintf("unsupported plugin argument %q", name))
 	}
 	return nil
 }
 
-func validGraphQLName(name string) bool {
-	if name == "" || strings.HasPrefix(name, "__") {
-		return false
-	}
-	for i := 0; i < len(name); i++ {
-		c := name[i]
-		switch {
-		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c == '_':
-		case c >= '0' && c <= '9' && i > 0:
-		default:
-			return false
+// optionErrors reports invalid option values once each, independent of the
+// number of services in the request.
+func optionErrors(opts *pluginOptions, translateOpts translate.Options) error {
+	var errs []string
+	seen := map[string]bool{}
+	add := func(msg string) {
+		if seen[msg] {
+			return
 		}
+		seen[msg] = true
+		errs = append(errs, msg)
 	}
-	return true
+	for _, msg := range opts.errs {
+		add(msg)
+	}
+	for _, problem := range translate.ValidateOptions(translateOpts) {
+		add(fmt.Sprintf("%s=%s: %s", problem.Option, problem.Value, problem.Reason))
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(errs, "\n"))
 }
 
 type outputFile struct {
@@ -171,7 +211,10 @@ func writeFile(gen *protogen.Plugin, out outputFile) {
 			g.P()
 		}
 		g.P("// ", svc.goName, "Subgraph is the GraphQL subgraph of the ", svc.fullName, " service.")
-		definition := strings.ReplaceAll(svc.json, "`", `\u0060`)
+		// Backticks delimit the raw string literal, and Go rejects U+FEFF
+		// except at the start of a source file. Both characters appear only
+		// inside JSON strings, so JSON escapes preserve the definition's value.
+		definition := strings.NewReplacer("`", `\u0060`, "\ufeff", `\ufeff`).Replace(svc.json)
 		g.P("var ", svc.goName, "Subgraph = ", g.QualifiedGoIdent(graphqlconnectImportPath.Ident("NewSubgraph")), "(`", definition, "`)")
 	}
 }

@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package multiple.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/multiple/v1;multiplev1";
+
+message GetAlphaRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetAlphaResponse {
+  string value = 1;
+}
+
+message GetBetaRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetBetaResponse {
+  string value = 1;
+}
+
+service AlphaService {
+  rpc GetAlpha(GetAlphaRequest) returns (GetAlphaResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "alpha", response_field: "value" }]
+    };
+  }
+}
+
+service BetaService {
+  rpc GetBeta(GetBetaRequest) returns (GetBetaResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "beta", response_field: "value" }]
+    };
+  }
+}

@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package nogo.v1;
+
+import "graphql/schema.proto";
+
+message GetNogoRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetNogoResponse {
+  string value = 1;
+}
+
+service NogoService {
+  rpc GetNogo(GetNogoRequest) returns (GetNogoResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "nogo", response_field: "value" }]
+    };
+  }
+}

@@ -40,11 +40,11 @@ var LocalServiceSubgraph = graphqlconnect.NewSubgraph(`{
   ],
   "objects": [
     {
-      "name": "Shared",
-      "message": "external.v1.Shared",
+      "name": "Note",
+      "message": "external.v1.Note",
       "fields": [
         {
-          "name": "id",
+          "name": "body",
           "type": {
             "name": "String",
             "kind": "scalar"
@@ -54,7 +54,13 @@ var LocalServiceSubgraph = graphqlconnect.NewSubgraph(`{
               "number": 1
             }
           }
-        },
+        }
+      ]
+    },
+    {
+      "name": "Owner",
+      "message": "external.v1.Owner",
+      "fields": [
         {
           "name": "name",
           "type": {
@@ -63,7 +69,67 @@ var LocalServiceSubgraph = graphqlconnect.NewSubgraph(`{
           },
           "source": {
             "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Shared",
+      "description": "A record shared with other services.",
+      "message": "external.v1.Shared",
+      "fields": [
+        {
+          "name": "id",
+          "description": "Stable identifier.",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "owner",
+          "description": "Required.",
+          "type": {
+            "name": "Owner",
+            "kind": "object"
+          },
+          "source": {
+            "protoField": {
               "number": 2
+            }
+          }
+        },
+        {
+          "name": "displayName",
+          "description": "Display name shown to users.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "note",
+          "description": "Optional note.",
+          "type": {
+            "name": "Note",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 4
             }
           }
         }

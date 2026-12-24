@@ -3,6 +3,7 @@ package graphqlconnectgen
 import (
 	"context"
 	"flag"
+	"fmt"
 	"go/ast"
 	"go/format"
 	"go/parser"
@@ -66,21 +67,30 @@ func compileFixtures(t *testing.T) *fixtureSet {
 	if err != nil {
 		t.Fatalf("compile testdata: %v", err)
 	}
-	set := &fixtureSet{
+	set := newFixtureSet()
+	for _, file := range compiled {
+		set.addCompiled(file)
+	}
+	return set
+}
+
+func newFixtureSet() *fixtureSet {
+	return &fixtureSet{
 		protos:   map[string]*descriptorpb.FileDescriptorProto{},
 		services: map[protoreflect.FullName]protoreflect.ServiceDescriptor{},
 	}
-	seen := map[string]bool{}
+}
+
+func (s *fixtureSet) addCompiled(files ...protoreflect.FileDescriptor) {
 	var visit func(file protoreflect.FileDescriptor)
 	visit = func(file protoreflect.FileDescriptor) {
-		if file == nil || seen[file.Path()] {
+		if file == nil || s.protos[file.Path()] != nil {
 			return
 		}
-		seen[file.Path()] = true
-		set.protos[file.Path()] = protodesc.ToFileDescriptorProto(file)
+		s.protos[file.Path()] = protodesc.ToFileDescriptorProto(file)
 		for i := 0; i < file.Services().Len(); i++ {
 			svc := file.Services().Get(i)
-			set.services[svc.FullName()] = svc
+			s.services[svc.FullName()] = svc
 		}
 		imports := file.Imports()
 		for i := 0; i < imports.Len(); i++ {
@@ -89,10 +99,34 @@ func compileFixtures(t *testing.T) *fixtureSet {
 			}
 		}
 	}
-	for _, file := range compiled {
+	for _, file := range files {
 		visit(file)
 	}
-	return set
+}
+
+func compileProtoSource(t *testing.T, set *fixtureSet, name, source string) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir source dir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+		t.Fatalf("write proto source: %v", err)
+	}
+	compiler := protocompile.Compiler{
+		Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{
+			ImportPaths: []string{dir, "testdata", "../../../proto"},
+		}),
+		SourceInfoMode: protocompile.SourceInfoStandard,
+	}
+	compiled, err := compiler.Compile(context.Background(), name)
+	if err != nil {
+		t.Fatalf("compile proto source %s: %v", name, err)
+	}
+	for _, file := range compiled {
+		set.addCompiled(file)
+	}
 }
 
 func buildRequest(t *testing.T, set *fixtureSet, toGenerate []string, parameter string) *pluginpb.CodeGeneratorRequest {
@@ -275,6 +309,42 @@ func TestGenerateGolden(t *testing.T) {
 			name:      "backticks",
 			files:     []string{"backticks/v1/backticks.proto"},
 			wantNames: []string{"example.com/gen/backticks/v1/backticksv1graphqlconnect/backticks.graphqlconnect.go"},
+		},
+		{
+			name:        "multiple_services_one_file",
+			files:       []string{"multiple/v1/multiple.proto"},
+			wantNames:   []string{"example.com/gen/multiple/v1/multiplev1graphqlconnect/multiple.graphqlconnect.go"},
+			wantPresent: []string{"AlphaServiceSubgraph", "BetaServiceSubgraph"},
+		},
+		{
+			name:  "multiple_files",
+			files: []string{"reviews/v1/reviews.proto", "mixed/v1/mixed.proto"},
+			wantNames: []string{
+				"example.com/gen/mixed/v1/mixedv1graphqlconnect/mixed.graphqlconnect.go",
+				"example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go",
+			},
+		},
+		{
+			name:      "mapped_import_path",
+			files:     []string{"nogo/v1/nogo.proto"},
+			parameter: "Mnogo/v1/nogo.proto=example.com/gen/nogo/mappedv1",
+			wantNames: []string{"example.com/gen/nogo/mappedv1/mappedv1graphqlconnect/nogo.graphqlconnect.go"},
+		},
+		{
+			name:      "noname_go_package",
+			files:     []string{"noname/v1/noname.proto"},
+			wantNames: []string{"example.com/gen/noname/v1/v1graphqlconnect/noname.graphqlconnect.go"},
+		},
+		{
+			name:      "root_proto",
+			files:     []string{"root.proto"},
+			wantNames: []string{"example.com/gen/root/rootv1graphqlconnect/root.graphqlconnect.go"},
+		},
+		{
+			name:        "entity_only",
+			files:       []string{"entity/v1/entity.proto"},
+			wantNames:   []string{"example.com/gen/entity/v1/entityv1graphqlconnect/entity.graphqlconnect.go"},
+			wantPresent: []string{"WidgetServiceSubgraph"},
 		},
 	}
 	for _, tc := range cases {
@@ -632,42 +702,42 @@ func TestGenerateArgumentErrors(t *testing.T) {
 		{
 			name:       "unknown_argument",
 			parameter:  "bogus=value",
-			wantSubstr: []string{`unknown plugin argument "bogus"`},
+			wantSubstr: []string{`unsupported plugin argument "bogus"`},
 		},
 		{
 			name:       "scalar_missing_separator",
 			parameter:  "scalar=int64",
-			wantSubstr: []string{"scalar", "int64"},
+			wantSubstr: []string{"scalar=int64", "expected scalar=<proto type>=<GraphQL scalar>"},
 		},
 		{
 			name:       "scalar_empty_graphql_name",
 			parameter:  "scalar=int64=",
-			wantSubstr: []string{"scalar", "int64="},
+			wantSubstr: []string{"scalar=int64=", "non-empty"},
 		},
 		{
 			name:       "scalar_empty_proto_type",
 			parameter:  "scalar==BigInt",
-			wantSubstr: []string{"scalar", "=BigInt"},
+			wantSubstr: []string{"scalar==BigInt", "non-empty"},
 		},
 		{
 			name:       "scalar_invalid_graphql_name",
 			parameter:  "scalar=int64=bad-name",
-			wantSubstr: []string{"scalar", "bad-name"},
+			wantSubstr: []string{"scalar=int64=bad-name", "bad-name", "not a valid GraphQL name"},
 		},
 		{
 			name:       "scalar_reserved_graphql_name",
 			parameter:  "scalar=int64=__Big",
-			wantSubstr: []string{"scalar", "__Big"},
+			wantSubstr: []string{"scalar=int64=__Big", "__Big", "reserved"},
 		},
 		{
 			name:       "scalar_conflicting_mapping",
 			parameter:  "scalar=int64=BigInt,scalar=int64=SmallInt",
-			wantSubstr: []string{"scalar", "int64", "BigInt", "SmallInt"},
+			wantSubstr: []string{"scalar=int64=SmallInt", "int64", "BigInt", "SmallInt"},
 		},
 		{
 			name:       "shareable_empty",
 			parameter:  "shareable=",
-			wantSubstr: []string{"shareable"},
+			wantSubstr: []string{"shareable=", "not a valid proto message full name"},
 		},
 	}
 	for _, tc := range cases {
@@ -686,6 +756,312 @@ func TestGenerateArgumentErrors(t *testing.T) {
 				t.Errorf("output files = %d, want 0 on argument error", len(resp.GetFile()))
 			}
 		})
+	}
+}
+
+func TestGenerateOptionValueErrors(t *testing.T) {
+	set := compileFixtures(t)
+	const (
+		badScalar     = `scalar=int46=BigInt: key "int46" is not a known proto scalar type name; use a proto scalar name or a message full name containing "."`
+		badScalarName = `scalar=int64=bad-name: value "bad-name" for "int64" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; use a valid GraphQL scalar name`
+		badShareable  = `shareable=.a.B: ".a.B" is not a valid proto message full name; use a fully-qualified message name such as "package.Message"`
+	)
+	cases := []struct {
+		name      string
+		files     []string
+		parameter string
+		want      string
+	}{
+		{
+			name:      "invalid_scalar_proto_type_once_across_services",
+			files:     []string{"multiple/v1/multiple.proto"},
+			parameter: "scalar=int46=BigInt",
+			want:      badScalar,
+		},
+		{
+			name:      "invalid_scalar_proto_type_without_services",
+			files:     []string{"empty/v1/empty.proto"},
+			parameter: "scalar=int46=BigInt",
+			want:      badScalar,
+		},
+		{
+			name:      "invalid_shareable_once_across_services",
+			files:     []string{"multiple/v1/multiple.proto"},
+			parameter: "shareable=.a.B",
+			want:      badShareable,
+		},
+		{
+			name:      "invalid_shareable_without_services",
+			files:     []string{"empty/v1/empty.proto"},
+			parameter: "shareable=.a.B",
+			want:      badShareable,
+		},
+		{
+			name:      "multiple_invalid_values_reported_once_each",
+			files:     []string{"multiple/v1/multiple.proto"},
+			parameter: "scalar=int46=BigInt,scalar=int64=bad-name,shareable=.a.B",
+			want:      strings.Join([]string{badScalar, badScalarName, badShareable}, "\n"),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := runPlugin(t, set, tc.files, tc.parameter)
+			got := resp.GetError()
+			if got != tc.want {
+				t.Errorf("response error:\ngot:\n%s\nwant:\n%s", got, tc.want)
+			}
+			if strings.Contains(got, "Options.") {
+				t.Errorf("response error uses internal option name: %q", got)
+			}
+			if len(resp.GetFile()) != 0 {
+				t.Errorf("output files = %d, want 0 on option error", len(resp.GetFile()))
+			}
+		})
+	}
+}
+
+func TestGenerateUnsupportedParameters(t *testing.T) {
+	set := compileFixtures(t)
+	cases := []struct {
+		name      string
+		parameter string
+	}{
+		{name: "annotate_code", parameter: "annotate_code=true"},
+		{name: "default_api_level", parameter: "default_api_level=API_OPEN"},
+		{name: "apilevelM", parameter: "apilevelMreviews/v1/reviews.proto=API_OPEN"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, tc.parameter)
+			want := fmt.Sprintf("unsupported plugin argument %q", strings.SplitN(tc.parameter, "=", 2)[0])
+			if got := resp.GetError(); got != want {
+				t.Errorf("response error = %q, want %q", got, want)
+			}
+			if len(resp.GetFile()) != 0 {
+				t.Errorf("output files = %d, want 0: %v", len(resp.GetFile()), resp.GetFile())
+			}
+		})
+	}
+}
+
+func TestGenerateProtogenErrors(t *testing.T) {
+	set := compileFixtures(t)
+	t.Run("missing_go_package", func(t *testing.T) {
+		resp := runPlugin(t, set, []string{"nogo/v1/nogo.proto"}, "")
+		errText := resp.GetError()
+		if !strings.Contains(errText, `unable to determine Go import path for "nogo/v1/nogo.proto"`) {
+			t.Errorf("response error = %q, want missing Go import path error", errText)
+		}
+		if len(resp.GetFile()) != 0 {
+			t.Errorf("output files = %d, want 0", len(resp.GetFile()))
+		}
+	})
+	t.Run("invalid_paths_value", func(t *testing.T) {
+		resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, "paths=bogus")
+		errText := resp.GetError()
+		if !strings.Contains(errText, `unknown path type "bogus"`) {
+			t.Errorf("response error = %q, want unknown path type error", errText)
+		}
+		if len(resp.GetFile()) != 0 {
+			t.Errorf("output files = %d, want 0", len(resp.GetFile()))
+		}
+	})
+}
+
+func singleOutputFile(t *testing.T, resp *pluginpb.CodeGeneratorResponse) (string, string) {
+	t.Helper()
+	files := responseFiles(t, resp)
+	if len(files) != 1 {
+		t.Fatalf("output files = %d, want 1: %v", len(files), sortedKeys(files))
+	}
+	for name, content := range files {
+		return name, content
+	}
+	return "", ""
+}
+
+func TestGenerateMultipleServicesOrderAndSpacing(t *testing.T) {
+	set := compileFixtures(t)
+	resp := runPlugin(t, set, []string{"multiple/v1/multiple.proto"}, "")
+	_, content := singleOutputFile(t, resp)
+	alpha := strings.Index(content, "// AlphaServiceSubgraph is the GraphQL subgraph of the multiple.v1.AlphaService service.")
+	beta := strings.Index(content, "// BetaServiceSubgraph is the GraphQL subgraph of the multiple.v1.BetaService service.")
+	if alpha < 0 || beta < 0 {
+		t.Fatalf("service comments not found: alpha=%d beta=%d", alpha, beta)
+	}
+	if alpha >= beta {
+		t.Errorf("AlphaServiceSubgraph index %d must precede BetaServiceSubgraph index %d", alpha, beta)
+	}
+	const between = "}`)\n\n// BetaServiceSubgraph is the GraphQL subgraph of the multiple.v1.BetaService service.\nvar BetaServiceSubgraph = graphqlconnect.NewSubgraph(`"
+	if !strings.Contains(content, between) {
+		t.Errorf("generated file does not separate service variables with a blank line:\n%s", content)
+	}
+}
+
+func TestGenerateImportedCommentsAndOptions(t *testing.T) {
+	set := compileFixtures(t)
+	resp := runPlugin(t, set, []string{"imports/v1/imports.proto"}, "")
+	_, content := singleOutputFile(t, resp)
+	embedded := embeddedSubgraphs(t, content)
+	subgraph := embedded["LocalServiceSubgraph"]
+	if subgraph == nil {
+		t.Fatalf("LocalServiceSubgraph not found")
+	}
+	var shared *ir.Object
+	for _, obj := range subgraph.Objects {
+		if obj.Name == "Shared" {
+			shared = obj
+		}
+	}
+	if shared == nil {
+		t.Fatalf("Shared object missing from imported file")
+	}
+	const wantDescription = "A record shared with other services."
+	if shared.Description != wantDescription {
+		t.Errorf("Shared description = %q, want %q", shared.Description, wantDescription)
+	}
+	fields := map[string]*ir.Field{}
+	for _, field := range shared.Fields {
+		fields[field.Name] = field
+	}
+	id := fields["id"]
+	if id == nil {
+		t.Fatalf("Shared.id missing")
+	}
+	if id.Type.Name != "ID" || id.Type.Kind != ir.KindScalar {
+		t.Errorf("Shared.id type = %+v, want ID scalar", id.Type)
+	}
+	if id.Type.Nullable {
+		t.Errorf("Shared.id is nullable, want non-null")
+	}
+	if id.Description != "Stable identifier." {
+		t.Errorf("Shared.id description = %q, want %q", id.Description, "Stable identifier.")
+	}
+	owner := fields["owner"]
+	if owner == nil {
+		t.Fatalf("Shared.owner missing")
+	}
+	if owner.Type.Name != "Owner" || owner.Type.Nullable {
+		t.Errorf("Shared.owner type = %+v, want non-nullable Owner", owner.Type)
+	}
+	if owner.Description != "Required." {
+		t.Errorf("Shared.owner description = %q, want %q", owner.Description, "Required.")
+	}
+	displayName := fields["displayName"]
+	if displayName == nil {
+		t.Fatalf("Shared.displayName missing; fields = %v", fields)
+	}
+	if displayName.Type.Name != "String" || displayName.Type.Nullable {
+		t.Errorf("Shared.displayName type = %+v, want non-nullable String", displayName.Type)
+	}
+	if displayName.Description != "Display name shown to users." {
+		t.Errorf("Shared.displayName description = %q, want %q", displayName.Description, "Display name shown to users.")
+	}
+	if _, ok := fields["name"]; ok {
+		t.Errorf("Shared still has unrenamed field name")
+	}
+	note := fields["note"]
+	if note == nil {
+		t.Fatalf("Shared.note missing")
+	}
+	if note.Type.Name != "Note" || !note.Type.Nullable {
+		t.Errorf("Shared.note type = %+v, want nullable Note", note.Type)
+	}
+	if note.Description != "Optional note." {
+		t.Errorf("Shared.note description = %q, want %q", note.Description, "Optional note.")
+	}
+}
+
+func TestGenerateEntityOnlyService(t *testing.T) {
+	set := compileFixtures(t)
+	resp := runPlugin(t, set, []string{"entity/v1/entity.proto"}, "")
+	_, content := singleOutputFile(t, resp)
+	embedded := embeddedSubgraphs(t, content)
+	subgraph := embedded["WidgetServiceSubgraph"]
+	if subgraph == nil {
+		t.Fatalf("WidgetServiceSubgraph not found in %v", sortedSubgraphKeys(embedded))
+	}
+	if len(subgraph.Query) != 0 || len(subgraph.Mutation) != 0 {
+		t.Errorf("query/mutation = %d/%d, want both empty", len(subgraph.Query), len(subgraph.Mutation))
+	}
+	var widget *ir.Object
+	for _, obj := range subgraph.Objects {
+		if obj.Name == "Widget" {
+			widget = obj
+		}
+	}
+	if widget == nil {
+		t.Fatalf("Widget object missing")
+	}
+	if widget.EntityResolver == nil {
+		t.Errorf("Widget.EntityResolver = nil, want entity resolver")
+	}
+}
+
+func TestGenerateBOMInComments(t *testing.T) {
+	set := compileFixtures(t)
+	const bom = "\ufeff"
+	source := "syntax = \"proto3\";\n" +
+		"package bom.v1;\n" +
+		"import \"graphql/schema.proto\";\n" +
+		"option go_package = \"example.com/gen/bom/v1;bomv1\";\n" +
+		"\n" +
+		"// An item with `code`" + bom + " content.\n" +
+		"message Item {\n" +
+		"  string id = 1;\n" +
+		"  string body = 2;\n" +
+		"}\n" +
+		"\n" +
+		"message GetBomRequest {\n" +
+		"  string id = 1 [(graphql.field).id = true];\n" +
+		"}\n" +
+		"\n" +
+		"message GetBomResponse {\n" +
+		"  Item item = 1;\n" +
+		"}\n" +
+		"\n" +
+		"service BomService {\n" +
+		"  // Returns a `Review`" + bom + " for the given `id`.\n" +
+		"  rpc GetBom(GetBomRequest) returns (GetBomResponse) {\n" +
+		"    option (graphql.rpc) = {\n" +
+		"      resolvers: [{ parent: \"Query\", field: \"bom\", response_field: \"item\" }]\n" +
+		"    };\n" +
+		"  }\n" +
+		"}\n"
+	compileProtoSource(t, set, "bom/v1/bom.proto", source)
+	resp := runPlugin(t, set, []string{"bom/v1/bom.proto"}, "")
+	name, content := singleOutputFile(t, resp)
+	checkGeneratedFile(t, name, content)
+	if strings.Contains(content, bom) {
+		t.Errorf("generated file contains a raw U+FEFF")
+	}
+	if !strings.Contains(content, `\ufeff`) {
+		t.Errorf("generated file does not escape U+FEFF in the IR JSON")
+	}
+	embedded := embeddedSubgraphs(t, content)
+	subgraph := embedded["BomServiceSubgraph"]
+	if subgraph == nil {
+		t.Fatalf("BomServiceSubgraph not found")
+	}
+	if len(subgraph.Query) != 1 {
+		t.Fatalf("query = %#v, want one field", subgraph.Query)
+	}
+	wantQueryDescription := "Returns a `Review`" + bom + " for the given `id`."
+	if subgraph.Query[0].Description != wantQueryDescription {
+		t.Errorf("query description = %q, want %q", subgraph.Query[0].Description, wantQueryDescription)
+	}
+	var item *ir.Object
+	for _, obj := range subgraph.Objects {
+		if obj.Name == "Item" {
+			item = obj
+		}
+	}
+	if item == nil {
+		t.Fatalf("Item object missing")
+	}
+	wantItemDescription := "An item with `code`" + bom + " content."
+	if item.Description != wantItemDescription {
+		t.Errorf("Item description = %q, want %q", item.Description, wantItemDescription)
 	}
 }
 
