@@ -633,6 +633,7 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 					v.addError("%s: proto field number %d is not found on request message %s", actx, arg.RequestField, req.FullName())
 					continue
 				}
+				v.checkFlatOneofMember(actx, fd)
 				v.checkTypeRef(arg.Type, fd, actx)
 				v.checkScalarUsage(arg.Type, fd, actx)
 			}
@@ -833,9 +834,14 @@ func (v *mountValidator) checkInputs() {
 			v.checkOneofInput(in, md, ctx)
 			continue
 		}
+		seenOneofFields := map[string]string{}
 		for _, f := range in.Fields {
 			fctx := fmt.Sprintf("%s field %q", ctx, f.Name)
 			if f.Oneof != "" {
+				if prev, ok := seenOneofFields[f.Oneof]; ok {
+					v.addError("%s: oneof %q is already used by field %q", fctx, f.Oneof, prev)
+				}
+				seenOneofFields[f.Oneof] = f.Name
 				v.checkOneofInputField(f, in, md, fctx)
 				continue
 			}
@@ -849,6 +855,9 @@ func (v *mountValidator) checkInputs() {
 			if fd == nil {
 				v.addError("%s: proto field number %d is not found on %s", fctx, f.Number, in.Message)
 				continue
+			}
+			if od := fd.ContainingOneof(); od != nil && !od.IsSynthetic() {
+				v.addError("%s: proto field %s is a member of oneof %q; oneof members must be passed through a OneOf Input Object; regenerate the generated code", fctx, fd.FullName(), od.Name())
 			}
 			v.checkTypeRef(f.Type, fd, fctx)
 			v.checkScalarUsage(f.Type, fd, fctx)
@@ -933,6 +942,12 @@ func (v *mountValidator) checkOneofArgument(arg *ir.Argument, ctx string, req pr
 	}
 	if req != nil && target.Message != string(req.FullName()) {
 		v.addError("%s: input type %q maps to message %q, but RPC request is %q", ctx, target.Name, target.Message, req.FullName())
+	}
+}
+
+func (v *mountValidator) checkFlatOneofMember(ctx string, fd protoreflect.FieldDescriptor) {
+	if od := fd.ContainingOneof(); od != nil && !od.IsSynthetic() {
+		v.addError("%s: proto field %s is a member of oneof %q; oneof members must be passed through a OneOf Input Object; regenerate the generated code", ctx, fd.FullName(), od.Name())
 	}
 }
 
@@ -1129,6 +1144,24 @@ func (v *mountValidator) checkRootFields() {
 				if len(f.Args) > 0 {
 					v.addError("%s: mutation field arguments require inputArg", ctx)
 				}
+				seenOneofArgs := map[string]string{}
+				for _, arg := range f.Args {
+					actx := fmt.Sprintf("%s argument %q", ctx, arg.Name)
+					if arg.Oneof != "" {
+						if prev, ok := seenOneofArgs[arg.Oneof]; ok {
+							v.addError("%s: oneof %q is already used by argument %q", actx, arg.Oneof, prev)
+						}
+						seenOneofArgs[arg.Oneof] = arg.Name
+						v.checkOneofArgument(arg, actx, req)
+						continue
+					}
+					if arg.RequestField == 0 {
+						continue
+					}
+					if fd := req.Fields().ByNumber(protoreflect.FieldNumber(arg.RequestField)); fd != nil {
+						v.checkFlatOneofMember(actx, fd)
+					}
+				}
 			} else {
 				seenOneofArgs := map[string]string{}
 				for _, arg := range f.Args {
@@ -1150,6 +1183,7 @@ func (v *mountValidator) checkRootFields() {
 						v.addError("%s: proto field number %d is not found on request message %s", actx, arg.RequestField, req.FullName())
 						continue
 					}
+					v.checkFlatOneofMember(actx, fd)
 					v.checkTypeRef(arg.Type, fd, actx)
 					v.checkScalarUsage(arg.Type, fd, actx)
 				}
