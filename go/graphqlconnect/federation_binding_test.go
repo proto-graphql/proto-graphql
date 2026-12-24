@@ -310,18 +310,14 @@ func TestEntitiesInlineListWithVariable(t *testing.T) {
 func TestOneofArguments(t *testing.T) {
 	svc := newTestFederationService()
 	h := buildFederationHandler(t, svc, nil)
-	resp := doGraphQL(t, h, `{ review(id: "r1") { byPick(text: "x") { id } } }`, nil, nil)
+	resp := doGraphQL(t, h, `{ review(id: "r1") { byPick(pick: { text: "x" }) { id } } }`, nil, nil)
 	assertJSONData(t, resp, `{"review": {"byPick": [{"id": "r1"}]}}`)
 
-	resp = doGraphQL(t, h, `{ review(id: "r1") { byPick(text: "x", count: 1) { id } } }`, nil, nil)
-	assertJSONDataOnly(t, resp, `{"review": {"byPick": null}}`)
-	if len(resp.Errors) != 1 {
-		t.Fatalf("errors = %+v, want 1", resp.Errors)
+	resp = doGraphQL(t, h, `{ review(id: "r1") { byPick(pick: { text: "x", count: 1 }) { id } } }`, nil, nil)
+	if resp.HasData || len(resp.Errors) == 0 {
+		t.Fatalf("response = %s, want validation errors", resp.Body)
 	}
-	if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "review.byPick" {
-		t.Fatalf("path = %s, want review.byPick", got)
-	}
-	if !strings.Contains(resp.Errors[0].Message, "oneof") {
-		t.Fatalf("message = %q, want oneof error", resp.Errors[0].Message)
+	if !strings.Contains(resp.Errors[0].Message, "exactly one") {
+		t.Fatalf("message = %q, want oneOf error", resp.Errors[0].Message)
 	}
 }

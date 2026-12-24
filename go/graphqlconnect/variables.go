@@ -104,6 +104,16 @@ func coerceVariableValue(schema *ast.Schema, typ *ast.Type, raw any, path string
 				return nil, fmt.Errorf("%s: unknown field %q on input %s", path, k, def.Name)
 			}
 		}
+		if def.Directives.ForName("oneOf") != nil {
+			if len(m) != 1 {
+				return nil, fmt.Errorf("%s: OneOf Input Object %s must specify exactly one field, got %d", path, def.Name, len(m))
+			}
+			for k, v := range m {
+				if v == nil {
+					return nil, fmt.Errorf("%s.%s: field of OneOf Input Object %s must not be null", path, k, def.Name)
+				}
+			}
+		}
 		out := make(map[string]any, len(def.Fields))
 		for _, fd := range def.Fields {
 			val, ok := m[fd.Name]

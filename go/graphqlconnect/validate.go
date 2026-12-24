@@ -599,7 +599,7 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 	if rpc.InputArg {
 		v.addError("%s: object field cannot use inputArg", fctx)
 	}
-	selectedOneofs := map[protoreflect.FullName]map[protoreflect.FieldNumber]bool{}
+	seenOneofArgs := map[string]string{}
 	if method == nil {
 		if rpc.InputArg {
 			v.checkInputArgShape(fctx, f, nil)
@@ -612,6 +612,14 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 		} else {
 			for _, arg := range f.Args {
 				actx := fmt.Sprintf("%s argument %q", fctx, arg.Name)
+				if arg.Oneof != "" {
+					if prev, ok := seenOneofArgs[arg.Oneof]; ok {
+						v.addError("%s: oneof %q is already used by argument %q", actx, arg.Oneof, prev)
+					}
+					seenOneofArgs[arg.Oneof] = arg.Name
+					v.checkOneofArgument(arg, actx, req)
+					continue
+				}
 				if arg.RequestField == 0 {
 					v.addError("%s: request field number 0 is not valid for an object field argument", actx)
 					continue
@@ -627,14 +635,6 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 				}
 				v.checkTypeRef(arg.Type, fd, actx)
 				v.checkScalarUsage(arg.Type, fd, actx)
-				if od := fd.ContainingOneof(); od != nil && !od.IsSynthetic() {
-					members := selectedOneofs[od.FullName()]
-					if members == nil {
-						members = map[protoreflect.FieldNumber]bool{}
-						selectedOneofs[od.FullName()] = members
-					}
-					members[fd.Number()] = true
-				}
 			}
 		}
 		if rpc.Batch != nil {
@@ -694,7 +694,16 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 					reqFD := method.Input().Fields().ByNumber(protoreflect.FieldNumber(b.RequestField))
 					if reqFD == nil {
 						v.addError("%s: request field number %d is not found on request message %s", bctx, b.RequestField, method.Input().FullName())
-					} else if parentField.Source.Key != nil {
+						continue
+					}
+					if od := reqFD.ContainingOneof(); od != nil && !od.IsSynthetic() {
+						for _, arg := range f.Args {
+							if arg.Oneof == string(od.Name()) {
+								v.addError("%s: bound request field %q belongs to oneof %q, which is still exposed as argument %q; remove the oneof argument or the binding", bctx, reqFD.Name(), od.Name(), arg.Name)
+							}
+						}
+					}
+					if parentField.Source.Key != nil {
 						if !isBatchKeyProtoKind(reqFD.Kind()) || !reqFD.IsList() {
 							v.addError("%s: request field %s must be the repeated string or integer batch key field", bctx, reqFD.FullName())
 						}
@@ -709,6 +718,7 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 		v.checkResponseField(fctx, rpc, resp, f.Type)
 	}
 	seenRequestFields := map[int32]string{}
+	boundOneofs := map[protoreflect.FullName]string{}
 	for _, b := range rpc.Bindings {
 		bctx := fmt.Sprintf("%s binding to parent field %q", fctx, b.ParentField)
 		if prev, ok := seenRequestFields[b.RequestField]; ok {
@@ -736,23 +746,16 @@ func (v *mountValidator) checkObjectRPCField(o *ir.Object, md protoreflect.Messa
 			continue
 		}
 		if od := reqFD.ContainingOneof(); od != nil && !od.IsSynthetic() {
-			members := selectedOneofs[od.FullName()]
-			conflict := false
-			for number := range members {
-				if number != reqFD.Number() {
-					conflict = true
-					break
-				}
-			}
-			if conflict {
+			if prev, ok := boundOneofs[od.FullName()]; ok && prev != string(reqFD.Name()) {
 				v.addError("%s: field %q conflicts with another member of oneof %q; set at most one member", bctx, reqFD.Name(), od.Name())
 				continue
 			}
-			if members == nil {
-				members = map[protoreflect.FieldNumber]bool{}
-				selectedOneofs[od.FullName()] = members
+			boundOneofs[od.FullName()] = string(reqFD.Name())
+			for _, arg := range f.Args {
+				if arg.Oneof == string(od.Name()) {
+					v.addError("%s: bound request field %q belongs to oneof %q, which is still exposed as argument %q; remove the oneof argument or the binding", bctx, reqFD.Name(), od.Name(), arg.Name)
+				}
 			}
-			members[reqFD.Number()] = true
 		}
 		if parentField.Source.ProtoField != nil {
 			if md != nil {
@@ -826,11 +829,19 @@ func (v *mountValidator) checkInputs() {
 				v.addError("%s: message %q is not reachable from the RPC descriptors on the server", ctx, in.Message)
 			}
 		}
+		if in.OneOf {
+			v.checkOneofInput(in, md, ctx)
+			continue
+		}
 		for _, f := range in.Fields {
+			fctx := fmt.Sprintf("%s field %q", ctx, f.Name)
+			if f.Oneof != "" {
+				v.checkOneofInputField(f, in, md, fctx)
+				continue
+			}
 			if f.Number == 0 {
 				continue
 			}
-			fctx := fmt.Sprintf("%s field %q", ctx, f.Name)
 			if md == nil {
 				continue
 			}
@@ -842,6 +853,86 @@ func (v *mountValidator) checkInputs() {
 			v.checkTypeRef(f.Type, fd, fctx)
 			v.checkScalarUsage(f.Type, fd, fctx)
 		}
+	}
+}
+
+func (v *mountValidator) checkOneofInput(in *ir.Input, md protoreflect.MessageDescriptor, ctx string) {
+	if in.Oneof == "" {
+		v.addError("%s: oneof name is empty", ctx)
+	}
+	var od protoreflect.OneofDescriptor
+	if md != nil && in.Oneof != "" {
+		od = md.Oneofs().ByName(protoreflect.Name(in.Oneof))
+		if od == nil {
+			v.addError("%s: proto oneof %q is not found on %s", ctx, in.Oneof, in.Message)
+		}
+	}
+	for _, f := range in.Fields {
+		fctx := fmt.Sprintf("%s field %q", ctx, f.Name)
+		if !f.Type.Nullable {
+			v.addError("%s: OneOf input field must be nullable", fctx)
+		}
+		if f.Type.List {
+			v.addError("%s: OneOf input field must not be a list", fctx)
+		}
+		if md == nil {
+			continue
+		}
+		fd := md.Fields().ByNumber(protoreflect.FieldNumber(f.Number))
+		if fd == nil {
+			v.addError("%s: proto field number %d is not found on %s", fctx, f.Number, in.Message)
+			continue
+		}
+		if od != nil && (fd.ContainingOneof() == nil || fd.ContainingOneof().Name() != od.Name()) {
+			v.addError("%s: proto field number %d is not a member of oneof %q", fctx, f.Number, od.Name())
+		}
+		v.checkTypeRef(f.Type, fd, fctx)
+		v.checkScalarUsage(f.Type, fd, fctx)
+	}
+}
+
+func (v *mountValidator) checkOneofInputField(f *ir.InputField, in *ir.Input, md protoreflect.MessageDescriptor, ctx string) {
+	if f.Type.Kind != ir.KindInput || f.Type.List {
+		v.addError("%s: oneof field requires a non-list input type, got kind %s list=%t", ctx, f.Type.Kind, f.Type.List)
+		return
+	}
+	target := v.inputs[f.Type.Name]
+	if target == nil {
+		return
+	}
+	if !target.OneOf {
+		v.addError("%s: oneof field requires a OneOf Input Object type, but %q is not", ctx, target.Name)
+		return
+	}
+	if target.Oneof != f.Oneof {
+		v.addError("%s: oneof field refers to oneof %q, but input type %q selects oneof %q", ctx, f.Oneof, target.Name, target.Oneof)
+	}
+	if md != nil && target.Message != in.Message {
+		v.addError("%s: input type %q maps to message %q, but input %q maps to message %q", ctx, target.Name, target.Message, in.Name, in.Message)
+	}
+}
+
+func (v *mountValidator) checkOneofArgument(arg *ir.Argument, ctx string, req protoreflect.MessageDescriptor) {
+	if arg.RequestField != 0 {
+		v.addError("%s: oneof argument must have request field number 0, got %d", ctx, arg.RequestField)
+	}
+	if arg.Type.Kind != ir.KindInput || arg.Type.List {
+		v.addError("%s: oneof argument requires a non-list input type, got kind %s list=%t", ctx, arg.Type.Kind, arg.Type.List)
+		return
+	}
+	target := v.inputs[arg.Type.Name]
+	if target == nil {
+		return
+	}
+	if !target.OneOf {
+		v.addError("%s: oneof argument requires a OneOf Input Object type, but %q is not", ctx, target.Name)
+		return
+	}
+	if target.Oneof != arg.Oneof {
+		v.addError("%s: oneof argument refers to oneof %q, but input type %q selects oneof %q", ctx, arg.Oneof, target.Name, target.Oneof)
+	}
+	if req != nil && target.Message != string(req.FullName()) {
+		v.addError("%s: input type %q maps to message %q, but RPC request is %q", ctx, target.Name, target.Message, req.FullName())
 	}
 }
 
@@ -1039,8 +1130,17 @@ func (v *mountValidator) checkRootFields() {
 					v.addError("%s: mutation field arguments require inputArg", ctx)
 				}
 			} else {
+				seenOneofArgs := map[string]string{}
 				for _, arg := range f.Args {
 					actx := fmt.Sprintf("%s argument %q", ctx, arg.Name)
+					if arg.Oneof != "" {
+						if prev, ok := seenOneofArgs[arg.Oneof]; ok {
+							v.addError("%s: oneof %q is already used by argument %q", actx, arg.Oneof, prev)
+						}
+						seenOneofArgs[arg.Oneof] = arg.Name
+						v.checkOneofArgument(arg, actx, req)
+						continue
+					}
 					if arg.RequestField == 0 {
 						v.addError("%s: request field number 0 is not valid for a Query argument", actx)
 						continue
