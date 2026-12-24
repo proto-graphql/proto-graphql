@@ -101,7 +101,11 @@ func (t *Translator) isIgnoredType(desc protoreflect.Descriptor) bool {
 	}
 	switch d := desc.(type) {
 	case protoreflect.MessageDescriptor:
-		return t.objectTypeOptions(d).GetIgnore()
+		if t.objectTypeOptions(d).GetIgnore() {
+			t.checkIgnoredEntity(d)
+			return true
+		}
+		return false
 	case protoreflect.EnumDescriptor:
 		return t.enumTypeOptions(d).GetIgnore()
 	default:

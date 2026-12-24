@@ -136,6 +136,21 @@ func (t *Translator) entityKey(md protoreflect.MessageDescriptor) *entityKeyInfo
 	return info
 }
 
+// checkIgnoredEntity reports an error when a message with a federation key is
+// ignored as an object type.
+func (t *Translator) checkIgnoredEntity(md protoreflect.MessageDescriptor) {
+	opts := t.objectTypeOptions(md)
+	if !opts.GetIgnore() {
+		return
+	}
+	fed := opts.GetFederation()
+	if fed == nil || len(fed.GetKey()) == 0 {
+		return
+	}
+	full := string(md.FullName())
+	t.addError(full, "%s: (graphql.object_type).ignore = true cannot be combined with (graphql.object_type).federation.key; remove the ignore option or remove the federation key", full)
+}
+
 // checkEntityNeedsObject reports an error when a message declares a federation
 // key but is translated as something other than an object type.
 func (t *Translator) checkEntityNeedsObject(md protoreflect.MessageDescriptor, reason string) {
@@ -210,18 +225,10 @@ func (t *Translator) validateFieldReference(fd protoreflect.FieldDescriptor) *re
 		report("%s: a reference cannot be set on a oneof member; move the field out of the oneof or remove (graphql.field).federation.reference", full)
 	}
 	if parent, ok := fd.Parent().(protoreflect.MessageDescriptor); ok {
-		if ek := t.entityKey(parent); ek.declared {
-			isKey := false
-			if ek.valid && ek.fd.Number() == fd.Number() {
-				isKey = true
-			} else if !ek.valid {
-				keys := t.objectTypeOptions(parent).GetFederation().GetKey()
-				if len(keys) == 1 && keys[0] == string(fd.Name()) {
-					isKey = true
-				}
-			}
-			if isKey {
+		for _, key := range t.objectTypeOptions(parent).GetFederation().GetKey() {
+			if key == string(fd.Name()) {
 				report("%s: a reference cannot be set on the entity key field; remove (graphql.field).federation.reference from the key field", full)
+				break
 			}
 		}
 	}
@@ -230,12 +237,7 @@ func (t *Translator) validateFieldReference(fd protoreflect.FieldDescriptor) *re
 }
 
 func (t *Translator) referenceField(fd protoreflect.FieldDescriptor, ref *graphqlpb.GraphqlReferenceOptions) *ir.Field {
-	nullable := true
-	if fd.IsList() {
-		nullable = !t.isRequiredField(fd, outputNullability)
-	} else {
-		nullable = t.fieldOptions(fd).GetOutputNullability() != graphqlpb.Nullability_NON_NULL
-	}
+	nullable := t.fieldOptions(fd).GetOutputNullability() != graphqlpb.Nullability_NON_NULL
 	field := &ir.Field{
 		Name:              ref.GetName(),
 		Description:       description(fd),
@@ -277,19 +279,24 @@ func (t *Translator) resolvePendingReferences() {
 		}
 		if len(matches) == 1 {
 			obj := matches[0]
+			ek := t.entityKeys[obj.Message]
+			if ek != nil && ek.declared && !ek.valid {
+				// The key declaration error is already reported on the entity.
+				continue
+			}
 			if len(obj.Key) == 0 {
 				t.addError(fieldFull, "%s: reference target type %q is not a federation entity in this service; add (graphql.object_type).federation.key to the entity message, or point the reference at a type from another subgraph", fieldFull, typeName)
 				continue
 			}
 			if t.service != "" && obj.EntityResolver == nil {
-				t.addError(fieldFull, "%s: reference target type %q is not resolved by this service; add a (graphql.rpc).federation.entity_resolver RPC for it, or point the reference at a type from another subgraph", fieldFull, typeName)
+				// Missing or invalid entity resolvers are reported by the
+				// entity/service check or by the RPC's own errors.
 				continue
 			}
 			if pr.ref.GetKey() != obj.Key[0] {
 				t.addError(fieldFull, "%s: reference key %q does not match the federation key %q of entity type %q; set (graphql.field).federation.reference.key to %q", fieldFull, pr.ref.GetKey(), obj.Key[0], typeName, obj.Key[0])
 				continue
 			}
-			ek := t.entityKeys[obj.Message]
 			if ek != nil && ek.valid && fd.Kind() != ek.fd.Kind() {
 				t.addError(fieldFull, "%s: reference field has proto kind %s, but the key field %s of entity type %q has proto kind %s; use matching proto kinds", fieldFull, fd.Kind(), ek.fd.Name(), typeName, ek.fd.Kind())
 			}
@@ -318,6 +325,24 @@ func (t *Translator) referenceKeyType(fd protoreflect.FieldDescriptor) (ir.TypeR
 		return ir.TypeRef{}, false
 	}
 	return ir.TypeRef{Name: name, Kind: kind}, true
+}
+
+// otherKeyFieldError reports why fd cannot carry a key value for a binding to
+// a type from another subgraph.
+func (t *Translator) otherKeyFieldError(ref string, fd protoreflect.FieldDescriptor, batch bool) string {
+	if batch {
+		if !fd.IsList() || fd.IsMap() || !isBatchKeyKind(fd.Kind()) {
+			return fmt.Sprintf("%s: binding request field %s for a batch RPC on a type from another subgraph must be batch.key_field, a repeated string or 32/64-bit integer field; bind batch.key_field", ref, fd.FullName())
+		}
+		return ""
+	}
+	if fd.IsList() || fd.IsMap() {
+		return fmt.Sprintf("%s: binding request field %s for a type from another subgraph must be a single (non-repeated) string or 32/64-bit integer field; use a batch RPC for repeated keys", ref, fd.FullName())
+	}
+	if !isBatchKeyKind(fd.Kind()) {
+		return fmt.Sprintf("%s: binding request field %s for a type from another subgraph must have proto type string or 32/64-bit integer, got %s", ref, fd.FullName(), fd.Kind())
+	}
+	return ""
 }
 
 func (t *Translator) bindingKeyType(fd protoreflect.FieldDescriptor) (ir.TypeRef, bool) {
