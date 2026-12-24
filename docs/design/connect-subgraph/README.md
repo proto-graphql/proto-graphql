@@ -400,7 +400,7 @@ scalar の対応は、JS 版の既定の表（protobuf-es 用）と同じにす�
 
 enum、message、oneof の変換も、JS 版の規則（[型の対応の文書](https://github.com/proto-graphql/proto-graphql-js/tree/main/docs/type-mapping)）のままである。
 
-`Int` に対応する型の値が、`Int` の範囲（2147483647 まで）を超えた場合は、その field が実行時のエラーになる。範囲を超えうるのは、uint32、fixed32、その 2 つの wrapper の型である。JS の GraphQL の実装（graphql-js）が、範囲を超えた `Int` の値をエラーにするのと同じ振る舞いである。
+`Int` に対応する型の値が、`Int` の範囲（2147483647 まで）を超えた場合は、その field が実行時のエラーになる。範囲を超えうるのは、uint32、fixed32、uint32 の wrapper の型（`UInt32Value`）である。JS の GraphQL の実装（graphql-js）が、範囲を超えた `Int` の値をエラーにするのと同じ振る舞いである。
 
 custom scalar（`Int64`、`Byte`、`DateTime` など）の値の変換は、mount のときに scalar ごとに登録する。JS 版が scalar の実装を利用者に登録させるのと、同じ構造である。runtime は、次の標準の変換を同梱する。
 
