@@ -25,6 +25,7 @@ type enumRaw struct {
 type objectValue struct {
 	msg      protoreflect.Message
 	typeName string
+	keys     map[string]any // key values of a value that only holds a key
 }
 
 type literalValue struct {
