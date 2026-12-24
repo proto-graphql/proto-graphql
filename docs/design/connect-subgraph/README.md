@@ -243,7 +243,9 @@ flowchart LR
 - **引数**: 親からの受け渡しで埋めなかった request の field が、引数になる。親の型が Mutation のときだけ、request の全体を 1 つの入力の引数にする。
 - **親の型が Query か Mutation**: 親からの受け渡しは書けない。
 - **戻り値**: 既定は response の全体である。取り出す field を書くと、その field が戻り値になる。
-- **BatchGet 形の RPC を型の field にする**: キーの一覧の field を、親の field に結ぶ。runtime は、同じ階層の親をまとめて 1 回で呼ぶ。
+- **その service に無い型を親の型にする**: 親からの受け渡しが必須である。省くとエラーになる。その型のキーが、受け渡しの渡す元から決まるからである。
+- **BatchGet 形の RPC を型の field にする**: キーの一覧の field を、親の field に結ぶ。渡す先の field は、BatchGet 形の RPC の宣言と、親からの受け渡しの両方に書く。2 つが違うとエラーになる。runtime は、同じ階層の親をまとめて 1 回で呼び、結果をキーで照合して親ごとに分ける。
+- **1 つのキーに複数件を返す BatchGet 形の RPC**: 型の field に使える。field は list になる。1 つのキーに 1 件を返す RPC なら、field は単一の値になる。
 - **BatchGet 形でない RPC を型の field にする**: runtime は親ごとに 1 回呼ぶ。親が N 件あれば、RPC も N 回になる。
 - **空の request と response**: request が空の message なら引数は無い。response が空の message なら、戻り値は常に真の真偽値になる。
 - **streaming の RPC**: 対象外である。宣言を書くとエラーになる。
@@ -395,6 +397,8 @@ scalar の対応は、JS 版の既定の表（protobuf-es 用）と同じにす�
 
 enum、message、oneof の変換も、JS 版の規則（[型の対応の文書](https://github.com/proto-graphql/proto-graphql-js/tree/main/docs/type-mapping)）のままである。
 
+符号なしの 32-bit の整数の値が、`Int` の範囲（2147483647 まで）を超えた場合は、その field が実行時のエラーになる。JS の GraphQL の実装（graphql-js）が、範囲を超えた `Int` の値をエラーにするのと同じ振る舞いである。
+
 custom scalar（`Int64`、`Byte`、`DateTime` など）の値の変換は、mount のときに scalar ごとに登録する。JS 版が scalar の実装を利用者に登録させるのと、同じ構造である。runtime は、次の標準の変換を同梱する。
 
 | scalar | 標準の変換 |
@@ -417,7 +421,7 @@ flowchart LR
   m -.- mn["登録と<br/>バージョンの不一致"]
 ```
 
-*図 8: 誤りを検出する場所。設計上の誤りはコード生成で止まり、起動時に残るのは配線の誤りだけである。リクエストの実行で起きるのは、RPC のエラーのように、データに依るものだけである。*
+*図 8: 誤りを検出する場所。設計上の誤りはコード生成で止まり、起動時に残るのは配線の誤りだけである。リクエストの実行で起きるのは、RPC のエラーや、値が型の範囲を超えた場合のように、データに依るものだけである。*
 
 **コード生成で分かる誤り（オプション 1 つを見れば分かるもの）**
 
@@ -427,7 +431,8 @@ flowchart LR
 - 親の型が Query か Mutation なのに、親からの受け渡しがある
 - streaming の RPC に、宣言がある
 - BatchGet 形の RPC の宣言に、必須の項目が欠けている
-- entity を解決する RPC が BatchGet 形でない、またはキーが entity のキーと違う
+- entity を解決する RPC が BatchGet 形でない、または照合に使うキーの field が entity のキーの field と違う
+- BatchGet 形の RPC を型の field にする宣言で、渡す先の field がキーの一覧の field と違う
 
 **コード生成で分かる誤り（service 1 つ分の subgraph を組み立てて分かるもの）**
 
@@ -436,6 +441,7 @@ flowchart LR
 - キーを持つ message が出力の型として出るのに、解決の RPC が無い、または 2 つ以上ある
 - 参照先がその service の型なのに、entity でない、またはキーが合わない
 - 親の型がその service の型なのに、渡す元の field が無い、または型が合わない
+- その service に無い型を親の型にしているのに、親からの受け渡しが無い
 - その service に無い型を指す場所どうしで、キーの名前や型が食い違う
 
 **mount で分かる誤り**
@@ -539,6 +545,8 @@ flowchart LR
 | `resolvers.bindings` | 無し（すべて引数になる） |
 | 参照の field の nullability | null を許す |
 
+`resolvers.bindings` を省略できるのは、親の型が Query・Mutation・その service の型のときである。その service に無い型を親の型にする宣言では、省略できない。
+
 そのほかの注意点は次のとおり。
 
 - plugin の引数は 2 つある。`scalar=<proto の型>=<GraphQL の型>` は scalar の対応を上書きする（JS 版と同じ）。`shareable=<message の完全修飾名>` は、proto を編集できない message を、共有できる型にする。
@@ -564,6 +572,7 @@ flowchart LR
 | 変換結果の形式 | plugin と runtime の実装 |
 | 宣言する Federation のバージョン | スキーマの先頭の宣言 |
 | 標準の変換の細かい書式 | scalar の値の変換の実装 |
+| BatchGet 形の field での、戻り値の取り出しの扱い | 型の field の規則の確定 |
 | JS 版との適合テストの形 | 2 つの実装のずれの検査 |
 
 適合テストは、同じ proto から、Go 版と JS 版が同じスキーマと同じ実行結果を出すことを確かめるテストを指す。
@@ -716,6 +725,7 @@ type CreateReviewResponse {
 | Go のコード生成はコメントを落とす | [protobuf-go の reflect.go](https://github.com/protocolbuffers/protobuf-go/blob/master/cmd/protoc-gen-go/internal_gengo/reflect.go) |
 | protoc は import のコメントも plugin に渡す | [protobuf の command_line_interface.cc](https://github.com/protocolbuffers/protobuf/blob/main/src/google/protobuf/compiler/command_line_interface.cc) |
 | 変換ルールがコメントを使う | [codegen-core の util.ts](https://github.com/proto-graphql/proto-graphql-js/blob/main/packages/%40proto-graphql/codegen-core/src/types/util.ts) |
+| 範囲を超えた `Int` の値はエラーになる | [graphql-js の scalars.ts](https://github.com/graphql/graphql-js/blob/main/src/type/scalars.ts) |
 | scalar の既定の対応 | [codegen-core の options.ts](https://github.com/proto-graphql/proto-graphql-js/blob/main/packages/%40proto-graphql/codegen-core/src/types/options.ts) |
 | subgraph の仕様が求めるもの | [Apollo の subgraph の仕様](https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/reference/subgraph-spec) |
 
