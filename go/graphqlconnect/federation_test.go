@@ -63,6 +63,7 @@ type testFederationService struct {
 	colorCalls          []colorCall
 	regionCalls         []regionCall
 	productReviewsCalls []int32
+	checkLeadCalls      []int
 
 	getReviewFunc       func(context.Context, *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error)
 	getTeamFunc         func(context.Context, *federationv1.GetTeamRequest) (*federationv1.GetTeamResponse, error)
@@ -78,6 +79,8 @@ type testFederationService struct {
 	inRegionFunc        func(context.Context, *federationv1.ReviewsInRegionRequest) (*federationv1.ReviewsInRegionResponse, error)
 	reviewByColorFunc   func(context.Context, *federationv1.ListReviewsByColorRequest) (*federationv1.ListReviewsByColorResponse, error)
 	reviewsByRegionFunc func(context.Context, *federationv1.BatchGetReviewsByRegionRequest) (*federationv1.BatchGetReviewsByRegionResponse, error)
+	productReviewsFunc  func(context.Context, *federationv1.ListReviewsByProductRequest) (*federationv1.ListReviewsByProductResponse, error)
+	checkLeadFunc       func(context.Context, *federationv1.CheckLeadRequest) (*federationv1.CheckLeadResponse, error)
 }
 
 func stringPtr(s string) *string { return &s }
@@ -241,10 +244,14 @@ func (s *testFederationService) BatchGetBigItems(_ context.Context, req *federat
 	return &federationv1.BatchGetBigItemsResponse{Items: out}, nil
 }
 
-func (s *testFederationService) ListReviewsByProduct(_ context.Context, req *federationv1.ListReviewsByProductRequest) (*federationv1.ListReviewsByProductResponse, error) {
+func (s *testFederationService) ListReviewsByProduct(ctx context.Context, req *federationv1.ListReviewsByProductRequest) (*federationv1.ListReviewsByProductResponse, error) {
 	s.mu.Lock()
 	s.productReviewsCalls = append(s.productReviewsCalls, req.GetProductId())
+	hook := s.productReviewsFunc
 	s.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, req)
+	}
 	var out []*federationv1.Review
 	for _, id := range []string{"r1", "r2", "r3", "r4", "r5", "r6", "rbig", "rnum"} {
 		r := s.reviews[id]
@@ -257,6 +264,17 @@ func (s *testFederationService) ListReviewsByProduct(_ context.Context, req *fed
 
 func (s *testFederationService) ListReviewsByPick(_ context.Context, req *federationv1.ListReviewsByPickRequest) (*federationv1.ListReviewsByPickResponse, error) {
 	return &federationv1.ListReviewsByPickResponse{Reviews: []*federationv1.Review{s.reviews[req.GetReviewId()]}}, nil
+}
+
+func (s *testFederationService) CheckLead(ctx context.Context, req *federationv1.CheckLeadRequest) (*federationv1.CheckLeadResponse, error) {
+	s.mu.Lock()
+	s.checkLeadCalls = append(s.checkLeadCalls, len(s.checkLeadCalls))
+	hook := s.checkLeadFunc
+	s.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, req)
+	}
+	return &federationv1.CheckLeadResponse{Status: federationv1.Color_COLOR_RED}, nil
 }
 
 func (s *testFederationService) ListReviewsByColor(ctx context.Context, req *federationv1.ListReviewsByColorRequest) (*federationv1.ListReviewsByColorResponse, error) {
