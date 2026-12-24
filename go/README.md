@@ -9,6 +9,13 @@ write any GraphQL schema, resolvers, or batch loaders by hand. GraphQL requests
 call your RPCs through `connect.Server`, so interceptors and implementations run
 exactly as they do for Connect requests.
 
+## Prerequisites
+
+- Go 1.26 or newer (see `go.mod` in this module).
+- Connect for Go v2, `connectrpc.com/connect/v2`. This module does not work
+  with connect-go v1.
+- The `buf` CLI and the Go code generators listed in Getting started.
+
 ## Getting started
 
 ### 1. Annotate the proto
@@ -60,40 +67,76 @@ type Review {
 }
 ```
 
-### 2. Install the plugin and run it from `buf.gen.yaml`
+### 2. Set up `graphql/schema.proto` and install the generators
+
+The annotations in this guide are defined in `graphql/schema.proto`. It is
+published as the Buf module `buf.build/proto-graphql/proto-graphql`. Add the
+module to `deps` in your `buf.yaml` and run `buf dep update`:
+
+```yaml
+version: v2
+modules:
+  - path: proto
+deps:
+  - buf.build/proto-graphql/proto-graphql
+```
 
 ```bash
+buf dep update
+```
+
+If you use managed mode, disable it for this dependency module so its
+`go_package` is not overwritten. In the `buf.gen.yaml` template:
+
+```yaml
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: example.com/reviews/gen
+  disable:
+    - module: buf.build/proto-graphql/proto-graphql
+```
+
+Generated Go code imports `github.com/proto-graphql/proto-graphql/go/graphqlpb`
+for the option extension types, so add this Go module to your project as well:
+
+```bash
+go get github.com/proto-graphql/proto-graphql/go
+```
+
+Install the three generators used by `buf generate`:
+
+```bash
+go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+go install connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@latest
 go install github.com/proto-graphql/proto-graphql/go/cmd/protoc-gen-graphqlconnect@latest
 ```
 
-Add the plugin to `buf.gen.yaml` next to `protoc-gen-go` and
-`protoc-gen-connect-go`. The following is the template used by the
-`examples/reviews` example in this repository:
+Then use this `buf.gen.yaml` in your repository:
 
 ```yaml
-# Generate from the repository root:
-#
-#   make generate-go
-#
-# To regenerate only this example:
-#
-#   buf generate --config go/examples/reviews/buf.yaml --template go/examples/reviews/buf.gen.yaml --path go/examples/reviews/proto/reviews/v1
 version: v2
 plugins:
-  - local: ["go", "run", "-C", "go", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]
-    out: go/examples/reviews/gen
+  - local: protoc-gen-go
+    out: gen
     opt: paths=source_relative
-  - local: ["go", "run", "-C", "go", "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@v2.2.0"]
-    out: go/examples/reviews/gen
+  - local: protoc-gen-connect-go
+    out: gen
     opt: paths=source_relative
-  - local: ["go", "run", "-C", "go", "./cmd/protoc-gen-graphqlconnect"]
-    out: go/examples/reviews/gen
+  - local: protoc-gen-graphqlconnect
+    out: gen
     opt: paths=source_relative
 ```
 
-For the example proto, the plugin writes
-`go/examples/reviews/gen/reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go`.
-It defines:
+The repository's example uses a version-pinned template that runs the plugins
+with `go run` and writes under `go/examples/reviews/gen`; it is only a
+reference for pinning versions:
+[`examples/reviews/buf.gen.yaml`](examples/reviews/buf.gen.yaml).
+
+For a proto at `reviews/v1/reviews.proto`, the plugin writes
+`gen/reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go` (under
+whatever `out` you configure). It defines:
 
 ```go
 var ReviewServiceSubgraph = graphqlconnect.NewSubgraph(`...`)
@@ -110,9 +153,22 @@ fails.
 ### 3. Mount it on your server
 
 Register the Connect service on the server as usual, mount Connect, then mount
-the generated subgraph at an explicit path:
+the generated subgraph at an explicit path. The generated packages below come
+from the `example.com/reviews` module path used in the proto above; replace it
+with your own module path:
 
 ```go
+import (
+	"net/http"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
+
+	reviewsv1connect "example.com/reviews/gen/reviews/v1/reviewsv1connect"
+	reviewsv1graphqlconnect "example.com/reviews/gen/reviews/v1/reviewsv1graphqlconnect"
+	"github.com/proto-graphql/proto-graphql/go/graphqlconnect"
+)
+
 server := connect.NewServer(interceptor)
 reviewsv1connect.RegisterReviewServiceHandler(server, impl)
 
@@ -277,6 +333,10 @@ rpc ListReviewsByUser(ListReviewsByUserRequest) returns (ListReviewsByUserRespon
 ```
 
 ```graphql
+type Query {
+  reviewsByUser(userId: ID!, pageSize: Int): [Review!]
+}
+
 type User @key(fields: "id") {
   id: ID!
   reviews(pageSize: Int): [Review!]
@@ -289,7 +349,7 @@ RPC as BatchGet-shaped with `batch`:
 
 ```proto
 message BatchGetUserReviewsRequest {
-  repeated string user_ids = 1;
+  repeated string user_ids = 1 [(graphql.field).id = true];
 }
 
 message BatchGetUserReviewsResponse {
@@ -318,8 +378,17 @@ type User @key(fields: "id") {
 A batch field must declare exactly one binding, and its `request_field` must be
 `batch.key_field`. `batch.key_field` must be a repeated string or 32/64-bit
 integer field; `batch.entity_field` must be a repeated message field;
-`batch.entity_key` must be a non-repeated string or integer field of the same
-category as the key field. `response_field` is not allowed on a batch field.
+`batch.entity_key` must be a non-repeated string or integer field whose proto
+type is exactly the same as the element type of `batch.key_field` (for example,
+`int64` and `uint64` do not match). When the parent type belongs to this
+service, the parent field must also be non-repeated and have that same proto
+type. `response_field` is not allowed on a batch field.
+
+Fields that carry the key of the same type must map to the same GraphQL type:
+set `(graphql.field).id = true` consistently on them. In this example
+`user_ids` maps to `ID`, matching the `User.id` key carried by the reference
+`author_id` above; if one side lacks `id = true`, generation fails with a key
+type conflict.
 
 `group: true` makes the field a list: one key may match several entities, a
 missing key or no matches returns an empty list, and the field type is
@@ -331,6 +400,11 @@ nested lists), deduplicates them, calls the RPC in chunks of at most
 `batch.entity_key` regardless of response order. `batch` applies to
 object-type resolvers; a `batch` option on a `Query` or `Mutation` resolver is
 ignored.
+
+For a batch field, a zero value of a proto3 field without presence (such as the
+empty string or `0`) is a key and is sent to the RPC; it is not treated as a
+missing key. A key is treated as missing only when a field with explicit
+presence (such as an `optional` field) is unset.
 
 ### Entities
 
@@ -406,7 +480,12 @@ message Review {
 type Review @key(fields: "id") {
   id: ID!
   body: String!
+  """Reference to the User type owned by the users service."""
   author: User
+}
+
+type User @key(fields: "id", resolvable: false) {
+  id: ID!
 }
 ```
 
@@ -415,8 +494,11 @@ string or 32/64-bit integer field, or a repeated field of one; it cannot be an
 entity key field or a oneof member. In the output type the annotated field is
 replaced by `name` (input types keep the original field). The reference field
 is nullable by default; set `output_nullability: NON_NULL` to make it non-null.
-A zero-valued key resolves to `null` (or an error for a non-null reference), and
-a repeated field produces a list.
+For a single reference, a zero-valued key resolves to `null` (or an error when
+the reference field is non-null). For a repeated reference, a zero-valued
+element is not returned as null: list elements are non-null, so it is an
+element error and the list field becomes null (or bubbles up when the list
+itself is non-null). A repeated field produces a list.
 
 If the referenced type has an entity resolver in this service, the reference is
 resolved through that BatchGet RPC. Otherwise the reference value holds only the
@@ -456,8 +538,9 @@ The generated type depends on what the service does with it:
 | Only a reference to it | Key field only, `@key(fields: "id", resolvable: false)` | Reference field holds the key |
 
 The key's GraphQL type comes from the proto field carrying it. All places that
-point to the same external type must agree on the key field name and type, or
-generation fails.
+point to the same external type must agree on the key field name and type, and
+fields carrying the same key must agree on `(graphql.field).id` (and other
+scalar options), or generation fails.
 
 ### Shareable types
 
@@ -497,7 +580,7 @@ The default scalar mapping is:
 | `string` | `String` |
 | `bool` | `Boolean` |
 | `bytes` | `Byte` |
-| `google.protobuf.*Value` wrappers | Same as the inner type, nullable |
+| `google.protobuf.*Value` wrappers | Same as the inner type, nullable (override by the wrapper's full message name) |
 | `google.protobuf.Timestamp` | `DateTime` |
 | Any field with `(graphql.field).id = true` | `ID` |
 
@@ -509,21 +592,55 @@ are emitted. Field and message names default to the proto JSON/camelCase names;
 GraphQL names, reserved names (`Query`, `_Service`, built-in scalars, ...), and
 duplicate fields are generation errors.
 
-Nullability is decided by the following rules, in order:
+Leading comments on messages, fields, RPCs, enums, enum values, and oneofs
+become the GraphQL description of the generated type or field, including
+behavior words such as `Required.`. Descriptions are returned verbatim by
+`_service { sdl }`, so do not put internal comments on proto declarations you
+expose. `deprecated = true` on fields, enum values, and RPCs adds
+`@deprecated(reason: "...")` to the generated field or enum value with a
+generated reason; deprecation on an enclosing message, enum, or file is
+inherited by its fields and values. For example:
 
-1. `output_nullability` or `input_nullability` in `(graphql.field)` overrides
-   everything (`NON_NULL` or `NULLABLE`).
-2. A proto3 `optional` field is nullable.
-3. Message and enum fields are nullable; scalar fields are non-null. In proto2,
-   a `required` field is non-null even for message and enum types.
-4. A `Required` behavior comment marks a field non-null. Behavior comments are
-   recognized in the first two dot-separated sentences of the leading comment
-   (`Required`, `Input only`, `Output only`). `Input only` removes the field
-   from output types; `Output only` removes it from input types. Deprecated
-   input fields become nullable.
-5. Lists are `[T!]` with non-null elements; the list itself is non-null only
-   when the field is required. A required repeated message field becomes
-   `[T!]!`.
+```proto
+// A review comment.
+message Comment {
+  // Required. Body text.
+  string body = 1;
+  // Old field.
+  string old = 2 [deprecated = true];
+}
+```
+
+```graphql
+"""A review comment."""
+type Comment {
+  """Required. Body text."""
+  body: String!
+  """Old field."""
+  old: String! @deprecated(reason: "reviews.v1.Comment.old is mark as deprecated in a *.proto file.")
+}
+```
+
+Nullability is determined as follows:
+
+- `output_nullability` or `input_nullability` in `(graphql.field)` sets the
+  field nullable (`NULLABLE`) or non-null (`NON_NULL`) and overrides the
+  defaults below. One exception: an input field that is deprecated is always
+  nullable, even when `input_nullability: NON_NULL` is specified.
+- Without an option, a proto3 `optional` field is nullable. A `Required`
+  comment does not override `optional`; use an explicit nullability option to
+  make it non-null.
+- Without an option, message and enum fields are nullable by default, except
+  that a proto2 `required` field or a `Required` behavior comment makes them
+  non-null. Scalar fields are non-null by default.
+- Lists are `[T!]` with non-null elements; the list itself is non-null only
+  when the field is non-null by the rules above (for example a repeated scalar
+  field, a proto2 `required` field, or a `Required` comment).
+- `Required`, `Input only`, and `Output only` behavior comments are recognized
+  in the first two dot-separated sentences of the leading comment. `Required`
+  marks a field or oneof non-null; `Input only` removes the field from output
+  types; `Output only` removes it from input types.
+- Deprecated input fields are nullable and keep `@deprecated(...)`.
 
 Root fields returned via `response_field` take that field's nullability.
 Whole-response fields and Mutation `input` arguments are non-null. References
@@ -571,19 +688,52 @@ type Parent {
 }
 
 union ParentChoice = A | B
+```
 
-input ParentInput {
-  a: AInput
-  b: BInput
+In an output type, oneof members must be messages that become object types;
+scalar, enum, and `id` members are rejected. In an input type (arguments and
+input object fields), every oneof member becomes its own field, including
+scalar and enum members. With the default nullability, scalar members are
+non-null (for example `text: String!` and `count: Int!`) while enum and message
+members are nullable. A oneof with more than one non-null scalar member cannot
+be called as-is: passing both members of the same oneof is a runtime error, and
+passing only one leaves the others missing. Set `input_nullability: NULLABLE`
+on scalar members to make the oneof usable:
+
+```proto
+message SearchRequest {
+  oneof query {
+    string text = 1 [(graphql.field) = { input_nullability: NULLABLE }];
+    int32 count = 2 [(graphql.field) = { input_nullability: NULLABLE }];
+  }
+  oneof status_choice {
+    Status status = 3;
+  }
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_OPEN = 1;
 }
 ```
 
-Oneof members must be messages that become object types; scalar, enum, and
-`id` members are rejected. Setting more than one member of the same oneof in an
-input is an error. `(graphql.object_type).squash_union = true` turns a message
-whose fields are all in exactly one oneof into a union at the message name.
-See [`proto/graphql/schema.proto`](../proto/graphql/schema.proto) for all
-options and their comments.
+```graphql
+input SearchRequestInput {
+  text: String
+  count: Int
+  status: Status
+}
+
+enum Status {
+  OPEN
+}
+```
+
+Setting more than one member of the same oneof in an input is a runtime error.
+`(graphql.object_type).squash_union = true` turns a message whose fields are
+all in exactly one oneof into a union at the message name. See
+[`proto/graphql/schema.proto`](../proto/graphql/schema.proto) for all options
+and their comments.
 
 ## Plugin arguments
 
@@ -594,7 +744,11 @@ Pass arguments in the plugin's `opt:` field, comma-separated.
   dot (`google.type.Date`, `example.v1.Money`). The GraphQL scalar name must be
   a valid GraphQL name and must not start with `__`. Mapping the same proto
   type to two different scalars is an error; unknown proto scalar names are
-  errors.
+  errors. Overriding a proto scalar does not change wrapper message fields:
+  `scalar=int64=Long` leaves `google.protobuf.Int64Value` as `Int64`, because
+  wrappers have their own message mappings. Override each wrapper type by its
+  full message name as well, for example
+  `scalar=google.protobuf.Int64Value=Long`.
 - `shareable=<fully-qualified proto message name>` marks an object type
   `@shareable` without editing the proto. The name must be a valid fully
   qualified proto name. Messages not used by the translated service are
@@ -710,8 +864,8 @@ and `connect.CallInfoForServerContext` reports the call with:
 
 Execution and grouping:
 
-- Root `Query` fields run concurrently. Sibling fields on the same object run
-  concurrently as well.
+- Root `Query` fields and sibling fields at the same level are resolved
+  concurrently: separate RPC fields call their RPCs in parallel.
 - Root `Mutation` fields run serially in document order, including completing
   descendants of one field before starting the next.
 - For a regular RPC field on an object type, the runtime calls the RPC once per
@@ -720,11 +874,11 @@ Execution and grouping:
   across nested lists) into one call per chunk, deduplicating keys; results are
   matched by key. Non-batch fields never group.
 - References and `_entities` batch keys per target entity type, deduplicate
-  them, split by `max_batch_size`, run types/chunks concurrently, and match
-  results by key. A missing entity becomes `null` (a field error when that
-  position is non-null, for example an element of a repeated reference);
-  grouped batch fields return an empty list for a missing key. More than one
-  result for a single key is a field error.
+  them, split by `max_batch_size`, and run entity types and chunks
+  concurrently. Results are matched by key. A missing entity becomes `null` (a
+  field error when that position is non-null, for example an element of a
+  repeated reference); grouped batch fields return an empty list for a missing
+  key. More than one result for a single key is a field error.
 
 ### Error mapping
 
@@ -745,13 +899,37 @@ When an RPC returns an error:
   handlers propagate to the HTTP handler goroutine instead of becoming GraphQL
   errors.
 
-### Value conversion errors at runtime
+### Input validation and value conversion errors
 
-Input conversion happens before the RPC is called; if it fails, the field
-error is returned and no RPC is made. Output conversion happens per field and
-follows GraphQL null propagation: a failed non-null field nulls its nearest
-nullable parent, up to the whole `data` becoming `null` for a non-null root
-field. Runtime conversion errors have no `extensions`.
+GraphQL validation (syntax, schema, literal types) and variable validation
+happen before execution. Errors there fail the whole request: the response has
+`errors` without `data` or `path`, no fields run (even earlier Mutation
+fields), and no RPC is called. Variable validation rejects wrong JSON types,
+non-integer or out-of-range `Int` values, invalid enum names, unknown or
+missing required input-object fields, wrong list types or null list elements,
+and missing or null non-null variables.
+
+Input conversion during execution becomes a field error with `path` and no
+`extensions`; no RPC is called for that field. Examples are a custom scalar
+codec `Decode` failure (for a literal or a variable), a literal conversion
+error (such as a negative value for an unsigned proto field, an invalid
+`Int64`/`Byte`/`DateTime` literal, or a non-numeric `ID` for an integer field),
+setting more than one member of the same oneof, and a null passed through a
+nullable variable (including a variable default) into a non-null argument,
+input field, or list element. These errors follow the null propagation and
+error ordering rules below, so the field becomes `null` or the failure bubbles
+to a nullable parent.
+
+Output conversion happens per field and follows GraphQL null propagation: a
+failed non-null field nulls its nearest nullable parent, up to the whole
+`data` becoming `null` for a non-null root field. When a position becomes null
+because of a non-null failure below it, only the first error in response order
+that caused the null is reported for that position; errors at positions that
+did not become null are all reported. Errors are ordered by walking the
+response in selection order (fields in selection order, list elements by
+index; `_entities` in representation order). Fields under a position that
+became null are not resolved and make no RPCs, but RPCs already in flight for
+other fields are not stopped. Runtime conversion errors have no `extensions`.
 
 - `Int`: input must be an integer in the 32-bit signed range (`-2147483648` to
   `2147483647`); a negative value cannot be stored in an unsigned proto field.
@@ -762,8 +940,6 @@ field. Runtime conversion errors have no `extensions`.
 - Enums: the unspecified zero value is `null` in a nullable position and an
   error in a non-null position; ignored or unknown numbers are errors. Errors
   inside a list point at the element index in `path`.
-- Non-null input fields that are missing or null, null list elements, and
-  input objects setting more than one member of the same oneof are errors.
 - `ID` accepts a string or integer on input; for integer proto fields a string
   must parse as a decimal integer. On output it is rendered as a string.
 - Custom scalar codec errors (and `Decode` returning a value of the wrong kind
@@ -780,9 +956,7 @@ field. Runtime conversion errors have no `extensions`.
   support, and batched operation arrays are rejected.
 - Subscriptions are not supported, and streaming RPCs cannot be exposed as
   GraphQL fields or entity resolvers (generation error).
-- Proto `editions` files are not supported: the plugin does not declare
-  editions support, so `buf`/`protoc` rejects them with
-  `does not support feature "supports editions"`.
+- Proto `editions` files are not supported; generation fails.
 - Response headers and trailers from RPC handlers are not propagated to the
   GraphQL response.
 - Connect error details and metadata are not propagated; remote error messages
@@ -794,10 +968,10 @@ field. Runtime conversion errors have no `extensions`.
 - A `batch` option on a `Query` or `Mutation` resolver is ignored rather than
   rejected.
 - `(graphql.schema).ignore_requests`, `(graphql.schema).ignore_responses`,
-  `(graphql.field).skip_resolver`, and `(graphql.input_type).no_partial` have
-  no effect in this plugin: request/response messages are not implicitly
-  ignored, no resolvers are generated, and partial input types are not
-  generated.
+  `(graphql.field).skip_resolver`, `(graphql.field).partial_input_nullability`,
+  and `(graphql.input_type).no_partial` have no effect in this plugin:
+  request/response messages are not implicitly ignored, no resolvers are
+  generated, and partial input types are not generated.
 - The HTTP handler does not limit request body size; wrap it with
   `http.MaxBytesHandler` when needed.
 

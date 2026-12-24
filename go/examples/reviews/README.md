@@ -1,8 +1,8 @@
 # Reviews example
 
-A runnable Connect service that is also a GraphQL Federation subgraph. The
-proto is the `reviews` service from the design appendix: it serves `Query`,
-`Mutation`, a `Review` entity, and a `User` type owned by another subgraph.
+A runnable Connect service that is also a GraphQL Federation subgraph. It
+serves `Query`, `Mutation`, a `Review` entity, and a `User` type owned by
+another subgraph.
 
 ## Run the server
 

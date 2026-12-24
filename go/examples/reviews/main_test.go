@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"sort"
-	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -18,36 +16,41 @@ import (
 	"github.com/proto-graphql/proto-graphql/go/examples/reviews/gen/reviews/v1/reviewsv1connect"
 )
 
-const appendixSDL = `extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.x", import: ["@key"])
+const wantSDL = `extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
 
 type Query {
+  """Query.review"""
   review(id: ID!): Review
+  """Query.reviewsByUser and User.reviews."""
   reviewsByUser(userId: ID!, pageSize: Int): [Review!]
 }
 
 type Mutation {
+  """Mutation.createReview"""
   createReview(input: CreateReviewRequestInput!): CreateReviewResponse!
+}
+
+type CreateReviewResponse {
+  review: Review
 }
 
 type Review @key(fields: "id") {
   id: ID!
   body: String!
+  """Reference to the User type owned by the users service."""
   author: User
 }
 
 type User @key(fields: "id") {
   id: ID!
+  """Query.reviewsByUser and User.reviews."""
   reviews(pageSize: Int): [Review!]
 }
 
 input CreateReviewRequestInput {
   body: String!
   authorId: ID!
-}
-
-type CreateReviewResponse {
-  review: Review
 }
 `
 
@@ -97,30 +100,7 @@ func assertJSON(t *testing.T, got any, wantJSON string) {
 	}
 }
 
-func normalizeSDL(sdl string) string {
-	var lines []string
-	for _, line := range strings.Split(sdl, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, `"""`) {
-			continue
-		}
-		line = strings.ReplaceAll(line, "federation/v2.0", "federation/v2")
-		line = strings.ReplaceAll(line, "federation/v2.x", "federation/v2")
-		lines = append(lines, strings.TrimRight(line, " \t"))
-	}
-	text := strings.TrimSpace(strings.Join(lines, "\n"))
-	var defs []string
-	for _, def := range strings.Split(text, "\n\n") {
-		def = strings.TrimSpace(def)
-		if def != "" {
-			defs = append(defs, def)
-		}
-	}
-	sort.Strings(defs)
-	return strings.Join(defs, "\n\n") + "\n"
-}
-
-func TestServiceSDLMatchesAppendix(t *testing.T) {
+func TestServiceSDL(t *testing.T) {
 	mux, err := newMux()
 	if err != nil {
 		t.Fatalf("newMux: %v", err)
@@ -129,14 +109,9 @@ func TestServiceSDLMatchesAppendix(t *testing.T) {
 	defer ts.Close()
 
 	resp := doGraphQL(t, ts.URL, `{ _service { sdl } }`, nil)
-	sdl := resp.Data["_service"].(map[string]any)["sdl"].(string)
-
-	// The design appendix uses @link federation/v2.x and omits descriptions.
-	// The runtime prints v2.0 and turns the proto comments into descriptions,
-	// so normalization ignores those differences. Definitions are compared as
-	// a set because the schema printer orders them differently from the appendix.
-	if got, want := normalizeSDL(sdl), normalizeSDL(appendixSDL); got != want {
-		t.Fatalf("SDL mismatch\ngot:\n%s\nwant:\n%s", got, want)
+	got := resp.Data["_service"].(map[string]any)["sdl"].(string)
+	if got != wantSDL {
+		t.Fatalf("SDL mismatch\ngot:\n%s\nwant:\n%s", got, wantSDL)
 	}
 }
 
