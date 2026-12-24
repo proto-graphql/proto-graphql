@@ -2,7 +2,6 @@ package graphqlconnect
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"runtime/debug"
@@ -108,7 +107,7 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 		failed := false
 		for _, cf := range cfs {
 			path := []any{cf.responseKey}
-			val, fatal := ex.executeField(obj, cf, path)
+			val, fatal := ex.executeRootField(obj, cf, path)
 			if fatal {
 				failed = true
 				continue
@@ -146,7 +145,7 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 			}()
 			cf := cfs[i]
 			path := []any{cf.responseKey}
-			val, fatal := sub.executeField(obj, cf, path)
+			val, fatal := sub.executeRootField(obj, cf, path)
 			slots[i].value = val
 			slots[i].fatal = fatal
 		}(i)
@@ -177,32 +176,46 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 	return result, ex.errors
 }
 
-func (ex *executor) executeField(parent objectValue, cf *collectedField, path []any) (any, bool) {
+type valueSlot struct {
+	raw  any
+	path []any
+	err  *fieldError
+}
+
+type completion struct {
+	value any
+	fatal bool
+}
+
+func (ex *executor) executeRootField(parent objectValue, cf *collectedField, path []any) (any, bool) {
 	astField := cf.field
 	name := astField.Name
 	if name == "__typename" {
 		tr := ex.fieldTypeRef(astField)
-		return ex.completeValue(literalValue{v: parent.typeName}, tr, nil, path)
+		c := ex.completeSingle(literalValue{v: parent.typeName}, tr, false, cf.selection, path)
+		return c.value, c.fatal
 	}
 	if name == "__schema" || name == "__type" {
 		ex.addError(path, prefixPath(path, "introspection is not supported"), nil)
 		return nil, false
 	}
-	if parent.typeName == "_Service" {
-		if name == "sdl" {
-			tr := ex.fieldTypeRef(astField)
-			return ex.completeValue(literalValue{v: ex.c.sdl}, tr, nil, path)
-		}
-		ex.addError(path, prefixPath(path, fmt.Sprintf("unknown field %q on _Service", name)), nil)
-		tr := ex.fieldTypeRef(astField)
-		if tr.Nullable {
-			return nil, false
-		}
-		return nil, true
-	}
 	if parent.typeName == "Query" && name == "_service" {
 		tr := ex.fieldTypeRef(astField)
-		return ex.completeValue(objectValue{typeName: "_Service"}, tr, cf.selection, path)
+		c := ex.completeSingle(objectValue{typeName: "_Service"}, tr, false, cf.selection, path)
+		return c.value, c.fatal
+	}
+	if parent.typeName == "Query" && name == "_entities" && ex.c.hasEntities {
+		tr := ex.fieldTypeRef(astField)
+		raw, ferr := ex.resolveEntities(astField, path)
+		if ferr != nil {
+			ex.addError(path, ferr.message, ferr.extensions)
+			if tr.Nullable {
+				return nil, false
+			}
+			return nil, true
+		}
+		c := ex.completeSingle(raw, tr, true, cf.selection, path)
+		return c.value, c.fatal
 	}
 	if parent.typeName == "Query" || parent.typeName == "Mutation" {
 		fields := ex.c.query
@@ -227,16 +240,359 @@ func (ex *executor) executeField(parent objectValue, cf *collectedField, path []
 			}
 			return nil, true
 		}
-		return ex.completeValue(raw, tr, cf.selection, path)
+		c := ex.completeSingle(raw, tr, false, cf.selection, path)
+		return c.value, c.fatal
 	}
-	objDef := ex.c.objects[parent.typeName]
-	if objDef == nil {
-		ex.addError(path, prefixPath(path, fmt.Sprintf("unknown object type %q", parent.typeName)), nil)
-		tr := ex.fieldTypeRef(astField)
-		if tr.Nullable {
-			return nil, false
+	ex.addError(path, prefixPath(path, fmt.Sprintf("unknown object type %q", parent.typeName)), nil)
+	return nil, false
+}
+
+func (ex *executor) completeSingle(raw any, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet, path []any) completion {
+	return ex.completeBatch([]valueSlot{{raw: raw, path: path}}, tr, elemNullable, sel)[0]
+}
+
+func (ex *executor) completeBatch(slots []valueSlot, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet) []completion {
+	comps := make([]completion, len(slots))
+	pending := make([]int, 0, len(slots))
+	for i := range slots {
+		if slots[i].err != nil {
+			ex.addError(slots[i].path, slots[i].err.message, slots[i].err.extensions)
+			if !tr.Nullable {
+				comps[i].fatal = true
+			}
+			continue
 		}
-		return nil, true
+		pending = append(pending, i)
+	}
+	if len(pending) == 0 {
+		return comps
+	}
+	if tr.List {
+		type rangeSlot struct {
+			slot  int
+			start int
+			end   int
+		}
+		var elemSlots []valueSlot
+		var ranges []rangeSlot
+		for _, i := range pending {
+			s := slots[i]
+			if s.raw == nil {
+				comps[i] = ex.nullCompletion(tr, s.path)
+				continue
+			}
+			items, ok := s.raw.([]any)
+			if !ok {
+				comps[i] = ex.failCompletion(tr, s.path, fmt.Errorf("expected a list, got %T", s.raw))
+				continue
+			}
+			start := len(elemSlots)
+			for j, item := range items {
+				itemPath := appendPath(s.path, j)
+				if elemErr, ok := item.(listElementError); ok {
+					elemSlots = append(elemSlots, valueSlot{
+						path: itemPath,
+						err:  &fieldError{message: prefixPath(itemPath, elemErr.err.Error())},
+					})
+					continue
+				}
+				elemSlots = append(elemSlots, valueSlot{raw: item, path: itemPath})
+			}
+			ranges = append(ranges, rangeSlot{slot: i, start: start, end: len(elemSlots)})
+		}
+		elemType := tr
+		elemType.List = false
+		elemType.Nullable = elemNullable
+		elemComps := ex.completeBatch(elemSlots, elemType, false, sel)
+		for _, r := range ranges {
+			out := make([]any, 0, r.end-r.start)
+			failed := false
+			for k := r.start; k < r.end; k++ {
+				if elemComps[k].fatal {
+					failed = true
+					break
+				}
+				out = append(out, elemComps[k].value)
+			}
+			if failed {
+				if !tr.Nullable {
+					comps[r.slot].fatal = true
+				}
+				continue
+			}
+			comps[r.slot] = completion{value: out}
+		}
+		return comps
+	}
+
+	type objectSlot struct {
+		slot int
+		inst *selInstance
+	}
+	var objSlots []objectSlot
+	for _, i := range pending {
+		s := slots[i]
+		if s.raw == nil {
+			comps[i] = ex.nullCompletion(tr, s.path)
+			continue
+		}
+		switch v := s.raw.(type) {
+		case protoValue:
+			if tr.Kind != ir.KindScalar {
+				comps[i] = ex.failCompletion(tr, s.path, fmt.Errorf("got a scalar value for %s", tr.Kind))
+				continue
+			}
+			out, err := ex.c.encodeScalar(tr, v)
+			if err != nil {
+				comps[i] = ex.failCompletion(tr, s.path, err)
+				continue
+			}
+			if out == nil {
+				comps[i] = ex.nullCompletion(tr, s.path)
+				continue
+			}
+			comps[i] = completion{value: out}
+		case enumRaw:
+			comps[i] = ex.completeEnum(tr, s.path, v)
+		case literalValue:
+			if v.v == nil {
+				comps[i] = ex.nullCompletion(tr, s.path)
+				continue
+			}
+			comps[i] = completion{value: v.v}
+		case objectValue:
+			if tr.Kind != ir.KindObject && tr.Kind != ir.KindUnion {
+				comps[i] = ex.failCompletion(tr, s.path, fmt.Errorf("got an object value for %s", tr.Kind))
+				continue
+			}
+			objSlots = append(objSlots, objectSlot{slot: i, inst: &selInstance{obj: v, path: s.path}})
+		default:
+			comps[i] = ex.failCompletion(tr, s.path, fmt.Errorf("unexpected value type %T", s.raw))
+		}
+	}
+	if len(objSlots) > 0 {
+		insts := make([]*selInstance, len(objSlots))
+		for i, os := range objSlots {
+			insts[i] = os.inst
+		}
+		results := ex.executeSelectionBatch(insts, sel)
+		for k, os := range objSlots {
+			i := os.slot
+			if results[k].fatal {
+				if !tr.Nullable {
+					comps[i].fatal = true
+				}
+				continue
+			}
+			comps[i] = completion{value: results[k].obj}
+		}
+	}
+	return comps
+}
+
+func (ex *executor) nullCompletion(tr ir.TypeRef, path []any) completion {
+	if tr.Nullable {
+		return completion{}
+	}
+	ex.addError(path, prefixPath(path, "non-null field returned null"), nil)
+	return completion{fatal: true}
+}
+
+func (ex *executor) failCompletion(tr ir.TypeRef, path []any, err error) completion {
+	ex.addError(path, prefixPath(path, err.Error()), nil)
+	if tr.Nullable {
+		return completion{}
+	}
+	return completion{fatal: true}
+}
+
+func (ex *executor) completeEnum(tr ir.TypeRef, path []any, v enumRaw) completion {
+	if tr.Kind != ir.KindEnum {
+		return ex.failCompletion(tr, path, fmt.Errorf("got an enum value for %s", tr.Kind))
+	}
+	e := ex.c.enums[tr.Name]
+	if e == nil {
+		return ex.failCompletion(tr, path, fmt.Errorf("enum %q is not defined", tr.Name))
+	}
+	for _, n := range e.Ignored {
+		if n == v.number {
+			return ex.failCompletion(tr, path, fmt.Errorf("enum %s value number %d is ignored", tr.Name, v.number))
+		}
+	}
+	if e.Unspecified != nil && *e.Unspecified == v.number {
+		if tr.Nullable {
+			return completion{}
+		}
+		return ex.failCompletion(tr, path, fmt.Errorf("enum %s has unspecified value number %d in a non-null position", tr.Name, v.number))
+	}
+	for _, val := range e.Values {
+		if val.Number == v.number {
+			return completion{value: val.Name}
+		}
+	}
+	return ex.failCompletion(tr, path, fmt.Errorf("enum %s has unknown value number %d", tr.Name, v.number))
+}
+
+type selInstance struct {
+	obj  objectValue
+	path []any
+}
+
+type selResult struct {
+	obj   orderedObject
+	fatal bool
+}
+
+type typeFields struct {
+	cfs   []*collectedField
+	index map[string]int
+	err   error
+}
+
+func (ex *executor) executeSelectionBatch(instances []*selInstance, selection ast.SelectionSet) []selResult {
+	results := make([]selResult, len(instances))
+	if len(instances) == 0 {
+		return results
+	}
+	infos := map[string]*typeFields{}
+	getInfo := func(tn string) *typeFields {
+		if ti := infos[tn]; ti != nil {
+			return ti
+		}
+		cfs, err := ex.collectFields(tn, selection)
+		ti := &typeFields{cfs: cfs, index: map[string]int{}, err: err}
+		if err == nil {
+			for i, cf := range cfs {
+				ti.index[cf.responseKey] = i
+			}
+		}
+		infos[tn] = ti
+		return ti
+	}
+	active := make([]bool, len(instances))
+	failed := make([]bool, len(instances))
+	outs := make([][]any, len(instances))
+	for i, inst := range instances {
+		ti := getInfo(inst.obj.typeName)
+		if ti.err != nil {
+			ex.addError(inst.path, prefixPath(inst.path, ti.err.Error()), nil)
+			failed[i] = true
+			continue
+		}
+		active[i] = true
+		outs[i] = make([]any, len(ti.cfs))
+	}
+	type fieldGroup struct {
+		typeName    string
+		responseKey string
+		fieldIndex  int
+		cf          *collectedField
+		members     []int
+	}
+	var groups []*fieldGroup
+	groupByKey := map[string]*fieldGroup{}
+	for i, inst := range instances {
+		if !active[i] {
+			continue
+		}
+		tn := inst.obj.typeName
+		ti := getInfo(tn)
+		for fi, cf := range ti.cfs {
+			key := tn + "\x00" + cf.responseKey
+			g := groupByKey[key]
+			if g == nil {
+				g = &fieldGroup{typeName: tn, responseKey: cf.responseKey, fieldIndex: fi, cf: cf}
+				groupByKey[key] = g
+				groups = append(groups, g)
+			}
+			g.members = append(g.members, i)
+		}
+	}
+	for _, g := range groups {
+		var parentIdx []int
+		var parents []*selInstance
+		for _, m := range g.members {
+			if active[m] {
+				parentIdx = append(parentIdx, m)
+				parents = append(parents, instances[m])
+			}
+		}
+		if len(parents) == 0 {
+			continue
+		}
+		tr, fieldResults := ex.resolveFieldGroup(parents, g.typeName, g.cf)
+		slots := make([]valueSlot, len(parents))
+		for i, p := range parents {
+			slots[i] = valueSlot{
+				raw:  fieldResults[i].raw,
+				path: appendPath(p.path, g.responseKey),
+				err:  fieldResults[i].err,
+			}
+		}
+		comps := ex.completeBatch(slots, tr, false, g.cf.selection)
+		for i, pidx := range parentIdx {
+			if comps[i].fatal {
+				failed[pidx] = true
+				active[pidx] = false
+				continue
+			}
+			outs[pidx][g.fieldIndex] = comps[i].value
+		}
+	}
+	for i, inst := range instances {
+		if failed[i] {
+			results[i].fatal = true
+			continue
+		}
+		if !active[i] {
+			continue
+		}
+		ti := getInfo(inst.obj.typeName)
+		fields := make([]orderedField, len(ti.cfs))
+		for k, cf := range ti.cfs {
+			fields[k] = orderedField{key: cf.responseKey, value: outs[i][k]}
+		}
+		results[i].obj = orderedObject{fields: fields}
+	}
+	return results
+}
+
+type fieldResolution struct {
+	raw any
+	err *fieldError
+}
+
+func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, cf *collectedField) (ir.TypeRef, []fieldResolution) {
+	astField := cf.field
+	name := astField.Name
+	results := make([]fieldResolution, len(parents))
+	if name == "__typename" {
+		tr := ex.fieldTypeRef(astField)
+		for i, p := range parents {
+			results[i].raw = literalValue{v: p.obj.typeName}
+		}
+		return tr, results
+	}
+	if typeName == "_Service" {
+		tr := ex.fieldTypeRef(astField)
+		for i, p := range parents {
+			path := appendPath(p.path, cf.responseKey)
+			if name == "sdl" {
+				results[i].raw = literalValue{v: ex.c.sdl}
+			} else {
+				results[i].err = &fieldError{message: prefixPath(path, fmt.Sprintf("unknown field %q on _Service", name))}
+			}
+		}
+		return tr, results
+	}
+	objDef := ex.c.objects[typeName]
+	if objDef == nil {
+		tr := ex.fieldTypeRef(astField)
+		for i, p := range parents {
+			path := appendPath(p.path, cf.responseKey)
+			results[i].err = &fieldError{message: prefixPath(path, fmt.Sprintf("unknown object type %q", typeName))}
+		}
+		return tr, results
 	}
 	var irField *ir.Field
 	for _, f := range objDef.Fields {
@@ -246,40 +602,35 @@ func (ex *executor) executeField(parent objectValue, cf *collectedField, path []
 		}
 	}
 	if irField == nil {
-		ex.addError(path, prefixPath(path, fmt.Sprintf("unknown field %q on %s", name, parent.typeName)), nil)
 		tr := ex.fieldTypeRef(astField)
-		if tr.Nullable {
-			return nil, false
+		for i, p := range parents {
+			path := appendPath(p.path, cf.responseKey)
+			results[i].err = &fieldError{message: prefixPath(path, fmt.Sprintf("unknown field %q on %s", name, typeName))}
 		}
-		return nil, true
+		return tr, results
 	}
 	tr := irField.Type
-	resolved := ex.resolveObjectFieldOnParents([]objectValue{parent}, irField)[0]
-	if resolved.err != nil {
-		ex.addError(path, prefixPath(path, resolved.err.Error()), nil)
-		if tr.Nullable {
-			return nil, false
+	src := irField.Source
+	switch {
+	case src.Reference != nil:
+		return tr, ex.resolveReferenceGroup(parents, objDef, irField, cf)
+	case src.RPC != nil:
+		if src.RPC.Batch != nil {
+			return tr, ex.resolveBatchRPCGroup(parents, objDef, irField, cf)
 		}
-		return nil, true
+		return tr, ex.resolveSingleRPCGroup(parents, objDef, irField, cf)
+	default:
+		for i, p := range parents {
+			path := appendPath(p.path, cf.responseKey)
+			raw, err := ex.c.resolveObjectField(p.obj, irField)
+			if err != nil {
+				results[i].err = &fieldError{message: prefixPath(path, err.Error())}
+				continue
+			}
+			results[i].raw = raw
+		}
+		return tr, results
 	}
-	return ex.completeValue(resolved.value, tr, cf.selection, path)
-}
-
-type objectFieldResult struct {
-	value any
-	err   error
-}
-
-// resolveObjectFieldOnParents resolves irField for each parent value. Batch
-// resolvers in later versions replace the per-parent loop here while keeping
-// this entry point.
-func (ex *executor) resolveObjectFieldOnParents(parents []objectValue, irField *ir.Field) []objectFieldResult {
-	results := make([]objectFieldResult, len(parents))
-	for i, parent := range parents {
-		raw, err := ex.c.resolveObjectField(parent, irField)
-		results[i] = objectFieldResult{value: raw, err: err}
-	}
-	return results
 }
 
 func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, path []any) (any, *fieldError) {
@@ -303,6 +654,10 @@ func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, pat
 	if ferr != nil {
 		return nil, ferr
 	}
+	return ex.readRPCResponse(irField, rpc, resp, path)
+}
+
+func (ex *executor) readRPCResponse(irField *ir.Field, rpc *ir.RPCSource, resp interface{ ProtoReflect() protoreflect.Message }, path []any) (any, *fieldError) {
 	if rpc.ReturnsTrue {
 		return literalValue{v: true}, nil
 	}
@@ -366,10 +721,19 @@ func (c *compiled) resolveObjectField(parent objectValue, field *ir.Field) (any,
 			return nil, fmt.Errorf("union %q has no member for proto field number %d", u.Name, fd.Number())
 		}
 		return objectValue{msg: parent.msg.Get(fd).Message(), typeName: memberType}, nil
+	case src.Key != nil:
+		if parent.keys == nil {
+			return nil, fmt.Errorf("object %s has no key value", parent.typeName)
+		}
+		v, ok := parent.keys[field.Name]
+		if !ok {
+			return nil, fmt.Errorf("key field %q is missing on %s", field.Name, parent.typeName)
+		}
+		return literalValue{v: v}, nil
 	case src.Noop != nil:
 		return literalValue{v: true}, nil
 	default:
-		return nil, errors.New("field source is not supported")
+		return nil, fmt.Errorf("field source is not supported")
 	}
 }
 
@@ -453,144 +817,6 @@ func (c *compiled) readSingleProtoValue(fd protoreflect.FieldDescriptor, v proto
 	default:
 		return nil, fmt.Errorf("unsupported output type kind %s", tr.Kind)
 	}
-}
-
-func (ex *executor) completeValue(raw any, tr ir.TypeRef, sel ast.SelectionSet, path []any) (any, bool) {
-	if tr.List {
-		if raw == nil {
-			if tr.Nullable {
-				return nil, false
-			}
-			ex.addError(path, prefixPath(path, "non-null field returned null"), nil)
-			return nil, true
-		}
-		items, ok := raw.([]any)
-		if !ok {
-			return ex.failValue(tr, path, fmt.Errorf("expected a list, got %T", raw))
-		}
-		elemType := tr
-		elemType.List = false
-		elemType.Nullable = false
-		out := make([]any, len(items))
-		for i, item := range items {
-			itemPath := appendPath(path, i)
-			if elemErr, ok := item.(listElementError); ok {
-				ex.addError(itemPath, prefixPath(itemPath, elemErr.err.Error()), nil)
-				if tr.Nullable {
-					return nil, false
-				}
-				return nil, true
-			}
-			val, fatal := ex.completeValue(item, elemType, sel, itemPath)
-			if fatal {
-				if tr.Nullable {
-					return nil, false
-				}
-				return nil, true
-			}
-			out[i] = val
-		}
-		return out, false
-	}
-	if raw == nil {
-		if tr.Nullable {
-			return nil, false
-		}
-		ex.addError(path, prefixPath(path, "non-null field returned null"), nil)
-		return nil, true
-	}
-	switch v := raw.(type) {
-	case protoValue:
-		if tr.Kind != ir.KindScalar {
-			return ex.failValue(tr, path, fmt.Errorf("got a scalar value for %s", tr.Kind))
-		}
-		out, err := ex.c.encodeScalar(tr, v)
-		if err != nil {
-			return ex.failValue(tr, path, err)
-		}
-		if out == nil {
-			if tr.Nullable {
-				return nil, false
-			}
-			ex.addError(path, prefixPath(path, "non-null field returned null"), nil)
-			return nil, true
-		}
-		return out, false
-	case enumRaw:
-		if tr.Kind != ir.KindEnum {
-			return ex.failValue(tr, path, fmt.Errorf("got an enum value for %s", tr.Kind))
-		}
-		e := ex.c.enums[tr.Name]
-		if e == nil {
-			return ex.failValue(tr, path, fmt.Errorf("enum %q is not defined", tr.Name))
-		}
-		for _, n := range e.Ignored {
-			if n == v.number {
-				return ex.failValue(tr, path, fmt.Errorf("enum %s value number %d is ignored", tr.Name, v.number))
-			}
-		}
-		if e.Unspecified != nil && *e.Unspecified == v.number {
-			if tr.Nullable {
-				return nil, false
-			}
-			return ex.failValue(tr, path, fmt.Errorf("enum %s has unspecified value number %d in a non-null position", tr.Name, v.number))
-		}
-		for _, val := range e.Values {
-			if val.Number == v.number {
-				return val.Name, false
-			}
-		}
-		return ex.failValue(tr, path, fmt.Errorf("enum %s has unknown value number %d", tr.Name, v.number))
-	case literalValue:
-		if v.v == nil {
-			if tr.Nullable {
-				return nil, false
-			}
-			ex.addError(path, prefixPath(path, "non-null field returned null"), nil)
-			return nil, true
-		}
-		return v.v, false
-	case objectValue:
-		if tr.Kind != ir.KindObject && tr.Kind != ir.KindUnion {
-			return ex.failValue(tr, path, fmt.Errorf("got an object value for %s", tr.Kind))
-		}
-		result, ok := ex.executeSelectionSet(v, sel, path)
-		if !ok {
-			if tr.Nullable {
-				return nil, false
-			}
-			return nil, true
-		}
-		return result, false
-	default:
-		return ex.failValue(tr, path, fmt.Errorf("unexpected value type %T", raw))
-	}
-}
-
-func (ex *executor) failValue(tr ir.TypeRef, path []any, err error) (any, bool) {
-	ex.addError(path, prefixPath(path, err.Error()), nil)
-	if tr.Nullable {
-		return nil, false
-	}
-	return nil, true
-}
-
-func (ex *executor) executeSelectionSet(obj objectValue, selection ast.SelectionSet, path []any) (orderedObject, bool) {
-	cfs, err := ex.collectFields(obj.typeName, selection)
-	if err != nil {
-		ex.addError(path, prefixPath(path, err.Error()), nil)
-		return orderedObject{}, false
-	}
-	result := orderedObject{fields: make([]orderedField, 0, len(cfs))}
-	for _, cf := range cfs {
-		fieldPath := appendPath(path, cf.responseKey)
-		val, fatal := ex.executeField(obj, cf, fieldPath)
-		if fatal {
-			return orderedObject{}, false
-		}
-		result.fields = append(result.fields, orderedField{key: cf.responseKey, value: val})
-	}
-	return result, true
 }
 
 func (ex *executor) collectFields(runtimeType string, selection ast.SelectionSet) ([]*collectedField, error) {
@@ -823,14 +1049,15 @@ func (ex *executor) fieldTypeRef(f *ast.Field) ir.TypeRef {
 }
 
 func typeRefFromASTType(schema *ast.Schema, t *ast.Type) (ir.TypeRef, error) {
+	name := t.Name()
 	tr := ir.TypeRef{
-		Name:     t.NamedType,
+		Name:     name,
 		List:     t.Elem != nil,
 		Nullable: !t.NonNull,
 	}
-	def := schema.Types[t.NamedType]
+	def := schema.Types[name]
 	if def == nil {
-		return ir.TypeRef{}, fmt.Errorf("type %q is not in the schema", t.NamedType)
+		return ir.TypeRef{}, fmt.Errorf("type %q is not in the schema", name)
 	}
 	switch def.Kind {
 	case ast.Scalar:
@@ -844,7 +1071,7 @@ func typeRefFromASTType(schema *ast.Schema, t *ast.Type) (ir.TypeRef, error) {
 	case ast.InputObject:
 		tr.Kind = ir.KindInput
 	default:
-		return ir.TypeRef{}, fmt.Errorf("type %q has unsupported kind %s", t.NamedType, def.Kind)
+		return ir.TypeRef{}, fmt.Errorf("type %q has unsupported kind %s", name, def.Kind)
 	}
 	return tr, nil
 }

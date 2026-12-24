@@ -29,6 +29,10 @@ type compiled struct {
 	unions   map[string]*ir.Union
 	query    map[string]*ir.Field
 	mutation map[string]*ir.Field
+
+	entityTypes  []*ir.Object
+	entityByName map[string]*ir.Object
+	hasEntities  bool
 }
 
 type descriptorIndex struct {
@@ -76,21 +80,27 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 		return nil, errors.Join(errs...)
 	}
 	c := &compiled{
-		ir:       irDoc,
-		server:   server,
-		scalars:  scalars,
-		specs:    map[string]connect.Spec{},
-		methods:  map[string]protoreflect.MethodDescriptor{},
-		objects:  map[string]*ir.Object{},
-		inputs:   map[string]*ir.Input{},
-		enums:    map[string]*ir.Enum{},
-		unions:   map[string]*ir.Union{},
-		query:    map[string]*ir.Field{},
-		mutation: map[string]*ir.Field{},
+		ir:           irDoc,
+		server:       server,
+		scalars:      scalars,
+		specs:        map[string]connect.Spec{},
+		methods:      map[string]protoreflect.MethodDescriptor{},
+		objects:      map[string]*ir.Object{},
+		inputs:       map[string]*ir.Input{},
+		enums:        map[string]*ir.Enum{},
+		unions:       map[string]*ir.Union{},
+		query:        map[string]*ir.Field{},
+		mutation:     map[string]*ir.Field{},
+		entityByName: map[string]*ir.Object{},
 	}
 	for _, o := range irDoc.Objects {
 		c.objects[o.Name] = o
+		if len(o.Key) > 0 && o.Resolvable {
+			c.entityTypes = append(c.entityTypes, o)
+			c.entityByName[o.Name] = o
+		}
 	}
+	c.hasEntities = len(c.entityTypes) > 0
 	for _, in := range irDoc.Inputs {
 		c.inputs[in.Name] = in
 	}
@@ -139,7 +149,7 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 	v.checkScalarList()
 	errs = append(errs, v.errs...)
 
-	schema, printed, schemaErr := buildSchema(irDoc)
+	schema, printed, schemaErr := buildSchema(irDoc, c.entityTypes)
 	if schemaErr != nil {
 		errs = append(errs, schemaErr)
 	} else {
@@ -210,6 +220,9 @@ func (v *mountValidator) checkProcedures() {
 	addFields(v.irDoc.Mutation)
 	for _, o := range v.irDoc.Objects {
 		addFields(o.Fields)
+		if o.EntityResolver != nil {
+			add(o.EntityResolver.Procedure)
+		}
 	}
 	for _, proc := range procs {
 		spec, ok := v.specs[proc]
@@ -285,18 +298,18 @@ func (v *mountValidator) buildIndex() {
 				}
 			}
 		}
+		if o.EntityResolver != nil {
+			if md := v.methods[o.EntityResolver.Procedure]; md != nil {
+				addMessage(md.Input())
+				addMessage(md.Output())
+			}
+		}
 	}
 }
 
 func (v *mountValidator) checkObjects() {
 	for _, o := range v.irDoc.Objects {
 		ctx := fmt.Sprintf("object type %q", o.Name)
-		if len(o.Key) > 0 {
-			v.addError("%s: federation entities are not yet supported (object has a key)", ctx)
-		}
-		if o.Message == "" {
-			v.addError("%s: types defined by another subgraph are not yet supported (message is empty)", ctx)
-		}
 		var md protoreflect.MessageDescriptor
 		if o.Message != "" && len(v.methods) > 0 {
 			if found, ok := v.index.messages[o.Message]; ok {
@@ -305,18 +318,44 @@ func (v *mountValidator) checkObjects() {
 				v.addError("%s: message %q is not reachable from the RPC descriptors on the server", ctx, o.Message)
 			}
 		}
+		if o.Message == "" {
+			if len(o.Key) != 1 {
+				v.addError("%s: object type defined by another subgraph must have exactly one key, got %d", ctx, len(o.Key))
+			} else if kf := objectFieldByName(o, o.Key[0]); kf == nil {
+				v.addError("%s: key field %q is not defined on the object type", ctx, o.Key[0])
+			} else if kf.Source.Key == nil {
+				v.addError("%s: key field %q must use a key source", ctx, o.Key[0])
+			} else if kf.Type.Kind != ir.KindScalar {
+				v.addError("%s: key field %q must have a scalar type", ctx, o.Key[0])
+			}
+		}
+		var entityKeyField *ir.Field
+		if o.EntityResolver != nil {
+			if o.Message == "" {
+				v.addError("%s: an entity resolver requires a message-backed object type", ctx)
+			}
+			if len(o.Key) != 1 {
+				v.addError("%s: entity resolver requires exactly one key, got %d", ctx, len(o.Key))
+			} else if kf := objectFieldByName(o, o.Key[0]); kf == nil {
+				v.addError("%s: entity key field %q is not defined on the object type", ctx, o.Key[0])
+			} else if kf.Source.ProtoField == nil {
+				v.addError("%s: entity key field %q must use a proto field source", ctx, o.Key[0])
+			} else {
+				entityKeyField = kf
+			}
+			if md := v.methods[o.EntityResolver.Procedure]; md != nil {
+				keyFD, _ := v.validateBatch(md, &o.EntityResolver.Batch, ctx+" entity resolver")
+				if keyFD != nil && entityKeyField != nil {
+					v.checkScalarUsage(entityKeyField.Type, keyFD, fmt.Sprintf("%s entity key field %q", ctx, entityKeyField.Name))
+				}
+			}
+			if o.EntityResolver.Batch.Group {
+				v.addError("%s: entity resolver batch cannot use group", ctx)
+			}
+		}
 		for _, f := range o.Fields {
 			fctx := fmt.Sprintf("%s field %q", ctx, f.Name)
 			src := f.Source
-			if src.Reference != nil {
-				v.addError("%s: reference fields are not yet supported", fctx)
-			}
-			if src.Key != nil {
-				v.addError("%s: key fields are not yet supported", fctx)
-			}
-			if src.RPC != nil {
-				v.addError("%s: RPC fields on object types are not yet supported", fctx)
-			}
 			if src.ProtoField != nil {
 				if md != nil {
 					fd := md.Fields().ByNumber(protoreflect.FieldNumber(src.ProtoField.Number))
@@ -341,6 +380,18 @@ func (v *mountValidator) checkObjects() {
 					}
 				}
 			}
+			if src.Reference != nil {
+				v.checkReferenceField(o, md, f, fctx)
+			}
+			if src.Key != nil {
+				if f.Type.Kind != ir.KindScalar {
+					v.addError("%s: key field must have a scalar type, got kind %s", fctx, f.Type.Kind)
+				}
+				v.checkScalarUsage(f.Type, nil, fctx)
+			}
+			if src.RPC != nil {
+				v.checkObjectRPCField(o, f, fctx)
+			}
 			if src.Noop != nil {
 				if f.Type.Kind != ir.KindScalar || f.Type.Name != "Boolean" || f.Type.List {
 					v.addError("%s: noop field must have Boolean type, got %s (kind %s, list=%t)", fctx, f.Type.Name, f.Type.Kind, f.Type.List)
@@ -351,6 +402,143 @@ func (v *mountValidator) checkObjects() {
 				v.addError("%s: field has no source", fctx)
 			} else if nonNil > 1 {
 				v.addError("%s: field has %d sources, want exactly one", fctx, nonNil)
+			}
+		}
+	}
+}
+
+func objectFieldByName(o *ir.Object, name string) *ir.Field {
+	for _, f := range o.Fields {
+		if f.Name == name {
+			return f
+		}
+	}
+	return nil
+}
+
+func isBatchKeyProtoKind(k protoreflect.Kind) bool {
+	switch k {
+	case protoreflect.StringKind,
+		protoreflect.Int32Kind, protoreflect.Int64Kind,
+		protoreflect.Uint32Kind, protoreflect.Uint64Kind,
+		protoreflect.Sint32Kind, protoreflect.Sint64Kind,
+		protoreflect.Fixed32Kind, protoreflect.Fixed64Kind,
+		protoreflect.Sfixed32Kind, protoreflect.Sfixed64Kind:
+		return true
+	default:
+		return false
+	}
+}
+
+func (v *mountValidator) validateBatch(md protoreflect.MethodDescriptor, b *ir.Batch, ctx string) (keyFD, entityKeyFD protoreflect.FieldDescriptor) {
+	req := md.Input()
+	resp := md.Output()
+	keyFD = req.Fields().ByNumber(protoreflect.FieldNumber(b.KeyField))
+	if keyFD == nil {
+		v.addError("%s: batch key field number %d is not found on request message %s", ctx, b.KeyField, req.FullName())
+	} else if !keyFD.IsList() || keyFD.IsMap() || !isBatchKeyProtoKind(keyFD.Kind()) {
+		v.addError("%s: batch key field %s must be a repeated string or integer field", ctx, keyFD.FullName())
+		keyFD = nil
+	}
+	entityFD := resp.Fields().ByNumber(protoreflect.FieldNumber(b.EntityField))
+	if entityFD == nil {
+		v.addError("%s: batch entity field number %d is not found on response message %s", ctx, b.EntityField, resp.FullName())
+	} else if !entityFD.IsList() || entityFD.IsMap() || (entityFD.Kind() != protoreflect.MessageKind && entityFD.Kind() != protoreflect.GroupKind) {
+		v.addError("%s: batch entity field %s must be a repeated message field", ctx, entityFD.FullName())
+		entityFD = nil
+	}
+	if entityFD != nil {
+		msg := entityFD.Message()
+		entityKeyFD = msg.Fields().ByNumber(protoreflect.FieldNumber(b.EntityKey))
+		if entityKeyFD == nil {
+			v.addError("%s: batch entity key field number %d is not found on entity message %s", ctx, b.EntityKey, msg.FullName())
+		} else if entityKeyFD.IsList() || entityKeyFD.IsMap() || !isBatchKeyProtoKind(entityKeyFD.Kind()) {
+			v.addError("%s: batch entity key field %s must be a non-repeated string or integer field", ctx, entityKeyFD.FullName())
+			entityKeyFD = nil
+		}
+	}
+	return keyFD, entityKeyFD
+}
+
+func (v *mountValidator) checkReferenceField(o *ir.Object, md protoreflect.MessageDescriptor, f *ir.Field, fctx string) {
+	ref := f.Source.Reference
+	if f.Type.Kind != ir.KindObject {
+		v.addError("%s: reference field must have an object type, got kind %s", fctx, f.Type.Kind)
+	}
+	target := v.objects[f.Type.Name]
+	if target == nil {
+		v.addError("%s: reference target type %q is not defined in the IR", fctx, f.Type.Name)
+	} else if len(target.Key) != 1 || target.Key[0] != ref.Key {
+		v.addError("%s: reference key %q does not match the key of object type %q", fctx, ref.Key, f.Type.Name)
+	}
+	if md != nil {
+		fd := md.Fields().ByNumber(protoreflect.FieldNumber(ref.Number))
+		if fd == nil {
+			v.addError("%s: reference field number %d is not found on %s", fctx, ref.Number, o.Message)
+			return
+		}
+		if fd.IsMap() || !isBatchKeyProtoKind(fd.Kind()) {
+			v.addError("%s: reference field %s must be a string or integer field", fctx, fd.FullName())
+			return
+		}
+		if target != nil && len(target.Key) == 1 {
+			if keyField := objectFieldByName(target, target.Key[0]); keyField != nil {
+				v.checkScalarUsage(keyField.Type, fd, fctx+" reference key")
+			}
+		}
+	}
+}
+
+func (v *mountValidator) checkObjectRPCField(o *ir.Object, f *ir.Field, fctx string) {
+	rpc := f.Source.RPC
+	md := v.methods[rpc.Procedure]
+	if md == nil {
+		if rpc.InputArg {
+			v.checkInputArgShape(fctx, f, nil)
+		}
+	} else {
+		req := md.Input()
+		resp := md.Output()
+		if rpc.InputArg {
+			v.checkInputArgShape(fctx, f, req)
+		} else {
+			for _, arg := range f.Args {
+				actx := fmt.Sprintf("%s argument %q", fctx, arg.Name)
+				if arg.RequestField == 0 {
+					v.addError("%s: request field number 0 is not valid for an object field argument", actx)
+					continue
+				}
+				fd := req.Fields().ByNumber(protoreflect.FieldNumber(arg.RequestField))
+				if fd == nil {
+					v.addError("%s: proto field number %d is not found on request message %s", actx, arg.RequestField, req.FullName())
+					continue
+				}
+				v.checkTypeRef(arg.Type, fd, actx)
+				v.checkScalarUsage(arg.Type, fd, actx)
+			}
+		}
+		if rpc.Batch != nil {
+			v.validateBatch(md, rpc.Batch, fctx)
+		} else {
+			v.checkResponseField(fctx, rpc, resp, f.Type)
+		}
+	}
+	for _, b := range rpc.Bindings {
+		bctx := fmt.Sprintf("%s binding to parent field %q", fctx, b.ParentField)
+		parentField := objectFieldByName(o, b.ParentField)
+		if parentField == nil {
+			v.addError("%s: parent field %q is not defined on object type %q", bctx, b.ParentField, o.Name)
+		} else if parentField.Source.ProtoField == nil && parentField.Source.Key == nil {
+			v.addError("%s: parent field %q must use a proto field or key source", bctx, b.ParentField)
+		}
+		if md != nil {
+			reqFD := md.Input().Fields().ByNumber(protoreflect.FieldNumber(b.RequestField))
+			if reqFD == nil {
+				v.addError("%s: request field number %d is not found on request message %s", bctx, b.RequestField, md.Input().FullName())
+			} else if parentField != nil && (parentField.Source.ProtoField != nil || parentField.Source.Key != nil) {
+				if parentField.Type.Kind == ir.KindScalar {
+					v.checkScalarUsage(parentField.Type, reqFD, bctx)
+				}
 			}
 		}
 	}
@@ -546,11 +734,14 @@ func (v *mountValidator) checkTypeRef(tr ir.TypeRef, fd protoreflect.FieldDescri
 }
 
 func (v *mountValidator) checkScalarUsage(tr ir.TypeRef, fd protoreflect.FieldDescriptor, ctx string) {
-	if tr.Kind != ir.KindScalar || fd == nil {
+	if tr.Kind != ir.KindScalar {
 		return
 	}
 	name := tr.Name
 	if isBuiltinScalar(name) {
+		if fd == nil {
+			return
+		}
 		base := scalarTargetField(fd)
 		if !builtinScalarAccepts(name, base) {
 			v.addError("%s: proto field type %s cannot be mapped to built-in GraphQL scalar %q; map it to a custom scalar and register a codec with WithScalar", ctx, describeScalarTarget(base), name)
