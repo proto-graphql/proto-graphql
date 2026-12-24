@@ -1,2 +1,1 @@
-translate.testdata.federationerrors.ReferenceToUnresolved.user_id: reference target type "UnresolvedUser" is not resolved by this service; add a (graphql.rpc).federation.entity_resolver RPC for it, or point the reference at a type from another subgraph
 translate.testdata.federationerrors.UnresolvedUser: entity "UnresolvedUser" is returned by this service but has no entity resolver RPC; only a service with a (graphql.rpc).federation.entity_resolver RPC can return an entity. Add an entity resolver RPC for "UnresolvedUser", or replace the entity with an ID field and a reference

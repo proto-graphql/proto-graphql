@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.ReferenceBadResolverService.Resolve: batch.entity_key "other" does not match the federation key field "id" of entity message translate.testdata.federationerrors.BadResolverUser; set batch.entity_key to the entity's key field

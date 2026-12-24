@@ -249,6 +249,11 @@ message Team {
     id: true
     federation: { reference: { type: "TeamMember", key: "id", name: "members" } }
   }];
+  repeated string lead_ids = 3 [(graphql.field) = {
+    id: true
+    output_nullability: NON_NULL
+    federation: { reference: { type: "TeamMember", key: "id", name: "leads" } }
+  }];
 }
 
 message GetTeamRequest {}
@@ -421,5 +426,30 @@ service BothReviewService {
         bindings: [{ request_field: "user_id", parent_field: "id" }]
       }]
     };
+  }
+}
+
+// Entity key declaration on a message reached only as input is not validated as an entity.
+message InputOnlyKeyEntity {
+  option (graphql.object_type).federation = { key: ["id", "tenant_id"] };
+  string id = 1;
+  string tenant_id = 2;
+  string user_id = 3 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "SomeExternalUser", key: "id", name: "user" } }
+  }];
+}
+
+message InputOnlyKeyRequest {
+  InputOnlyKeyEntity entity = 1;
+}
+
+message InputOnlyKeyResponse {
+  string body = 1;
+}
+
+service InputOnlyKeyEntityService {
+  rpc Get(InputOnlyKeyRequest) returns (InputOnlyKeyResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "inputOnlyKey" }] };
   }
 }

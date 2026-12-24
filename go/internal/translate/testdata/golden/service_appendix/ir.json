@@ -29,7 +29,7 @@
     },
     {
       "name": "reviewsByUser",
-      "description": "Query.reviewsByUser と User.reviews の両方",
+      "description": "Query.reviewsByUser and User.reviews.",
       "type": {
         "name": "Review",
         "kind": "object",
@@ -138,7 +138,7 @@
         },
         {
           "name": "author",
-          "description": "users の service が持つ User への参照",
+          "description": "Reference to the User type owned by the users service.",
           "type": {
             "name": "User",
             "kind": "object",
@@ -180,7 +180,7 @@
         },
         {
           "name": "reviews",
-          "description": "Query.reviewsByUser と User.reviews の両方",
+          "description": "Query.reviewsByUser and User.reviews.",
           "type": {
             "name": "Review",
             "kind": "object",

@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.ResponseFieldReferenceService.Get: response_field "user_id" on translate.testdata.federationerrors.ResponseFieldReferenceResponse refers to a field with (graphql.field).federation.reference, which is not supported as response_field; remove response_field to return the whole response

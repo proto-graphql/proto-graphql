@@ -9,7 +9,7 @@ message Review {
 
   string id = 1 [(graphql.field).id = true];
   string body = 2;
-  // users の service が持つ User への参照
+  // Reference to the User type owned by the users service.
   string author_id = 3 [(graphql.field) = {
     id: true
     federation: { reference: { type: "User", key: "id", name: "author" } }
@@ -58,7 +58,7 @@ service ReviewService {
     };
   }
 
-  // Review の entity を解決する
+  // Resolves the Review entity.
   rpc BatchGetReviews(BatchGetReviewsRequest) returns (BatchGetReviewsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "reviews" entity_key: "id" }
@@ -71,7 +71,7 @@ service ReviewService {
     option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
   }
 
-  // Query.reviewsByUser と User.reviews の両方
+  // Query.reviewsByUser and User.reviews.
   rpc ListReviewsByUser(ListReviewsByUserRequest) returns (ListReviewsByUserResponse) {
     option (graphql.rpc) = {
       resolvers: [

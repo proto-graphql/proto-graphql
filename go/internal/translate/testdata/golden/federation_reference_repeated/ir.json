@@ -40,11 +40,26 @@
           "type": {
             "name": "TeamMember",
             "kind": "object",
-            "list": true
+            "list": true,
+            "nullable": true
           },
           "source": {
             "reference": {
               "number": 2,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "leads",
+          "type": {
+            "name": "TeamMember",
+            "kind": "object",
+            "list": true
+          },
+          "source": {
+            "reference": {
+              "number": 3,
               "key": "id"
             }
           }

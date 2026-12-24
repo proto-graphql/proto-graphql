@@ -4,7 +4,7 @@ extend schema
 type Query {
   """Query.review"""
   review(id: ID!): Review
-  """Query.reviewsByUser と User.reviews の両方"""
+  """Query.reviewsByUser and User.reviews."""
   reviewsByUser(userId: ID!, pageSize: Int): [Review!]
 }
 
@@ -20,13 +20,13 @@ type CreateReviewResponse {
 type Review @key(fields: "id") {
   id: ID!
   body: String!
-  """users の service が持つ User への参照"""
+  """Reference to the User type owned by the users service."""
   author: User
 }
 
 type User @key(fields: "id") {
   id: ID!
-  """Query.reviewsByUser と User.reviews の両方"""
+  """Query.reviewsByUser and User.reviews."""
   reviews(pageSize: Int): [Review!]
 }
 
