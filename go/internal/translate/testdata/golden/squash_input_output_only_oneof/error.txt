@@ -1,0 +1,1 @@
+translate.testdata.oneofinput.SquashOutputOnly: squash_union message oneof "content" is Output only, but the message is used as an input type; remove Output only from the oneof or stop using the message as an input type

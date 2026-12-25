@@ -122,6 +122,32 @@
       ]
     },
     {
+      "name": "FieldsChoiceOneInput",
+      "message": "translate.testdata.fieldnames.Fields",
+      "oneOf": true,
+      "oneof": "choice_one",
+      "fields": [
+        {
+          "name": "a",
+          "type": {
+            "name": "ChoiceInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 5
+        },
+        {
+          "name": "b",
+          "type": {
+            "name": "OtherInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 6
+        }
+      ]
+    },
+    {
       "name": "FieldsInput",
       "message": "translate.testdata.fieldnames.Fields",
       "fields": [
@@ -158,22 +184,14 @@
           "number": 4
         },
         {
-          "name": "a",
+          "name": "choiceOne",
           "type": {
-            "name": "ChoiceInput",
+            "name": "FieldsChoiceOneInput",
             "kind": "input",
             "nullable": true
           },
-          "number": 5
-        },
-        {
-          "name": "b",
-          "type": {
-            "name": "OtherInput",
-            "kind": "input",
-            "nullable": true
-          },
-          "number": 6
+          "number": 0,
+          "oneof": "choice_one"
         }
       ]
     },

@@ -62,6 +62,7 @@ type testFederationService struct {
 	inRegionCalls       []inRegionCall
 	colorCalls          []colorCall
 	regionCalls         []regionCall
+	pickRequests        []*federationv1.ListReviewsByPickRequest
 	productReviewsCalls []int32
 	checkLeadCalls      []int
 
@@ -263,6 +264,9 @@ func (s *testFederationService) ListReviewsByProduct(ctx context.Context, req *f
 }
 
 func (s *testFederationService) ListReviewsByPick(_ context.Context, req *federationv1.ListReviewsByPickRequest) (*federationv1.ListReviewsByPickResponse, error) {
+	s.mu.Lock()
+	s.pickRequests = append(s.pickRequests, req)
+	s.mu.Unlock()
 	return &federationv1.ListReviewsByPickResponse{Reviews: []*federationv1.Review{s.reviews[req.GetReviewId()]}}, nil
 }
 

@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "service": "translate.testdata.oneofinputservices.SquashRequestBindingService",
+  "objects": [
+    {
+      "name": "Item",
+      "message": "translate.testdata.oneofinputservices.Item",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "bySquashKey",
+          "type": {
+            "name": "Item",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.oneofinputservices.SquashRequestBindingService/GetBySquashKey",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "squashIgnored",
+          "type": {
+            "name": "Item",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.oneofinputservices.SquashRequestBindingService/GetSquashIgnored",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "squashOutputOnly",
+          "type": {
+            "name": "Item",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.oneofinputservices.SquashRequestBindingService/GetSquashOutputOnly",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "squashRequiredMember",
+          "type": {
+            "name": "Item",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.oneofinputservices.SquashRequestBindingService/GetSquashRequiredMember",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

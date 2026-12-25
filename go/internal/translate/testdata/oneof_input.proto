@@ -1,0 +1,228 @@
+syntax = "proto3";
+
+package translate.testdata.oneofinput;
+
+import "graphql/schema.proto";
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_ALPHA = 1;
+  KIND_BETA = 2;
+}
+
+message Alpha {
+  string body = 1;
+}
+
+message Beta {
+  int32 count = 1;
+}
+
+message Gamma {
+  string value = 1;
+}
+
+message InputIgnoredMember {
+  option (graphql.input_type).ignore = true;
+
+  string body = 1;
+}
+
+message Messages {
+  string normal = 1;
+
+  // Required. disallow not_set.
+  oneof required_choice {
+    // Message member.
+    Alpha alpha = 2;
+    // Renamed member.
+    Beta renamed = 3 [(graphql.field).name = "customBeta"];
+    // Output only.
+    Gamma output_only_member = 4;
+    // Input only.
+    Gamma input_only_member = 5;
+    Alpha ignored_member = 6 [(graphql.field).ignore = true];
+    InputIgnoredMember ignored_type_member = 7;
+  }
+
+  oneof optional_choice {
+    Alpha beta = 8;
+    Beta deprecated_member = 9 [deprecated = true];
+  }
+
+  oneof ignored_choice {
+    option (graphql.oneof).ignore = true;
+
+    Alpha hidden = 10;
+  }
+
+  oneof empty_input_choice {
+    // Output only.
+    InputIgnoredMember empty_input = 11;
+  }
+
+  // Output only.
+  oneof output_only_choice {
+    Alpha oo = 12;
+  }
+
+  // Input only.
+  oneof input_only_choice {
+    Alpha io = 13;
+  }
+}
+
+message Nested {
+  Messages messages = 1;
+}
+
+message ScalarMembers {
+  // Required. disallow not_set.
+  oneof choice {
+    string text = 1;
+    int32 count = 2 [(graphql.field) = { input_nullability: NULLABLE }];
+    Kind kind = 3;
+    uint64 numeric_id = 4 [(graphql.field).id = true];
+    // Renamed member.
+    string renamed = 5 [(graphql.field).name = "title"];
+    string old = 6 [deprecated = true];
+  }
+
+  oneof optional_choice {
+    string note = 7;
+  }
+}
+
+message BadMemberOption {
+  oneof choice {
+    string text = 1 [(graphql.field) = { input_nullability: NON_NULL }];
+  }
+}
+
+message BadMemberRequired {
+  oneof choice {
+    // Required. text.
+    string text = 1;
+  }
+}
+
+message CollisionParent {
+  oneof choice {
+    Alpha a = 1;
+  }
+}
+
+message CollisionParentChoice {
+  string body = 1;
+}
+
+message SquashContent {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    SquashBlog blog = 1;
+    SquashVideo video = 2;
+  }
+}
+
+message SquashNamed {
+  option (graphql.object_type).name = "Custom";
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    SquashBlog blog = 1;
+    SquashVideo video = 2;
+  }
+}
+
+message SquashBlog {
+  string body = 1;
+}
+
+message SquashVideo {
+  string url = 1;
+}
+
+message SquashWrapper {
+  SquashContent content = 1;
+  repeated SquashContent contents = 2;
+  SquashNamed named = 3;
+}
+
+message SquashNoMembers {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    SquashBlog hidden = 1 [(graphql.field).ignore = true];
+  }
+}
+
+message SquashNoMembersHolder {
+  SquashNoMembers value = 1;
+}
+
+message SquashInvalid {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    SquashBlog blog = 1;
+  }
+
+  string outside = 2;
+}
+
+message SquashOutputOnly {
+  option (graphql.object_type).squash_union = true;
+
+  // Output only.
+  oneof content {
+    SquashBlog blog = 1;
+    SquashVideo video = 2;
+  }
+}
+
+message SquashInputOnly {
+  option (graphql.object_type).squash_union = true;
+
+  // Input only.
+  oneof content {
+    SquashBlog blog = 1;
+    SquashVideo video = 2;
+  }
+}
+
+message SquashMemberOuter {
+  oneof choice {
+    SquashContent member = 1;
+    string text = 2;
+  }
+}
+
+message SquashSelf {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    SquashSelf child = 1;
+    SquashBlog blog = 2;
+  }
+}
+
+message InterfaceMember {
+  option (graphql.object_type).interface = true;
+
+  string id = 1;
+}
+
+message OneofInterfaceOnly {
+  oneof choice {
+    InterfaceMember member = 1;
+  }
+}
+
+message SquashInterfaceOnly {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    InterfaceMember member = 1;
+  }
+}

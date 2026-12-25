@@ -1,0 +1,163 @@
+syntax = "proto3";
+
+package translate.testdata.oneofinputerrors;
+
+import "graphql/schema.proto";
+
+message Entity {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1;
+  string body = 2;
+}
+
+message RequiredPickRequest {
+  repeated string ids = 1;
+
+  // Required. choose.
+  oneof pick {
+    string text = 2;
+  }
+}
+
+message RequiredPickResponse {
+  repeated Entity entities = 1;
+}
+
+service EntityResolverOneofRequiredService {
+  rpc BatchGetEntities(RequiredPickRequest) returns (RequiredPickResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "entities" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+message ItemObject {
+  string id = 1;
+  string body = 2;
+}
+
+message GetItemObjectRequest {
+  string id = 1;
+}
+
+message GetItemObjectResponse {
+  ItemObject item = 1;
+}
+
+message SquashEntityRequest {
+  option (graphql.object_type).squash_union = true;
+
+  repeated string ids = 1;
+
+  oneof pick {
+    string text = 2;
+  }
+}
+
+message SquashEntityResponse {
+  repeated Entity entities = 1;
+}
+
+service EntityResolverSquashService {
+  rpc BatchGetEntities(SquashEntityRequest) returns (SquashEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "entities" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+message BatchSquashRequest {
+  option (graphql.object_type).squash_union = true;
+
+  repeated string ids = 1;
+
+  oneof filter {
+    string text = 2;
+  }
+}
+
+message BatchSquashResponse {
+  repeated ItemObject items = 1;
+}
+
+service BatchSquashService {
+  rpc GetItemObject(GetItemObjectRequest) returns (GetItemObjectResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "batchItem", response_field: "item" }]
+    };
+  }
+
+  rpc BatchGetItems(BatchSquashRequest) returns (BatchSquashResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      resolvers: [{
+        parent: "ItemObject"
+        field: "items"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message SquashOutsideBindingRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof key {
+    string id = 1;
+  }
+
+  string extra = 2;
+}
+
+service SquashOutsideBindingService {
+  rpc GetItemObject(GetItemObjectRequest) returns (GetItemObjectResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "bindingItem", response_field: "item" }]
+    };
+  }
+
+  rpc GetByKey(SquashOutsideBindingRequest) returns (GetItemObjectResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ItemObject"
+        field: "byKey"
+        response_field: "item"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message SquashTwoOneofsBindingRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof first {
+    string id = 1;
+  }
+
+  oneof second {
+    string slug = 2;
+  }
+}
+
+service SquashTwoOneofsBindingService {
+  rpc GetItemObject(GetItemObjectRequest) returns (GetItemObjectResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "twoOneofItem", response_field: "item" }]
+    };
+  }
+
+  rpc GetByKey(SquashTwoOneofsBindingRequest) returns (GetItemObjectResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ItemObject"
+        field: "byTwoOneofs"
+        response_field: "item"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+}

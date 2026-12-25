@@ -1,0 +1,207 @@
+syntax = "proto3";
+
+package translate.testdata.oneofinputservices;
+
+import "graphql/schema.proto";
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_ALPHA = 1;
+}
+
+message Alpha {
+  string body = 1;
+}
+
+message Item {
+  string id = 1;
+  string body = 2;
+}
+
+message SearchRequest {
+  optional int32 limit = 1;
+
+  // Required. pick one.
+  oneof pick {
+    string text = 2;
+    Kind kind = 3;
+    Alpha alpha = 4;
+  }
+}
+
+message SearchResponse {
+  repeated Item items = 1;
+}
+
+message RelatedRequest {
+  string review_id = 1;
+  optional int32 limit = 2;
+
+  oneof pick {
+    string text = 3;
+    Alpha alpha = 4;
+  }
+}
+
+message RelatedResponse {
+  repeated Item items = 1;
+}
+
+message BatchRequest {
+  repeated string ids = 1;
+
+  oneof filter {
+    string text = 2;
+    Kind kind = 3;
+  }
+}
+
+message BatchResponse {
+  repeated Item items = 1;
+}
+
+message SquashRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof choice {
+    string text = 1;
+    Alpha alpha = 2;
+  }
+}
+
+message SquashMutationRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof choice {
+    string text = 1;
+    Kind kind = 2;
+  }
+}
+
+message SimpleResponse {
+  Item item = 1;
+}
+
+service OneofInputService {
+  rpc Search(SearchRequest) returns (SearchResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "search", response_field: "items" }]
+    };
+  }
+
+  rpc GetRelated(RelatedRequest) returns (RelatedResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Item"
+        field: "related"
+        response_field: "items"
+        bindings: [{ request_field: "review_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc BatchGetRelated(BatchRequest) returns (BatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      resolvers: [{
+        parent: "Item"
+        field: "relatedBatch"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc PickSquash(SquashRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "pickSquash", response_field: "item" }]
+    };
+  }
+
+  rpc CreateSquash(SquashMutationRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createSquash" }] };
+  }
+}
+
+message SquashKeyRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof key {
+    string id = 1;
+    string slug = 2;
+  }
+}
+
+message SquashIgnoredRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof key {
+    string id = 1 [(graphql.field).ignore = true];
+    string slug = 2 [(graphql.field).ignore = true];
+  }
+}
+
+message SquashOutputOnlyRequest {
+  option (graphql.object_type).squash_union = true;
+
+  // Output only.
+  oneof key {
+    string id = 1;
+    string slug = 2;
+  }
+}
+
+service SquashRequestBindingService {
+  rpc GetBySquashKey(SquashKeyRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Item"
+        field: "bySquashKey"
+        response_field: "item"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc GetSquashIgnored(SquashIgnoredRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Item"
+        field: "squashIgnored"
+        response_field: "item"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc GetSquashOutputOnly(SquashOutputOnlyRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Item"
+        field: "squashOutputOnly"
+        response_field: "item"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc GetSquashRequiredMember(SquashRequiredMemberRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Item"
+        field: "squashRequiredMember"
+        response_field: "item"
+        bindings: [{ request_field: "id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message SquashRequiredMemberRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof key {
+    // Required. id.
+    string id = 1;
+    string slug = 2;
+  }
+}

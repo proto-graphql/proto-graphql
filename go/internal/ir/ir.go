@@ -133,13 +133,16 @@ type Argument struct {
 	Description       string  `json:"description,omitempty"`
 	DeprecationReason string  `json:"deprecationReason,omitempty"`
 	Type              TypeRef `json:"type"`
-	RequestField      int32   `json:"requestField,omitempty"` // proto field number on the request; 0 for the `input` argument
+	RequestField      int32   `json:"requestField,omitempty"` // proto field number on the request; 0 for the `input` and oneof arguments
+	Oneof             string  `json:"oneof,omitempty"`        // proto oneof name on the request when the argument selects a oneof member
 }
 
 type Input struct {
 	Name        string        `json:"name"`
 	Description string        `json:"description,omitempty"`
-	Message     string        `json:"message"` // proto full name
+	Message     string        `json:"message"`         // proto full name
+	OneOf       bool          `json:"oneOf,omitempty"` // the type is a OneOf Input Object
+	Oneof       string        `json:"oneof,omitempty"` // proto oneof name the OneOf Input Object selects a member of
 	Fields      []*InputField `json:"fields,omitempty"`
 }
 
@@ -148,7 +151,8 @@ type InputField struct {
 	Description       string  `json:"description,omitempty"`
 	DeprecationReason string  `json:"deprecationReason,omitempty"`
 	Type              TypeRef `json:"type"`
-	Number            int32   `json:"number"` // proto field number; 0 for the noop `_` field
+	Number            int32   `json:"number"`          // proto field number; 0 for the noop `_` field and oneof fields
+	Oneof             string  `json:"oneof,omitempty"` // proto oneof name on the input's message when the field selects a oneof member
 }
 
 type Enum struct {

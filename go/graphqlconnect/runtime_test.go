@@ -41,12 +41,18 @@ type testService struct {
 	waitA        func(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
 	waitB        func(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
 	createItem   func(context.Context, *itemsv1.CreateItemRequest) (*itemsv1.CreateItemResponse, error)
+	pickItem     func(context.Context, *itemsv1.PickItemRequest) (*itemsv1.GetItemResponse, error)
+	pickMutation func(context.Context, *itemsv1.PickItemRequest) (*itemsv1.CreateItemResponse, error)
 
-	previewRequests  []*itemsv1.CreateItemRequest
-	createRequests   []*itemsv1.CreateItemRequest
-	createStarted    []string
-	createFinished   []string
-	getItemCallCount int
+	previewRequests       []*itemsv1.CreateItemRequest
+	createRequests        []*itemsv1.CreateItemRequest
+	pickRequests          []*itemsv1.PickItemRequest
+	pickMutationRequests  []*itemsv1.PickItemRequest
+	previewSquashRequests []*itemsv1.SquashRequest
+	createSquashRequests  []*itemsv1.SquashRequest
+	createStarted         []string
+	createFinished        []string
+	getItemCallCount      int
 }
 
 func (s *testService) recordCreateStart(id string) {
@@ -133,6 +139,40 @@ func (s *testService) CreateItem(ctx context.Context, req *itemsv1.CreateItemReq
 		return s.createItem(ctx, req)
 	}
 	return &itemsv1.CreateItemResponse{Item: &itemsv1.Item{Id: req.GetId()}}, nil
+}
+
+func (s *testService) PickItem(ctx context.Context, req *itemsv1.PickItemRequest) (*itemsv1.GetItemResponse, error) {
+	s.mu.Lock()
+	s.pickRequests = append(s.pickRequests, req)
+	s.mu.Unlock()
+	if s.pickItem != nil {
+		return s.pickItem(ctx, req)
+	}
+	return &itemsv1.GetItemResponse{Item: &itemsv1.Item{Id: "picked"}}, nil
+}
+
+func (s *testService) PickItemMutation(ctx context.Context, req *itemsv1.PickItemRequest) (*itemsv1.CreateItemResponse, error) {
+	s.mu.Lock()
+	s.pickMutationRequests = append(s.pickMutationRequests, req)
+	s.mu.Unlock()
+	if s.pickMutation != nil {
+		return s.pickMutation(ctx, req)
+	}
+	return &itemsv1.CreateItemResponse{Item: &itemsv1.Item{Id: "picked"}}, nil
+}
+
+func (s *testService) PreviewSquash(ctx context.Context, req *itemsv1.SquashRequest) (*itemsv1.GetItemResponse, error) {
+	s.mu.Lock()
+	s.previewSquashRequests = append(s.previewSquashRequests, req)
+	s.mu.Unlock()
+	return &itemsv1.GetItemResponse{Item: &itemsv1.Item{Id: "squashed"}}, nil
+}
+
+func (s *testService) CreateSquash(ctx context.Context, req *itemsv1.SquashRequest) (*itemsv1.CreateItemResponse, error) {
+	s.mu.Lock()
+	s.createSquashRequests = append(s.createSquashRequests, req)
+	s.mu.Unlock()
+	return &itemsv1.CreateItemResponse{Item: &itemsv1.Item{Id: "squashed"}}, nil
 }
 
 func buildHandler(t *testing.T, svc *testService, server *connect.Server, opts []graphqlconnect.Option) http.Handler {

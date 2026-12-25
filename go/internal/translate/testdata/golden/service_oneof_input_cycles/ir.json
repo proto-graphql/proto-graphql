@@ -1,0 +1,197 @@
+{
+  "version": 1,
+  "service": "translate.testdata.oneofinputcycles.OneofInputCycleService",
+  "query": [
+    {
+      "name": "filterSelf",
+      "type": {
+        "name": "Result",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        },
+        {
+          "name": "cond",
+          "type": {
+            "name": "SelfFilterCondInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "oneof": "cond"
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.oneofinputcycles.OneofInputCycleService/FilterSelf"
+        }
+      }
+    },
+    {
+      "name": "filterMutual",
+      "type": {
+        "name": "Result",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "cond",
+          "type": {
+            "name": "MutualACondInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "oneof": "cond"
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.oneofinputcycles.OneofInputCycleService/FilterMutual"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Result",
+      "message": "translate.testdata.oneofinputcycles.Result",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "MutualACondInput",
+      "message": "translate.testdata.oneofinputcycles.MutualA",
+      "oneOf": true,
+      "oneof": "cond",
+      "fields": [
+        {
+          "name": "b",
+          "type": {
+            "name": "MutualBInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "MutualAInput",
+      "message": "translate.testdata.oneofinputcycles.MutualA",
+      "fields": [
+        {
+          "name": "cond",
+          "type": {
+            "name": "MutualACondInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "cond"
+        }
+      ]
+    },
+    {
+      "name": "MutualBInput",
+      "message": "translate.testdata.oneofinputcycles.MutualB",
+      "fields": [
+        {
+          "name": "a",
+          "type": {
+            "name": "MutualAInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "SelfFilterCondInput",
+      "message": "translate.testdata.oneofinputcycles.SelfFilter",
+      "oneOf": true,
+      "oneof": "cond",
+      "fields": [
+        {
+          "name": "not",
+          "type": {
+            "name": "SelfFilterInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 3
+        }
+      ]
+    },
+    {
+      "name": "SelfFilterInput",
+      "message": "translate.testdata.oneofinputcycles.SelfFilter",
+      "fields": [
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "cond",
+          "type": {
+            "name": "SelfFilterCondInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "cond"
+        }
+      ]
+    }
+  ]
+}

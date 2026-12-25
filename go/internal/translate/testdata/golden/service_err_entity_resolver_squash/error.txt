@@ -1,0 +1,1 @@
+translate.testdata.oneofinputerrors.SquashEntityRequest: squash_union message has fields outside oneof "pick": translate.testdata.oneofinputerrors.SquashEntityRequest.ids; move every field into the oneof or remove squash_union

@@ -141,6 +141,34 @@ message CreateItemRequest {
   repeated Status statuses = 37 [(graphql.field) = {
     input_nullability: NULLABLE
   }];
+  Content content = 40;
+  repeated Content contents = 41;
+  ContentChoice content_choice = 42;
+}
+
+message ContentChoice {
+  oneof pick {
+    Content content = 1;
+    string text = 2;
+  }
+}
+
+message PickItemRequest {
+  // Required. disallow unset.
+  oneof pick {
+    string text = 1;
+    Status status = 2;
+    Detail detail = 3;
+  }
+}
+
+message SquashRequest {
+  option (graphql.object_type).squash_union = true;
+
+  oneof choice {
+    string text = 1;
+    Status status = 2;
+  }
 }
 
 message CreateItemResponse {
@@ -216,5 +244,29 @@ service ItemService {
   // Mutation.createItem
   rpc CreateItem(CreateItemRequest) returns (CreateItemResponse) {
     option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
+  }
+
+  // Query.pickItem
+  rpc PickItem(PickItemRequest) returns (GetItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "pickItem", response_field: "item" }]
+    };
+  }
+
+  // Mutation.pickItem
+  rpc PickItemMutation(PickItemRequest) returns (CreateItemResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "pickItem" }] };
+  }
+
+  // Query.previewSquash
+  rpc PreviewSquash(SquashRequest) returns (GetItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "previewSquash", response_field: "item" }]
+    };
+  }
+
+  // Mutation.createSquash
+  rpc CreateSquash(SquashRequest) returns (CreateItemResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createSquash" }] };
   }
 }

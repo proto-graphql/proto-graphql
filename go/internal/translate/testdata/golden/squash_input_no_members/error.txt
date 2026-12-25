@@ -1,0 +1,1 @@
+translate.testdata.oneofinput.SquashNoMembers: squash_union input type "SquashNoMembersInput" has no input fields; keep at least one oneof member exposed as input or ignore the whole message

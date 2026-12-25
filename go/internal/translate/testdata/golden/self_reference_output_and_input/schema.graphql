@@ -1,0 +1,29 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Leaf {
+  body: String!
+}
+
+"""Self-referencing message used in both output and input."""
+type SelfObject {
+  name: String!
+  cond: SelfObjectCond
+}
+
+input LeafInput {
+  body: String!
+}
+
+input SelfObjectCondInput @oneOf {
+  self: SelfObjectInput
+  leaf: LeafInput
+}
+
+"""Self-referencing message used in both output and input."""
+input SelfObjectInput {
+  name: String!
+  cond: SelfObjectCondInput
+}
+
+union SelfObjectCond = SelfObject | Leaf

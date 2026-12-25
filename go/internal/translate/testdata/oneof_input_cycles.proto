@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package translate.testdata.oneofinputcycles;
+
+import "graphql/schema.proto";
+
+message Result {
+  string body = 1;
+}
+
+message SelfFilter {
+  string name = 1;
+
+  oneof cond {
+    SelfFilter not = 2;
+    string text = 3;
+  }
+}
+
+message MutualA {
+  oneof cond {
+    MutualB b = 1;
+    string text = 2;
+  }
+}
+
+message MutualB {
+  MutualA a = 1;
+  string name = 2;
+}
+
+service OneofInputCycleService {
+  rpc FilterSelf(SelfFilter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "filterSelf" }] };
+  }
+
+  rpc FilterMutual(MutualA) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "filterMutual" }] };
+  }
+}
