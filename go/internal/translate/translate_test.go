@@ -663,6 +663,7 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_oneof_input_args", service: "translate.testdata.oneofinputservices.OneofInputService"},
 		{name: "service_oneof_input_cycles", service: "translate.testdata.oneofinputcycles.OneofInputCycleService"},
 		{name: "service_squash_request_binding", service: "translate.testdata.oneofinputservices.SquashRequestBindingService"},
+		{name: "inhabitable_outer_cycle", service: "translate.testdata.inhabitable.OuterCycleService", wantErr: true},
 		{name: "service_err_entity_resolver_oneof_required", service: "translate.testdata.oneofinputerrors.EntityResolverOneofRequiredService", wantErr: true},
 		{name: "service_err_entity_resolver_squash", service: "translate.testdata.oneofinputerrors.EntityResolverSquashService", wantErr: true},
 		{name: "service_err_batch_squash", service: "translate.testdata.oneofinputerrors.BatchSquashService", wantErr: true},

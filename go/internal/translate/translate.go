@@ -80,6 +80,7 @@ type Translator struct {
 	mutationFields     []*ir.Field
 	rpcFieldNames      map[string]map[string]bool
 	messageDescs       map[string]protoreflect.MessageDescriptor
+	inputFieldProtos   map[string]map[string]string
 
 	shareableOptions      map[string]bool
 	entityKeys            map[string]*entityKeyInfo
@@ -122,6 +123,7 @@ func New(opts Options) *Translator {
 		errSeen:            map[string]bool{},
 		skipResolverErrors: map[string]bool{},
 		messageDescs:       map[string]protoreflect.MessageDescriptor{},
+		inputFieldProtos:   map[string]map[string]string{},
 
 		shareableOptions:      map[string]bool{},
 		entityKeys:            map[string]*entityKeyInfo{},
@@ -589,6 +591,7 @@ func (t *Translator) addObjectMessage(m protoreflect.MessageDescriptor) {
 			continue
 		}
 		fields = append(fields, field)
+		t.recordInputFieldProto(name, field.Name, string(fd.FullName()))
 		members = append(members, namedMember{name: field.Name, protoFull: string(fd.FullName())})
 	}
 	for i := 0; i < m.Oneofs().Len(); i++ {
@@ -876,6 +879,7 @@ func (t *Translator) addInputMessage(m protoreflect.MessageDescriptor) {
 			continue
 		}
 		fields = append(fields, field)
+		t.recordInputFieldProto(name, field.Name, string(fd.FullName()))
 		members = append(members, namedMember{name: field.Name, protoFull: string(fd.FullName())})
 	}
 	for i := 0; i < m.Oneofs().Len(); i++ {
@@ -902,6 +906,7 @@ func (t *Translator) addInputMessage(m protoreflect.MessageDescriptor) {
 			Number: 0,
 			Oneof:  string(od.Name()),
 		})
+		t.recordInputFieldProto(name, fieldName, string(od.FullName()))
 		members = append(members, namedMember{name: fieldName, protoFull: string(od.FullName())})
 	}
 	if len(fields) == 0 {
@@ -942,6 +947,9 @@ func (t *Translator) addSquashInputMessage(m protoreflect.MessageDescriptor) {
 		return
 	}
 	fields, members := t.oneofInputFields(od)
+	for _, m := range members {
+		t.recordInputFieldProto(name, m.name, m.protoFull)
+	}
 	t.checkDuplicateNames("input field", name, full, members)
 	in.Fields = fields
 }
@@ -968,9 +976,30 @@ func (t *Translator) addOneofInputType(od protoreflect.OneofDescriptor, parent p
 	}
 	t.oneofInputs[key] = in
 	fields, members := t.oneofInputFields(od)
+	for _, m := range members {
+		t.recordInputFieldProto(name, m.name, m.protoFull)
+	}
 	t.checkDuplicateNames("input field", name, fullName, members)
 	in.Fields = fields
 	return in
+}
+
+func (t *Translator) recordInputFieldProto(typeName, fieldName, protoFull string) {
+	m := t.inputFieldProtos[typeName]
+	if m == nil {
+		m = map[string]string{}
+		t.inputFieldProtos[typeName] = m
+	}
+	m[fieldName] = protoFull
+}
+
+func (t *Translator) inputFieldProto(typeName string, in *ir.Input, fieldName string) string {
+	if m := t.inputFieldProtos[typeName]; m != nil {
+		if full := m[fieldName]; full != "" {
+			return full
+		}
+	}
+	return in.Message + "." + fieldName
 }
 
 func (t *Translator) oneofInputFields(od protoreflect.OneofDescriptor) ([]*ir.InputField, []namedMember) {
@@ -1114,12 +1143,48 @@ func (t *Translator) checkInhabitableInputs() {
 			continue
 		}
 		in := inputs[name]
-		if in.OneOf && in.Oneof != "" {
-			full := in.Message + "." + in.Oneof
-			t.addError(full, "%s: GraphQL input type %q (proto oneof %s) cannot represent any finite value because every choice leads back to the type; add a oneof member that does not lead back to %s or remove the non-null requirement that forces the cycle", full, in.Name, full, in.Name)
+		if in.OneOf {
+			full := in.Message
+			if in.Oneof != "" {
+				full = in.Message + "." + in.Oneof
+			}
+			members := make([]string, 0, len(in.Fields))
+			for _, f := range in.Fields {
+				members = append(members, fmt.Sprintf("%s (%s)", t.inputFieldProto(in.Name, in, f.Name), f.Type.Name))
+			}
+			sort.Strings(members)
+			t.addError(in.Name, "%s: GraphQL input type %q (proto oneof %s) cannot represent any finite value because none of its members can represent a finite value: %s; add a member whose type can represent a value or remove the non-null requirement that forces this oneof", in.Name, in.Name, full, strings.Join(members, ", "))
 			continue
 		}
-		t.addError(in.Message, "%s: GraphQL input type %q (proto message %s) cannot represent any finite value because its required fields form a cycle; add a member that does not lead back to %s or remove the non-null requirement that forces the cycle", in.Message, in.Name, in.Message, in.Name)
+		type ref struct {
+			field    string
+			typeName string
+		}
+		var refs []ref
+		for _, f := range in.Fields {
+			if f.Type.List || f.Type.Nullable {
+				continue
+			}
+			if typeInhabitable(f.Type) {
+				continue
+			}
+			refs = append(refs, ref{field: t.inputFieldProto(in.Name, in, f.Name), typeName: f.Type.Name})
+		}
+		sort.Slice(refs, func(i, j int) bool {
+			if refs[i].field != refs[j].field {
+				return refs[i].field < refs[j].field
+			}
+			return refs[i].typeName < refs[j].typeName
+		})
+		if len(refs) == 1 {
+			t.addError(in.Name, "%s: GraphQL input type %q (proto message %s) cannot represent any finite value because required field %s has type %q, which cannot represent any finite value; remove the non-null requirement from %s or add a field that can represent a value to %q", in.Name, in.Name, in.Message, refs[0].field, refs[0].typeName, refs[0].field, refs[0].typeName)
+			continue
+		}
+		parts := make([]string, len(refs))
+		for i, r := range refs {
+			parts[i] = fmt.Sprintf("%s has type %q", r.field, r.typeName)
+		}
+		t.addError(in.Name, "%s: GraphQL input type %q (proto message %s) cannot represent any finite value because required fields %s, which cannot represent any finite value; remove the non-null requirement from those fields or add a field that can represent a value to those types", in.Name, in.Name, in.Message, strings.Join(parts, "; "))
 	}
 }
 

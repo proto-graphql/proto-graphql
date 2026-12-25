@@ -70,3 +70,19 @@ message SelfObject {
     Leaf leaf = 3;
   }
 }
+
+// Input type outside the cycle that requires an uninhabitable type.
+message OuterRequiredCycle {
+  // Required. a.
+  RequiredCycleA a = 1;
+}
+
+message OuterCycleResponse {
+  string body = 1;
+}
+
+service OuterCycleService {
+  rpc CreateOuter(OuterRequiredCycle) returns (OuterCycleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
+  }
+}
