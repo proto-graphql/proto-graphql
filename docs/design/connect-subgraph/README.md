@@ -590,7 +590,10 @@ input ContentInput @oneOf {
 | 入力の型を使う field | oneof の名前の field | その message を型に持つ field |
 
 - request の message に oneof があれば、Query と型の field では、その oneof が引数 1 つになる。親からの受け渡しが oneof のメンバーを結ぶ場合は、その oneof の引数は出ない。
-- message の中の oneof から作る入力の field と引数の null の可否は、出力の union の field と同じに決まる。既定では null を許す。oneof に `Required` のコメントがあれば、null を許さない型になる。
+- request の message そのものに `squash_union` があれば、Query と型の field では、oneof の名前の引数 1 つになり、その型は message の入力の型（表の右の列）になる。Mutation では、引数 `input` の型が、その OneOf Input Object になる。
+- 型の中での field の順は、出力でも入力でも、通常の field が先で、oneof の field がその後である。引数の順も同じである。
+- oneof のコメントは、入力の field（引数）と、OneOf Input Object の型の、両方の description になる。
+- message の中の oneof から作る入力の field と引数の null の可否は、出力の union の field と同じに決まる。既定では null を許す。oneof に `Required` のコメントがあれば、null を許さない型になる。ただし、deprecated の入力の field は、`Required` があっても null を許す。oneof に限らない、入力の一般の規則である。
 - message の中の oneof に `Output only` のコメントがあれば、その oneof は入力に出ない。`Input only` のコメントがあれば、出力に出ない。どちらもエラーにはならない。
 - OneOf Input Object の field（oneof のメンバー）は、null を許す型でなければならない。仕様がそう定めている。メンバーに、null を許さない指定（`(graphql.field).input_nullability` の `NON_NULL`、または `Required` のコメント）があると、コード生成のエラーになる。
 - OneOf Input Object の field を渡さないことと、`null` を渡すことは別で、`null` を渡すと誤りになる。
@@ -642,7 +645,7 @@ flowchart LR
 
 **コード生成で分かる誤り（service 1 つ分の subgraph を組み立てて分かるもの）**
 
-- 別の message が、同じ GraphQL の型名になる
+- 別の message、enum、oneof から作る型が、同じ GraphQL の型名になる
 - GraphQL の名前として正しくない、または予約された名前（`Query`、`_Service`、組み込みの scalar など）と同じになる
 - 同じ親の型に、同じ名前の field が 2 つできる。引数、入力の型の field、enum の値の名前も同じである
 - キーを持つ message が出力の型として出るのに、解決の RPC が無い、または 2 つ以上ある
