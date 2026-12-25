@@ -620,7 +620,7 @@ message SelfOnly {
 - oneof に `Required` のコメントがあり、入力に出るメンバーが、どれも、その oneof を持つ message に戻るしかない。
 - 通常の入力の型が、null を許さない field だけで循環している。oneof が無くても起きる。
 
-循環があっても、値を作れるならエラーにならない。循環の途中に、null を許す field、list の field、または、戻らないメンバーを持つ oneof が 1 つあれば、値を作れる。
+循環があっても、値を作れるならエラーにならない。循環の途中に、通常の入力の型の null を許す field か list の field、または、戻らないメンバーを持つ oneof があれば、そこで入れ子を止められる。OneOf Input Object のメンバーは、型の上では null を許すが、`null` を渡せないので、入れ子を止める場所にはならない。
 
 subgraph のスキーマに `@oneOf` が入るので、gateway の側（composition と Router）も `@oneOf` を扱える必要がある。
 
