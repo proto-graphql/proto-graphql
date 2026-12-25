@@ -603,6 +603,25 @@ input ContentInput @oneOf {
   - oneof に `Output only` のコメントがある message を、入力に使う。`Input only` のコメントがある message を、出力に使う。
   - メンバーごとのコメントや ignore で、使う向きに出るメンバーが 1 つも無くなった message を、その向きに使う。
 
+入力の型は、有限の値を 1 つ以上作れなければならない。値を作れない入力の型が変換結果に入ると、コード生成のエラーになる。例えば次の message は、唯一のメンバーが自分自身なので、値が無限に入れ子になる。
+
+```proto
+message SelfOnly {
+  option (graphql.object_type).squash_union = true;
+  oneof content {
+    SelfOnly self = 1;
+  }
+}
+```
+
+エラーになるのは、次の形である。
+
+- `squash_union` の message の、入力に出るメンバーが、どれも自分自身に戻るしかない。
+- oneof に `Required` のコメントがあり、入力に出るメンバーが、どれも、その oneof を持つ message に戻るしかない。
+- 通常の入力の型が、null を許さない field だけで循環している。oneof が無くても起きる。
+
+循環があっても、値を作れるならエラーにならない。循環の途中に、null を許す field、list の field、または、戻らないメンバーを持つ oneof が 1 つあれば、値を作れる。
+
 subgraph のスキーマに `@oneOf` が入るので、gateway の側（composition と Router）も `@oneOf` を扱える必要がある。
 
 ### proto のコメントは、GraphQL の description として公開される
@@ -658,6 +677,7 @@ flowchart LR
 - Mutation の request や、取り出しの無い response が、scalar や union になる
 - 出力の union に、出力に出るメンバーが 1 つも無い。または、enum に、GraphQL に出る値が 1 つも無い
 - `squash_union` の message を、oneof のコメント（`Input only`、`Output only`）が示す向きと逆の向きに使っている。または、使う向きに出るメンバーが 1 つも無い
+- 有限の値を 1 つも作れない入力の型ができる（[6 章](#oneof-は出力では-union入力では-oneof-input-object-にする)）
 
 **mount で分かる誤り**
 
@@ -1010,6 +1030,7 @@ input CreateReviewRequestInput {
 | 範囲を超えた `Int` の値はエラーになる | [graphql-js の scalars.ts](https://github.com/graphql/graphql-js/blob/main/src/type/scalars.ts) |
 | scalar の既定の対応 | [codegen-core の options.ts](https://github.com/proto-graphql/proto-graphql-js/blob/main/packages/%40proto-graphql/codegen-core/src/types/options.ts) |
 | OneOf Input Object の field は null を許す型に限る | [GraphQL の仕様（2025 年 9 月版）](https://spec.graphql.org/September2025/) |
+| 値を作れない OneOf Input Object は、スキーマの誤りになる | [GraphQL の仕様の 2026 年 9 月版の告知](https://graphql.org/blog/2026-11-13-september-2026-graphql-spec/) |
 | Apollo の composition での `@oneOf` の扱い | [router の PR #10124](https://github.com/apollographql/router/pull/10124) |
 | subgraph の仕様が求めるもの | [Apollo の subgraph の仕様](https://www.apollographql.com/docs/graphos/schema-design/federated-schemas/reference/subgraph-spec) |
 
