@@ -783,9 +783,10 @@ OneOf Input Object needs a member whose type can represent a value, and a
 non-OneOf input type cannot require a non-null, non-list field whose type only
 cycles back to it. Generation fails when an input type cannot represent any
 finite value (for example a `squash_union` message whose only member is itself,
-or a `Required.` oneof whose only member returns to the message); add a member
-that does not lead back to the type or remove the non-null or `Required.`
-requirement.
+or a `Required.` oneof whose only member returns to the message). The error names
+the required field and the uninhabitable type it points to, or the OneOf members
+and their types; remove the non-null or `Required.` requirement or add a field
+or member whose type can represent a value.
 `input_nullability: NON_NULL` and a `Required` comment on a member are
 generation errors because a OneOf Input Object field cannot be non-null;
 `input_nullability: NULLABLE` is accepted. Member deprecation works like other
