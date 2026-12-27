@@ -4,14 +4,6 @@ on:
   pull_request:
     branches:
       - "**"
-    # A re-run reuses the original event payload, so label changes need their
-    # own runs for `buf skip breaking` to take effect.
-    types:
-      - opened
-      - synchronize
-      - reopened
-      - labeled
-      - unlabeled
   push:
     branches:
       - main
@@ -25,7 +17,6 @@ jobs:
           - lint
           - format
           - generate
-          - breaking-change
       fail-fast: false
     name: ${{ matrix.job }}
     steps:
@@ -56,16 +47,6 @@ jobs:
           buf generate
           git diff --exit-code
         if: ${{ matrix.job == 'generate' }}
-      - uses: bufbuild/buf-action@v1.7.0
-        with:
-          lint: false
-          format: false
-          breaking: true
-          push: false
-          pr_comment: false
-          breaking_against: "https://github.com/${{ github.repository }}.git#branch=${{ github.base_ref }}"
-        # Skip only the step: the job must still succeed for intentional breaking changes.
-        if: ${{ matrix.job == 'breaking-change' && github.event.pull_request && !contains(github.event.pull_request.labels.*.name, 'buf skip breaking') }}
 
   verify-lockfile:
     runs-on: ubuntu-slim
@@ -78,9 +59,10 @@ jobs:
       - uses: github/gh-actions-lock@verify/v0.5.1
 
   # NOTE:
-  # Meant to be the only required status check. GitHub counts a `skipped`
-  # required check as satisfied, so this job must run unconditionally: any
-  # path that leaves it unreached opens the gate.
+  # Meant to be a required status check, together with
+  # `status-check-pull-request` in ci-pull-request.yml. GitHub counts a
+  # `skipped` required check as satisfied, so this job must run
+  # unconditionally: any path that leaves it unreached opens the gate.
   # Skipped dependencies are deliberately not failures, so event-filtered jobs
   # can still opt out.
   status-check:
