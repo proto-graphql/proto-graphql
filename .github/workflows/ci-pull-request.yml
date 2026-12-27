@@ -1,0 +1,53 @@
+name: CI (pull request)
+
+# Checks that depend on pull request metadata such as labels. They live apart
+# from ci.yml so that a label change does not re-run the whole CI.
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+      - unlabeled
+
+permissions:
+  contents: read
+
+jobs:
+  breaking-change:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # https://aquaproj.github.io/docs/products/aqua-installer/#-caching
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ~/.local/share/aquaproj-aqua
+          key: v1-aqua-installer-${{runner.os}}-${{runner.arch}}-${{hashFiles('aqua.yaml')}}
+          restore-keys: |
+            v1-aqua-installer-${{runner.os}}-${{runner.arch}}-
+      - uses: aquaproj/aqua-installer@v4.2.1
+        with:
+          aqua_version: "v2.30.0"
+          aqua_opts: "" # Unset `-l` option
+      - uses: bufbuild/buf-action@v1.7.0
+        with:
+          lint: false
+          format: false
+          breaking: ${{ !contains(github.event.pull_request.labels.*.name, 'buf skip breaking') }}
+          push: false
+          pr_comment: false
+          breaking_against: "https://github.com/${{ github.repository }}.git#branch=${{ github.base_ref }}"
+
+  # NOTE:
+  # Must run unconditionally for the same reason as `status-check` in ci.yml.
+  # The name differs because required checks are matched by job name alone.
+  status-check-pr:
+    runs-on: ubuntu-slim
+    needs:
+      - breaking-change
+    permissions: {}
+    if: ${{ always() }}
+    steps:
+      - if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: exit 1
