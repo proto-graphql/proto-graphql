@@ -42,7 +42,7 @@ jobs:
   # NOTE:
   # Must run unconditionally for the same reason as `status-check` in ci.yml.
   # The name differs because required checks are matched by job name alone.
-  status-check-pull-request:
+  status-check-pr:
     runs-on: ubuntu-slim
     needs:
       - breaking-change

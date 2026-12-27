@@ -60,7 +60,7 @@ jobs:
 
   # NOTE:
   # Meant to be a required status check, together with
-  # `status-check-pull-request` in ci-pull-request.yml. GitHub counts a
+  # `status-check-pr` in ci-pull-request.yml. GitHub counts a
   # `skipped` required check as satisfied, so this job must run
   # unconditionally: any path that leaves it unreached opens the gate.
   # Skipped dependencies are deliberately not failures, so event-filtered jobs
