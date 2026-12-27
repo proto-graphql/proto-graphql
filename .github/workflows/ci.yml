@@ -21,9 +21,9 @@ jobs:
       fail-fast: false
     name: ${{ matrix.job }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       # https://aquaproj.github.io/docs/products/aqua-installer/#-caching
-      - uses: actions/cache@v6
+      - uses: actions/cache@v6.1.0
         with:
           path: ~/.local/share/aquaproj-aqua
           key: v1-aqua-installer-${{runner.os}}-${{runner.arch}}-${{hashFiles('aqua.yaml')}}
@@ -33,7 +33,7 @@ jobs:
         with:
           aqua_version: "v2.30.0"
           aqua_opts: "" # Unset `-l` option
-      - uses: bufbuild/buf-action@v1
+      - uses: bufbuild/buf-action@v1.7.0
         with:
           lint: true
           format: false
@@ -48,7 +48,7 @@ jobs:
           buf generate
           git diff --exit-code
         if: ${{ matrix.job == 'generate' }}
-      - uses: bufbuild/buf-action@v1
+      - uses: bufbuild/buf-action@v1.7.0
         with:
           lint: false
           format: false
