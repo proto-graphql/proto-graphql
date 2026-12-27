@@ -57,3 +57,30 @@ jobs:
           pr_comment: false
           breaking_against: "https://github.com/${{ github.repository }}.git#branch=${{ github.base_ref }}"
         if: ${{ matrix.job == 'breaking-change' && github.event.pull_request }}
+
+  verify-lockfile:
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1
+
+  # NOTE:
+  # Meant to be the only required status check. GitHub counts a `skipped`
+  # required check as satisfied, so this job must run unconditionally: any
+  # path that leaves it unreached opens the gate.
+  # Skipped dependencies are deliberately not failures, so event-filtered jobs
+  # can still opt out.
+  status-check:
+    runs-on: ubuntu-slim
+    needs:
+      - lint
+      - verify-lockfile
+    permissions: {}
+    if: ${{ always() }}
+    steps:
+      - if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: exit 1
