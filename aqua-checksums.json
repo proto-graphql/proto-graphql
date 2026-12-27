@@ -1,33 +1,33 @@
 {
   "checksums": [
     {
-      "id": "github_release/github.com/bufbuild/buf/v1.34.0/buf-Darwin-arm64.tar.gz",
-      "checksum": "1A36E18B9AAAA69465D1A3B5FD061A9B6B9933AB93A71961824EBA2AFA0151FE",
+      "id": "github_release/github.com/bufbuild/buf/v1.76.0/buf-Darwin-arm64.tar.gz",
+      "checksum": "07731B0EB0043094255D25EBC984993AD893CE7FD3F6FAD6D3A30A3BAB9F2C13",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/bufbuild/buf/v1.34.0/buf-Darwin-x86_64.tar.gz",
-      "checksum": "6F07BE0A8DB1798FAE85E19BBE6EB5618DADDDFF4BE3E3D1E80A30D4F2A35D20",
+      "id": "github_release/github.com/bufbuild/buf/v1.76.0/buf-Darwin-x86_64.tar.gz",
+      "checksum": "48FA91FBA8F3C252DDC8D36CCDA57C7E3521EFF496A9EF1D63ECC4E869982415",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/bufbuild/buf/v1.34.0/buf-Linux-aarch64.tar.gz",
-      "checksum": "564D3EE76D93940ADDC15BA99B6CCC08B199C345800947A6D7F92E123AA62343",
+      "id": "github_release/github.com/bufbuild/buf/v1.76.0/buf-Linux-aarch64.tar.gz",
+      "checksum": "BF15CE48679360F6294238E62D2414AE6144D95F73CCC76E2B48C2EDC3C10595",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/bufbuild/buf/v1.34.0/buf-Linux-x86_64.tar.gz",
-      "checksum": "82DCF1A5F45498B539A04D764E3CB274A13C8D94271C92508FC1624D227895FF",
+      "id": "github_release/github.com/bufbuild/buf/v1.76.0/buf-Linux-x86_64.tar.gz",
+      "checksum": "438D5CB18211B3109897EEB2B5665C4E34A649613CBEC305F3088417A4E07F1D",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/bufbuild/buf/v1.34.0/buf-Windows-arm64.exe",
-      "checksum": "9639D8AF527325DFE2A6EA5B4BE6AF7708D1C0AE33F5F087600BB7F8CEF8645B",
+      "id": "github_release/github.com/bufbuild/buf/v1.76.0/buf-Windows-arm64.exe",
+      "checksum": "69FDDA804A9D1CD350A40AAA7E5A946CCC8F0745057E10B22C2FCDB72909982B",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/bufbuild/buf/v1.34.0/buf-Windows-x86_64.exe",
-      "checksum": "F51AF381FD2F22534BF10D9C70C6F21E25AFBD400833EEC330CB05FADA9199F5",
+      "id": "github_release/github.com/bufbuild/buf/v1.76.0/buf-Windows-x86_64.exe",
+      "checksum": "AFA9D3EC29D0CFE48B6E93470B77391FE2416C24ED6428A39840FE55F1361A74",
       "algorithm": "sha256"
     },
     {
