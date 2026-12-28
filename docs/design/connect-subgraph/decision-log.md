@@ -1,10 +1,12 @@
-# 判断の経緯: connect-go の service を Federation の subgraph にする設計
+# 判断の経緯: connect-go の service を GraphQL Federation の subgraph にする設計
 
 [設計の本文](./README.md) の付録である。本文には決まった形だけを書き、ここには、採らなかった案とその理由を残す。
 
-- 期間: 2026-12-23 〜 2026-12-25
+- 期間: 2026-12-23 〜 2026-12-28
 - 決定者: maintainer
 - 関連する以前の設計: JS 版の [gRPC/Connect の service から GraphQL を作る設計](https://github.com/proto-graphql/proto-graphql-js/tree/main/docs/design/grpc-service-to-graphql)（2026-07）
+
+46 で、基準の仕様を Apollo Federation 2 から GraphQL Federation 仕様に切り替えた。それより前の決定のうち、置き換わったものには、項目の先頭に注記を付けてある。注記のある項目の「entity を解決する RPC」や `_entities` は、切り替えの前の用語である。
 
 ## 決定の一覧
 
@@ -16,9 +18,9 @@
 | 4 | RPC を「親の型と field 名の組」に結び付ける | 4 |
 | 5 | 型を GraphQL の型名で指し、専用の message を無くす | 5 |
 | 6 | 共有できる型は明示する | 5 |
-| 7 | ツールの責務は subgraph を作るところまで | 2 |
+| 7 | ツールの責務は subgraph を作るところまで（一部を 53 で置き換え） | 2 |
 | 8 | service 1 つを subgraph 1 つにする | 2 |
-| 9 | entity を返せる service は 1 つ | 5 |
+| 9 | entity を返せる service は 1 つ（48・49 で置き換え） | 5 |
 | 10 | 第三者の message に特別な規則を置かない | 6 |
 | 11 | subgraph に入る型は、到達できる型だけ | 6 |
 | 12 | scalar は JS 版に合わせ、値の変換は登録させる | 6 |
@@ -30,31 +32,41 @@
 | 18 | キーの一覧の field を 2 か所に書かせる | 4 |
 | 19 | 範囲を超えた 32-bit の整数は実行時のエラー | 6 |
 | 20 | 結果が無い親には、null か空の list を返す | 4 |
-| 21 | 複数件を返す RPC では entity を解決できない | 5 |
+| 21 | 複数件を返す RPC では entity を解決できない（48・49 で置き換え） | 5 |
 | 22 | BatchGet 形の field では、戻り値の取り出しを書けない | 4 |
 | 23 | BatchGet 形の list の field は、null を許さない | 4 |
 | 24 | 結果の一覧の null の指定は、型の field に関係させない | 4 |
 | 25 | 入力の oneof を OneOf Input Object にする | 6 |
-| 26 | Federation 2.0 を宣言する | 3 |
+| 26 | Federation 2.0 を宣言する（46・54 で置き換え） | 3 |
 | 27 | 標準の scalar の書式を決める | 6 |
 | 28 | plugin・runtime・生成物の名前を決める | 3 |
 | 29 | 変換結果をバージョン付きの JSON にする | 3 |
 | 30 | 変換結果と server を mount のときに照合する | 7 |
 | 31 | plugin が知らない引数はエラーにする | 8 |
-| 32 | HTTP は POST の JSON だけを受ける | 3 |
-| 33 | まとめて呼ぶ単位を、field の位置にする | 3 |
+| 32 | HTTP は POST の JSON だけを受ける（理由の一部を 53 で置き換え） | 3 |
+| 33 | まとめて呼ぶ単位を、field の位置にする（48 で追加） | 3 |
 | 34 | 応答とエラーを、実行の順に依らせない | 3 |
-| 35 | RPC のエラーの見せ方を、Connect の HTTP に合わせる | 3 |
+| 35 | RPC のエラーの見せ方を、Connect の HTTP に合わせる（48 で例外を追加） | 3 |
 | 36 | response のヘッダを、GraphQL の応答に載せない | 3 |
 | 37 | `float` は 32-bit の最短の表記で出す | 6 |
-| 38 | entity の解決の誤りは、その位置だけに留める | 5 |
-| 39 | 1 件を返す RPC の重複した結果は、エラーにする | 4、5 |
-| 40 | 未設定のキーとゼロ値のキーの扱い | 4、5 |
+| 38 | entity の解決の誤りは、その位置だけに留める（48・54 で置き換え） | 5 |
+| 39 | 1 件を返す RPC の重複した結果は、エラーにする（用語を 48 で置き換え） | 4、5 |
+| 40 | 未設定のキーとゼロ値のキーの扱い（一部を 48 で置き換え） | 4、5 |
 | 41 | 繰り返しの参照は、要素の null を許さない | 5 |
 | 42 | キーの型を、string と整数に限る | 5 |
 | 43 | 名指しする field の条件を、request と response で分ける | 4、8 |
 | 44 | すべてのオプションの扱いを決める | 8 |
 | 45 | 値を作れない入力の型は、コード生成のエラーにする | 6、7 |
+| 46 | GraphQL Federation 仕様を基準にする | 2、付録 B |
+| 47 | entity の入口を、lookup の指定を付けた Query の field にする | 5 |
+| 48 | lookup に使える RPC を、Get 形と BatchGet 形の 2 つにする | 5 |
+| 49 | lookup の引数と戻り値の形を決める | 5 |
+| 50 | field を足す型には、lookup を自動で足す | 5 |
+| 51 | 他の subgraph の型のキーは、proto の型もそろえる | 5 |
+| 52 | Query の field が無い service は、コード生成のエラーにする | 3 |
+| 53 | SDL を、plugin がファイルで出す | 2、3 |
+| 54 | runtime から、Apollo Federation の専用の field と型を無くす | 2、3 |
+| 55 | lookup の切り替えに合わせて、入れないものを決める | 9 |
 
 ## 1. subgraph を Go の server と同じプロセスに置く
 
@@ -100,6 +112,8 @@
 
 ## 7. ツールの責務は subgraph を作るところまで
 
+> **置き換え（2026-12-28）**: SDL のファイルを出さないという部分は、53 で置き換わった。レジストリへの経路と composition の検査を扱わないことは、変わらない。
+
 - **採らなかった案**: スキーマをファイルに出す仕組みや、commit 済みのスキーマと比べるテストの補助を、ツールが持つ形。
 - **理由**: レジストリへの経路と composition の検査は、gateway を組む側の話である。
 
@@ -111,6 +125,8 @@
 - **帰結**: subgraph の範囲がビルド時に決まり、誤りがほぼコード生成の時点で分かる。
 
 ## 9. entity を返せる service は 1 つ
+
+> **置き換え（2026-12-28）**: 48 と 49 で置き換わった。entity を返す service に求めるのは、その lookup を 1 つ持つことである。
 
 - **採らなかった案**: 解決の RPC を持たない service では、その型を「キーからは解決できない型」として出す形。
   - 解決の RPC が無いことから、暗黙に導くことになる。
@@ -175,6 +191,8 @@
 
 ## 21. 複数件を返す RPC では entity を解決できない
 
+> **置き換え（2026-12-28）**: 48 と 49 で置き換わった。1 つのキーに複数件を返す RPC を使えないことは、BatchGet 形の lookup の規則として残る。
+
 - **採らなかった案**: 1 つのキーに複数件を返す BatchGet 形の RPC でも、entity を解決できる形。複数件から 1 件を選ぶ規則が別に要る。
 - **理由**: entity の解決は、1 つのキーに 1 つの entity を返す。2026-07 の JS 版の設計も、同じ定めにしていた。
 
@@ -213,6 +231,8 @@
 
 ## 26. Federation 2.0 を宣言する
 
+> **置き換え（2026-12-28）**: 46 と 54 で置き換わった。`@link` の宣言は出さない。
+
 - スキーマの先頭の `@link` で宣言するバージョンは、2.0 にする。
 - **理由**: 使う directive は `@key` と `@shareable` だけで、どちらも 2.0 にある。新しいバージョンを宣言する必要が無い。
 
@@ -244,10 +264,14 @@
 
 ## 32. HTTP は POST の JSON だけを受ける
 
+> **置き換え（2026-12-28）**: 理由のうち、スキーマを `_service { sdl }` で渡すという部分は、53 で置き換わった。スキーマは SDL のファイルで渡す。HTTP で受けるものは、変わらない。
+
 - GET、introspection、複数の操作をまとめたリクエストは扱わない。
 - **理由**: subgraph を呼ぶのは Router であり、Router は POST の JSON で呼ぶ。スキーマは `_service { sdl }` で渡せる。
 
 ## 33. まとめて呼ぶ単位を、field の位置にする
+
+> **追記（2026-12-28）**: 型の field と参照の規則は、変わらない。BatchGet 形の lookup をまとめる単位は、48 で決めた。
 
 - 同じ階層の同じ field の位置にある親を、list の入れ子をまたいで集め、1 回の RPC にまとめる。違う位置の間では、まとめず、結果も使い回さない。
 - **理由**: どの親をまとめるかが、クエリの形だけで決まる。呼ばれる RPC の数を、クエリから予測できる。
@@ -258,6 +282,8 @@
 - **理由**: 同じリクエストの結果が実行のたびに変わると、テストと障害の調査が難しくなる。
 
 ## 35. RPC のエラーの見せ方を、Connect の HTTP に合わせる
+
+> **追記（2026-12-28）**: Get 形の lookup の `NOT_FOUND` は、48 で例外になった。
 
 - 自分で作った Connect のエラーだけ、code と文面を出す。上流の RPC のエラーと、Connect のエラーでないエラーの文面は出さない。エラーの details も載せない。
 - **理由**: Connect で呼んだときに隠れる情報が、GraphQL を経由して出るのを防ぐ。RPC の実装は、GraphQL のためにエラーを書き分けなくてよい。
@@ -274,15 +300,21 @@
 
 ## 38. entity の解決の誤りは、その位置だけに留める
 
+> **置き換え（2026-12-28）**: 48 と 54 で置き換わった。`_entities` は無くなり、キーは lookup の引数で受け取る。存在しないキーを null にすることは、lookup でも変わらない。
+
 - 未知の型やキーの欠落があっても、その位置だけを null にして、エラーを付ける。ほかの位置は解決する。存在しないキーは、エラーにせず null にする。
 - **理由**: Router は、多くのキーを 1 回のリクエストにまとめて送る。1 件の誤りで、ほかのキーの結果を失わせない。
 
 ## 39. 1 件を返す RPC の重複した結果は、エラーにする
 
+> **置き換え（2026-12-28）**: 「entity の解決」は、48 の BatchGet 形の lookup に置き換わった。規則は変わらない。
+
 - 1 つのキーに 1 件を返す BatchGet 形の RPC が、同じキーの結果を 2 件以上返したら、そのキーの位置をエラーにする。型の field でも、entity の解決でも同じである。
 - **理由**: どれが正しいかを決める根拠が無い。最初の 1 件を使うと、RPC の誤りを隠すことになる。
 
 ## 40. 未設定のキーとゼロ値のキーの扱い
+
+> **置き換え（2026-12-28）**: 規則は変わらない。参照先を取り出す手段は、48 で lookup の RPC に置き換わった。Get 形の RPC の `NOT_FOUND` も、参照先が無いものとして扱う。
 
 - BatchGet 形の RPC を型の field にするとき、キーの値が未設定の親は、RPC に含めない。ゼロ値は、未設定と区別できないことがあるが、キーとして送る。
 - 参照では、ゼロ値も未設定も「参照先が無い」とみなし、null を返す。
@@ -317,3 +349,65 @@
 - 変換結果に入る入力の型のうち、有限の値を 1 つも作れないものがあれば、コード生成のエラーにする。エラーには、原因の message か oneof の、proto での名前を示す。
 - 対象は OneOf Input Object に限らない。null を許さない field だけで循環する、通常の入力の型も含む。
 - **理由**: 値を作れない型は、誰も呼べない引数や入力になる。GraphQL の仕様の 2026 年 9 月版では、値を作れない OneOf Input Object も、スキーマの誤りである（2025 年 9 月版では、この検査が抜けていた）。黙って出さず、原因の proto を示して止める。
+
+## 46. GraphQL Federation 仕様を基準にする
+
+- Federation の決まりは、GraphQL Foundation の [GraphQL Federation 仕様](https://graphql.github.io/graphql-federation-spec/draft/)（旧 Composite Schemas 仕様）に従う。
+- **採らなかった案 A**: それまでの基準だった Apollo Federation 2 を続ける形。特定のベンダーの決まりである。
+- **採らなかった案 B**: Apollo Federation 2 の出力も残し、両方に対応する形。1 つの SDL に 2 つの方式を混ぜることは、合成する道具が受け付けない。
+- **理由**: 中立の標準に合わせる。subgraph が、専用の field（`_entities`、`_service`）を持たず、通常の GraphQL のスキーマと directive だけで成り立つ。
+- **引き受けたこと**: 仕様は draft で、変わりうる。
+
+## 47. entity の入口を、lookup の指定を付けた Query の field にする
+
+- `resolvers` の宣言に `federation: { lookup: true }` を付けると、その `Query` の field が entity の lookup になる。公開しないものには `internal: true` を付ける。
+- **採らなかった案**: RPC の側に「この RPC が entity を解決する」と宣言する形（`(graphql.rpc).federation.entity_resolver`）。このオプションは削除した。
+- **理由**: 仕様では、lookup は通常の field である。field の宣言に付けるのが、仕様と同じ形になる。
+
+## 48. lookup に使える RPC を、Get 形と BatchGet 形の 2 つにする
+
+- Get 形は、`batch` の無い RPC である。request の field が引数になり、lookup 1 回につき RPC を 1 回呼ぶ。RPC が `NOT_FOUND` を返したら、field は null になり、エラーは足さない。
+- BatchGet 形は、`batch` のある RPC である。1 つの operation の root にある、同じ lookup の選択を、RPC 1 回にまとめる。結果の無いキーは null になる。
+- **理由**:
+  - Get 形は、仕様の lookup と 1 対 1 で対応し、多くの service が既に持っている。
+  - BatchGet 形は、gateway が複数の lookup を 1 つの operation に alias でまとめて送ったときに、RPC を 1 回にできる。
+  - `NOT_FOUND` を null にするのは、仕様の lookup が、entity が無いときに null を返すものだからである。
+
+## 49. lookup の引数と戻り値の形を決める
+
+- 親の型は `Query` に限る。戻り値は、その service の entity 1 件で、常に null を許す。引数はちょうど 1 つで、entity のキーの field と、名前、GraphQL の型、proto の型が一致する。
+- entity 1 つにつき、lookup は 1 つまでにする。キーを持つ message を返す service には、その lookup が要る。
+- **仕様との関係**: 仕様の検証では、list を返す lookup と、引数の無い lookup はエラーになり、null を許さない型を返す lookup は警告になる。
+
+## 50. field を足す型には、lookup を自動で足す
+
+- 他の subgraph の型に field を足すと、`userById(id: ID!): User @lookup @internal` の形の field を、`Query` に自動で足す。RPC は呼ばず、引数のキーだけを持つ object を返す。引数の値は、キーを運ぶ proto の field の型で、scalar の変換を通す。
+- 参照するだけの型には、lookup を足さない。
+- **理由**: 仕様では、field を足す側の subgraph にも、その型に入るための lookup が要る。この lookup は、field を足す宣言から一意に決まり、`@internal` なので、合成後のスキーマに出ない。
+
+## 51. 他の subgraph の型のキーは、proto の型もそろえる
+
+- 同じ「他の subgraph の型」のキーを運ぶ field（受け渡しの渡す先の field と、参照の field）は、proto の型が一致していなければ、コード生成のエラーにする。
+- **理由**: 自動の lookup が受け付けるキーの範囲を、どの field を基準にしても同じにするため。
+
+## 52. Query の field が無い service は、コード生成のエラーにする
+
+- `resolvers` を 1 つ以上持つのに、`Query` の field が 1 つも無い service は、エラーにする。`resolvers` を 1 つも持たない service は、何も生成せず、エラーにもしない。
+- **理由**: GraphQL のスキーマには、`Query` の型が要る。切り替えの前は、runtime が `Query` に `_service` を足していたので、宣言に `Query` の field が無くてもスキーマになった。
+
+## 53. SDL を、plugin がファイルで出す
+
+- plugin は、service ごとに `<service の完全修飾名>.graphql` を、Go の生成物と同じディレクトリに出す。directive の定義は、仕様の例と同じく、含めない。出力を止める引数と、場所を変える引数は置かない。
+- 7 のうち、「スキーマのファイル出力をツールは持たない」という部分を変える。ファイルをレジストリに送ること、合成、検査は、引き続き扱わない。
+- **理由**: 仕様には、subgraph から SDL を取り出す決まりが無い。SDL はコード生成の時点で確定するので、server を起動せずに合成に渡せる。
+
+## 54. runtime から、Apollo Federation の専用の field と型を無くす
+
+- `_service`、`_entities`、`_Any`、`_Entity`、`_Service` を削除した。SDL の `@link` の宣言も外した。変換結果の形式のバージョンは 2 に上げた。
+- **理由**: 46 のとおり、subgraph を、通常の GraphQL のスキーマと directive だけで成り立つものにするため。
+
+## 55. lookup の切り替えに合わせて、入れないものを決める
+
+- variable batching は入れない。**理由**: GraphQL over HTTP の提案が、まだマージされていない。
+- `@is`、`@require`、`@provides`、`@external`、`@override`、`@inaccessible`、`@interfaceObject` は扱わない。
+- 複合キーと、1 つの entity に複数のキーを持たせる形は扱わない。
