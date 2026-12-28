@@ -1408,6 +1408,30 @@ service ` + service + ` {
 `
 }
 
+func TestGenerateSDLFileForServiceWithoutProtoPackage(t *testing.T) {
+	set := compileFixtures(t)
+	source := `syntax = "proto3";
+import "graphql/schema.proto";
+option go_package = "example.com/gen/nopkg;nopkg";
+message GetRequest { string id = 1 [(graphql.field).id = true]; }
+message GetResponse { string value = 1; }
+service FooService {
+  rpc Get(GetRequest) returns (GetResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "foo", response_field: "value" }] };
+  }
+}
+`
+	compileProtoSource(t, set, "nopkg/v1/foo.proto", source)
+	resp := runPlugin(t, set, []string{"nopkg/v1/foo.proto"}, "paths=source_relative")
+	sdlName, sdlContent := outputFileWithSuffix(t, resp, ".graphql")
+	const wantSDLName = "nopkg/v1/nopkggraphqlconnect/FooService.graphql"
+	if sdlName != wantSDLName {
+		t.Errorf("SDL file name = %q, want %q", sdlName, wantSDLName)
+	}
+	_, goContent := outputFileWithSuffix(t, resp, ".graphqlconnect.go")
+	checkGeneratedSDLFile(t, sdlName, sdlContent, embeddedSubgraphs(t, goContent)["FooServiceSubgraph"], "nopkg/v1/foo.proto")
+}
+
 func TestOutputPathCollisionErrorsReportsSharedGoFilePath(t *testing.T) {
 	outputs := []outputFile{
 		{
