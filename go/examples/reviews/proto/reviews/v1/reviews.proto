@@ -26,7 +26,6 @@ message GetReviewResponse {
   Review review = 1;
 }
 
-
 message CreateReviewRequest {
   string body = 1;
   string author_id = 2 [(graphql.field).id = true];
@@ -57,7 +56,6 @@ service ReviewService {
       }]
     };
   }
-
 
   // Mutation.createReview
   rpc CreateReview(CreateReviewRequest) returns (CreateReviewResponse) {
