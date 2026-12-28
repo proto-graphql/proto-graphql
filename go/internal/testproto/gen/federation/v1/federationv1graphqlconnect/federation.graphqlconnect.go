@@ -159,6 +159,94 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       }
     },
     {
+      "name": "numericRecord",
+      "type": {
+        "name": "NumericRecord",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/federation.v1.FederationService/GetNumericRecord"
+        }
+      }
+    },
+    {
+      "name": "numericBatchRecord",
+      "type": {
+        "name": "NumericBatchRecord",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/federation.v1.FederationService/BatchGetNumericRecords",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "numericRefs",
+      "type": {
+        "name": "NumericRefs",
+        "kind": "object"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/federation.v1.FederationService/GetNumericRefs"
+        }
+      }
+    },
+    {
+      "name": "accountById",
+      "type": {
+        "name": "Account",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
+        }
+      }
+    },
+    {
       "name": "groupById",
       "type": {
         "name": "Group",
@@ -256,6 +344,47 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
     }
   ],
   "objects": [
+    {
+      "name": "Account",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "federation.v1.AccountLabelRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListAccountLabel",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "accountById"
+    },
     {
       "name": "BigItem",
       "message": "federation.v1.BigItem",
@@ -446,6 +575,145 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "source": {
             "reference": {
               "number": 2,
+              "key": "id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "NumericBatchRecord",
+      "message": "federation.v1.NumericBatchRecord",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "altId",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "numericBatchRecord"
+    },
+    {
+      "name": "NumericRecord",
+      "message": "federation.v1.NumericRecord",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "altId",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "numericRecord"
+    },
+    {
+      "name": "NumericRefs",
+      "message": "federation.v1.NumericRefs",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "singleRecord",
+          "type": {
+            "name": "NumericRecord",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 2,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "records",
+          "type": {
+            "name": "NumericRecord",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 3,
               "key": "id"
             }
           }

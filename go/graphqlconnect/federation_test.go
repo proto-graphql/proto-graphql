@@ -251,6 +251,26 @@ func (s *testFederationService) BatchGetBigItems(_ context.Context, req *federat
 	return &federationv1.BatchGetBigItemsResponse{Items: out}, nil
 }
 
+func (s *testFederationService) GetNumericRecord(_ context.Context, req *federationv1.GetNumericRecordRequest) (*federationv1.NumericRecord, error) {
+	return &federationv1.NumericRecord{Id: req.GetId(), Label: fmt.Sprintf("record-%d", req.GetId())}, nil
+}
+
+func (s *testFederationService) BatchGetNumericRecords(_ context.Context, req *federationv1.BatchGetNumericRecordsRequest) (*federationv1.BatchGetNumericRecordsResponse, error) {
+	var out []*federationv1.NumericBatchRecord
+	for _, id := range req.GetIds() {
+		out = append(out, &federationv1.NumericBatchRecord{Id: id, Label: fmt.Sprintf("record-%d", id)})
+	}
+	return &federationv1.BatchGetNumericRecordsResponse{Records: out}, nil
+}
+
+func (s *testFederationService) GetNumericRefs(_ context.Context, _ *federationv1.GetNumericRefsRequest) (*federationv1.NumericRefs, error) {
+	return &federationv1.NumericRefs{Id: "refs", SingleRecordId: 1, RecordIds: []int64{1, 2, 1}}, nil
+}
+
+func (s *testFederationService) ListAccountLabel(_ context.Context, req *federationv1.AccountLabelRequest) (*federationv1.LabelResponse, error) {
+	return &federationv1.LabelResponse{Label: fmt.Sprintf("account-%d", req.GetAccountId())}, nil
+}
+
 func (s *testFederationService) ListOwnerLabel(_ context.Context, req *federationv1.ListOwnerLabelRequest) (*federationv1.LabelResponse, error) {
 	return &federationv1.LabelResponse{Label: fmt.Sprintf("owner-%d", req.GetOwnerId())}, nil
 }
