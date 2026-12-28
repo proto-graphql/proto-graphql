@@ -265,7 +265,6 @@ message NumericRecord {
 
 message GetNumericRecordRequest {
   int64 id = 1 [(graphql.field).id = true];
-  int32 alt_id = 2 [(graphql.field).ignore = true];
 }
 
 message NumericBatchRecord {

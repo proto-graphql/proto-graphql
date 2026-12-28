@@ -11,13 +11,6 @@ message Item {
   string name = 2;
 }
 
-message Shelf {
-  option (graphql.object_type).federation = { key: ["id"] };
-
-  string id = 1 [(graphql.field).id = true];
-  string label = 2;
-}
-
 message GetRequest {
   string id = 1 [(graphql.field).id = true];
 }

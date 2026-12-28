@@ -2391,7 +2391,6 @@ func (x *NumericRecord) GetAltId() int32 {
 type GetNumericRecordRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	AltId         int32                  `protobuf:"varint,2,opt,name=alt_id,json=altId,proto3" json:"alt_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2429,13 +2428,6 @@ func (*GetNumericRecordRequest) Descriptor() ([]byte, []int) {
 func (x *GetNumericRecordRequest) GetId() int64 {
 	if x != nil {
 		return x.Id
-	}
-	return 0
-}
-
-func (x *GetNumericRecordRequest) GetAltId() int32 {
-	if x != nil {
-		return x.AltId
 	}
 	return 0
 }
@@ -2852,10 +2844,9 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x15\n" +
 	"\x06alt_id\x18\x03 \x01(\x05R\x05altId:\n" +
 	"\u0080\x01\x06*\x04\n" +
-	"\x02id\"P\n" +
+	"\x02id\"1\n" +
 	"\x17GetNumericRecordRequest\x12\x16\n" +
-	"\x02id\x18\x01 \x01(\x03B\x06\u0080\x01\x02 \x01R\x02id\x12\x1d\n" +
-	"\x06alt_id\x18\x02 \x01(\x05B\x06\u0080\x01\x02\b\x01R\x05altId\"e\n" +
+	"\x02id\x18\x01 \x01(\x03B\x06\u0080\x01\x02 \x01R\x02id\"e\n" +
 	"\x12NumericBatchRecord\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\x03B\x06\u0080\x01\x02 \x01R\x02id\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x15\n" +
