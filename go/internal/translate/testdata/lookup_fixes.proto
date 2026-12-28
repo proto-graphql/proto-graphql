@@ -182,8 +182,8 @@ message RenamedArgRequest {
   string extra = 2 [(graphql.field).ignore = true];
 }
 
-message IntIDRequest {
-  int32 id = 1 [(graphql.field).id = true];
+message StringIDRequest {
+  string id = 1 [(graphql.field).id = true];
 }
 
 service FixedLookupArgumentNameService {
@@ -199,7 +199,7 @@ service FixedLookupArgumentNameService {
 }
 
 service FixedLookupArgumentTypeService {
-  rpc Get(IntIDRequest) returns (Item) {
+  rpc Get(StringIDRequest) returns (Item) {
     option (graphql.rpc) = {
       resolvers: [{
         parent: "Query"

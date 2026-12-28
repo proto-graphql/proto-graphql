@@ -23,6 +23,7 @@ type lookupTarget struct {
 	obj     *ir.Object
 	keyName string
 	keyType ir.TypeRef
+	keyFD   protoreflect.FieldDescriptor
 }
 
 type referenceInfo struct {
@@ -658,6 +659,7 @@ func (t *Translator) lookupTargetForMessage(ref string, md protoreflect.MessageD
 		obj:     obj,
 		keyName: keyName,
 		keyType: ir.TypeRef{Name: keyField.Type.Name, Kind: keyField.Type.Kind},
+		keyFD:   ek.fd,
 	}, true
 }
 
@@ -665,6 +667,14 @@ func (t *Translator) validateLookupArgument(ref string, args []*ir.Argument, tar
 	if len(args) == 1 {
 		a := args[0]
 		if a.Name == target.keyName && a.Type.Name == target.keyType.Name && a.Type.Kind == target.keyType.Kind && !a.Type.List {
+			var requestFD protoreflect.FieldDescriptor
+			if request != nil && a.RequestField != 0 {
+				requestFD = request.Fields().ByNumber(protoreflect.FieldNumber(a.RequestField))
+			}
+			if requestFD != nil && target.keyFD != nil && requestFD.Kind() != target.keyFD.Kind() {
+				t.addError(ref, "%s: lookup argument %q on request field %s has proto kind %s, but key field %s of entity type %q has proto kind %s; use matching proto kinds", ref, target.keyName, requestFD.FullName(), requestFD.Kind(), target.keyFD.FullName(), target.obj.Name, target.keyFD.Kind())
+				return false
+			}
 			if !a.Type.Nullable {
 				return true
 			}
@@ -686,7 +696,7 @@ func (t *Translator) validateLookupArgument(ref string, args []*ir.Argument, tar
 			return false
 		}
 	}
-	t.addError(ref, "%s: a lookup field must have exactly one argument named %q of type %s matching key field %q of entity type %q, found %s; set (graphql.field).name = %q on the request field, match (graphql.field).id to the key field, and set (graphql.field).ignore = true on other request fields", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args), target.keyName)
+	t.addError(ref, "%s: a lookup field must have exactly one argument named %q of type %s matching key field %q of entity type %q, found %s; set (graphql.field).name = %q on the request field, match (graphql.field).id and the proto type to the key field, and set (graphql.field).ignore = true on other request fields", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args), target.keyName)
 	return false
 }
 

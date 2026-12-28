@@ -503,9 +503,10 @@ Rules checked when generating and mounting:
   rejected.
 - A lookup field is on `Query`, returns a single nullable entity of this
   service (not a list, union, scalar, `google.protobuf.Empty`, or message
-  without a key), and has exactly one non-null, non-list argument whose name and
-  GraphQL type match the entity's key field. `output_nullability: NON_NULL` on
-  the response field does not make the lookup field non-null.
+  without a key), and has exactly one non-null, non-list argument whose name,
+  GraphQL type, and proto kind match the entity's key field.
+  `output_nullability: NON_NULL` on the response field does not make the lookup
+  field non-null.
 - For the Get form, the arguments are built from the request fields; a
   mismatch is a generation error that names the expected key field and
   suggests `(graphql.field).name`, `(graphql.field).id`, and

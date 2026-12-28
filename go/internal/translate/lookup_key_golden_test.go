@@ -10,5 +10,6 @@ func TestLookupKeyGolden(t *testing.T) {
 		{name: "lookup_err_mixed_int64_uint64_key", service: "translate.testdata.lookuperrors.LookupMixedInt64Uint64KeyService", wantErr: true},
 		{name: "lookup_err_mixed_reference_key", service: "translate.testdata.lookuperrors.LookupMixedReferenceKeyService", wantErr: true},
 		{name: "lookup_err_mixed_repeated_reference_key", service: "translate.testdata.lookuperrors.LookupMixedRepeatedReferenceKeyService", wantErr: true},
+		{name: "lookup_err_proto_kind_mismatch", service: "translate.testdata.lookuperrors.LookupGetProtoKindMismatchService", wantErr: true},
 	})
 }

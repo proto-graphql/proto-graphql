@@ -306,6 +306,16 @@ func TestMountLookupValidation(t *testing.T) {
 		key.Number = 0
 		requireMountErrorContains(t, mountFederationIR(t, doc), "must name the proto field carrying the key")
 	})
+	t.Run("Get lookup request proto kind mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "NumericRecord"), "id").Source.ProtoField.Number = 3
+		requireMountErrorContains(t, mountFederationIR(t, doc), "use matching proto kinds")
+	})
+	t.Run("BatchGet lookup key proto kind mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "NumericBatchRecord"), "id").Source.ProtoField.Number = 3
+		requireMountErrorContains(t, mountFederationIR(t, doc), "use matching proto kinds")
+	})
 	t.Run("internal without lookup", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 		findField(findObject(doc, "Review"), "body").Internal = true

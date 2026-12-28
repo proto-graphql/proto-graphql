@@ -1267,7 +1267,7 @@ func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
 		if rpc.Batch != nil {
 			v.checkLookupBatchRPC(f, rpc, md, target, ctx)
 		} else {
-			v.checkLookupGetRPC(f, rpc, md, ctx)
+			v.checkLookupGetRPC(f, rpc, md, target, ctx)
 		}
 	default:
 		v.addError("%s: lookup field must have an RPC or keyObject source", ctx)
@@ -1297,7 +1297,7 @@ func (v *mountValidator) checkKeyTransportField(keyField *ir.Field, ctx string) 
 	v.checkScalarUsage(keyField.Type, fd, fmt.Sprintf("%s key transport field %q", ctx, keyField.Name))
 }
 
-func (v *mountValidator) checkLookupGetRPC(f *ir.Field, rpc *ir.RPCSource, md protoreflect.MethodDescriptor, ctx string) {
+func (v *mountValidator) checkLookupGetRPC(f *ir.Field, rpc *ir.RPCSource, md protoreflect.MethodDescriptor, target *ir.Object, ctx string) {
 	if len(rpc.Bindings) > 0 {
 		v.addError("%s: Get lookup field cannot use bindings", ctx)
 	}
@@ -1319,9 +1319,29 @@ func (v *mountValidator) checkLookupGetRPC(f *ir.Field, rpc *ir.RPCSource, md pr
 			v.checkFlatOneofMember(actx, fd)
 			v.checkTypeRef(arg.Type, fd, actx)
 			v.checkScalarUsage(arg.Type, fd, actx)
+			if target != nil {
+				if keyFD := v.entityKeyProtoField(target); keyFD != nil && fd.Kind() != keyFD.Kind() {
+					v.addError("%s: request field %s has proto kind %s, but key field %s of entity type %q has proto kind %s; use matching proto kinds", actx, fd.FullName(), fd.Kind(), keyFD.FullName(), target.Name, keyFD.Kind())
+				}
+			}
 		}
 	}
 	v.checkResponseField(ctx, rpc, md.Output(), f.Type)
+}
+
+func (v *mountValidator) entityKeyProtoField(target *ir.Object) protoreflect.FieldDescriptor {
+	if target == nil || target.Message == "" || len(target.Key) != 1 {
+		return nil
+	}
+	keyField := objectFieldByName(target, target.Key[0])
+	if keyField == nil || keyField.Source.ProtoField == nil {
+		return nil
+	}
+	md, ok := v.index.messages[target.Message]
+	if !ok {
+		return nil
+	}
+	return md.Fields().ByNumber(protoreflect.FieldNumber(keyField.Source.ProtoField.Number))
 }
 
 func (v *mountValidator) checkLookupBatchRPC(f *ir.Field, rpc *ir.RPCSource, md protoreflect.MethodDescriptor, target *ir.Object, ctx string) {
@@ -1378,8 +1398,8 @@ func (v *mountValidator) checkLookupBatchRPC(f *ir.Field, rpc *ir.RPCSource, md 
 	if pfd == nil {
 		return
 	}
-	if bv.keyFD != nil && !sameKeyCategory(pfd.Kind(), bv.keyFD.Kind()) {
-		v.addError("%s: entity key field %s kind %s does not match batch key field %s kind %s", ctx, pfd.FullName(), pfd.Kind(), bv.keyFD.FullName(), bv.keyFD.Kind())
+	if bv.keyFD != nil && pfd.Kind() != bv.keyFD.Kind() {
+		v.addError("%s: entity key field %s kind %s does not match batch key field %s kind %s; use matching proto kinds", ctx, pfd.FullName(), pfd.Kind(), bv.keyFD.FullName(), bv.keyFD.Kind())
 	}
 	if bv.entityKeyFD != nil && pfd.Number() != bv.entityKeyFD.Number() {
 		v.addError("%s: entity key field %s does not match batch entity key field %s", ctx, pfd.FullName(), bv.entityKeyFD.FullName())

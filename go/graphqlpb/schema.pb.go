@@ -1157,8 +1157,9 @@ type GraphqlRpcResolverFederationOptions struct {
 	unknownFields protoimpl.UnknownFields
 
 	// Marks the field as a lookup of the entity it returns and emits `@lookup`.
-	// The field is declared on `Query`, takes exactly one argument matching the
-	// entity's key field, and returns the entity as a nullable value.
+	// The field is declared on `Query`, takes exactly one argument whose name,
+	// GraphQL type, and proto kind match the entity's key field, and returns the
+	// entity as a nullable value.
 	//
 	// ```proto
 	//

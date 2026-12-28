@@ -1,0 +1,1 @@
+translate.testdata.lookuperrors.LookupGetProtoKindMismatchService.Get: lookup argument "id" on request field translate.testdata.lookuperrors.ProtoKindMismatchRequest.id has proto kind int32, but key field translate.testdata.lookuperrors.LookupItem.id of entity type "LookupItem" has proto kind string; use matching proto kinds

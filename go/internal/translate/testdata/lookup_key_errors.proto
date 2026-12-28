@@ -150,3 +150,19 @@ service LookupMixedRepeatedReferenceKeyService {
     };
   }
 }
+
+message ProtoKindMismatchRequest {
+  int32 id = 1 [(graphql.field).id = true];
+}
+
+service LookupGetProtoKindMismatchService {
+  rpc Get(ProtoKindMismatchRequest) returns (LookupItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
