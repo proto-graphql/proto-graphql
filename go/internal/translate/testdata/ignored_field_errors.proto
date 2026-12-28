@@ -1,0 +1,259 @@
+syntax = "proto3";
+
+package translate.testdata.ignoredfielderrors;
+
+import "graphql/schema.proto";
+
+message IgnoredInputMessage {
+  option (graphql.input_type).ignore = true;
+
+  string body = 1;
+}
+
+enum IgnoredEnum {
+  option (graphql.enum_type).ignore = true;
+
+  IGNORED_ENUM_UNSPECIFIED = 0;
+  IGNORED_ENUM_ONE = 1;
+}
+
+message IgnoredOutputMessage {
+  option (graphql.object_type).ignore = true;
+
+  string body = 1;
+}
+
+message Parent {
+  string id = 1 [(graphql.field).id = true];
+  IgnoredInputMessage ignored_message = 2;
+  string tenant_id = 3;
+  string name = 4;
+}
+
+message ParentRequest {
+  string id = 1;
+}
+
+message ParentResponse {
+  Parent parent = 1;
+}
+
+message Response {
+  string body = 1;
+}
+
+message BindingIgnoredInputRequest {
+  IgnoredInputMessage ignored_message = 1;
+}
+
+message BindingIgnoredScalarRequest {
+  string tenant_id = 1 [(graphql.field).ignore = true];
+  string kept = 2;
+}
+
+message BindingIgnoredOutputOnlyRequest {
+  // Output only.
+  string tenant_id = 1;
+}
+
+service BindingIgnoredService {
+  rpc GetParent(ParentRequest) returns (ParentResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "parent", response_field: "parent" }] };
+  }
+  rpc ExtraIgnoredInput(BindingIgnoredInputRequest) returns (Response) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Parent"
+        field: "extraInput"
+        response_field: "body"
+        bindings: [{ request_field: "ignored_message", parent_field: "ignoredMessage" }]
+      }]
+    };
+  }
+  rpc ExtraIgnoredScalar(BindingIgnoredScalarRequest) returns (Response) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Parent"
+        field: "extraScalar"
+        response_field: "body"
+        bindings: [{ request_field: "tenant_id", parent_field: "tenantId" }]
+      }]
+    };
+  }
+  rpc ExtraIgnoredOutputOnly(BindingIgnoredOutputOnlyRequest) returns (Response) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Parent"
+        field: "extraOutputOnly"
+        response_field: "body"
+        bindings: [{ request_field: "tenant_id", parent_field: "tenantId" }]
+      }]
+    };
+  }
+}
+
+message NamedEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+}
+
+message NamedBatchResponse {
+  repeated NamedEntity items = 1;
+}
+
+message BatchEnumKeyRequest {
+  repeated IgnoredEnum keys = 1;
+}
+
+message BatchMessageKeyRequest {
+  repeated IgnoredInputMessage keys = 1;
+}
+
+service BatchKeyUnsupportedEnumService {
+  rpc Resolve(BatchEnumKeyRequest) returns (NamedBatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "keys" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+service BatchKeyUnsupportedMessageService {
+  rpc Resolve(BatchMessageKeyRequest) returns (NamedBatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "keys" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+message IgnoredResponseFields {
+  IgnoredOutputMessage ignored_object = 1;
+  IgnoredEnum ignored_enum = 2;
+  string visible = 3;
+}
+
+message EmptyRequest {}
+
+service ResponseFieldIgnoredService {
+  rpc IgnoredObject(EmptyRequest) returns (IgnoredResponseFields) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ignoredObject", response_field: "ignored_object" }] };
+  }
+  rpc IgnoredEnum(EmptyRequest) returns (IgnoredResponseFields) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ignoredEnum", response_field: "ignored_enum" }] };
+  }
+}
+
+message IgnoredEntityBatchResponse {
+  repeated IgnoredOutputMessage items = 1;
+}
+
+message KeyRequest {
+  repeated string ids = 1;
+}
+
+service BatchEntityIgnoredTypeService {
+  rpc Resolve(KeyRequest) returns (IgnoredEntityBatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+message ObjectBatchParent {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message ObjectBatchParentRequest {}
+
+message ObjectBatchParentResponse {
+  ObjectBatchParent parent = 1;
+}
+
+message ObjectBatchRequest {
+  repeated string ids = 1 [(graphql.field).id = true];
+}
+
+message ObjectBatchItem {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message ObjectBatchIgnoredResponse {
+  repeated ObjectBatchItem items = 1 [(graphql.field).ignore = true];
+}
+
+service ObjectBatchEntityIgnoredService {
+  rpc GetParent(ObjectBatchParentRequest) returns (ObjectBatchParentResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "parent", response_field: "parent" }] };
+  }
+  rpc ListItems(ObjectBatchRequest) returns (ObjectBatchIgnoredResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      resolvers: [{
+        parent: "ObjectBatchParent"
+        field: "items"
+        bindings: [{ request_field: "ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message EntityResolverRequest {
+  repeated string ids = 1;
+}
+
+message ResolverEntityResponse {
+  repeated NamedEntity items = 1;
+}
+
+message IgnoredEntityResolverRequest {
+  option (graphql.object_type).ignore = true;
+
+  repeated string ids = 1;
+}
+
+message IgnoredEntityResolverResponse {
+  option (graphql.object_type).ignore = true;
+
+  repeated NamedEntity items = 1;
+}
+
+service EntityResolverIgnoredRequestService {
+  rpc Resolve(IgnoredEntityResolverRequest) returns (ResolverEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+service EntityResolverIgnoredResponseService {
+  rpc Resolve(EntityResolverRequest) returns (IgnoredEntityResolverResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}
+
+message EntityResponse {
+  NamedEntity entity = 1;
+}
+
+message IgnoredEntityFieldResponse {
+  repeated NamedEntity items = 1 [(graphql.field).ignore = true];
+}
+
+service EntityResolverIgnoredFieldService {
+  rpc Get(EmptyRequest) returns (EntityResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "entity", response_field: "entity" }] };
+  }
+  rpc Resolve(EntityResolverRequest) returns (IgnoredEntityFieldResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+    };
+  }
+}

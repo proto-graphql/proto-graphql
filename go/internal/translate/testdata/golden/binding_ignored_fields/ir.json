@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "service": "translate.testdata.ignoredfielderrors.BindingIgnoredService",
+  "query": [
+    {
+      "name": "parent",
+      "type": {
+        "name": "Parent",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.ignoredfielderrors.BindingIgnoredService/GetParent",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "IgnoredInputMessage",
+      "message": "translate.testdata.ignoredfielderrors.IgnoredInputMessage",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Parent",
+      "message": "translate.testdata.ignoredfielderrors.Parent",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "ignoredMessage",
+          "type": {
+            "name": "IgnoredInputMessage",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "tenantId",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 4
+            }
+          }
+        },
+        {
+          "name": "extraInput",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.ignoredfielderrors.BindingIgnoredService/ExtraIgnoredInput",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "ignoredMessage"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "extraScalar",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "args": [
+            {
+              "name": "kept",
+              "type": {
+                "name": "String",
+                "kind": "scalar"
+              },
+              "requestField": 2
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.ignoredfielderrors.BindingIgnoredService/ExtraIgnoredScalar",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "tenantId"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "extraOutputOnly",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.ignoredfielderrors.BindingIgnoredService/ExtraIgnoredOutputOnly",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "tenantId"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

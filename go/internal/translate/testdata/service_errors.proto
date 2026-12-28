@@ -673,8 +673,17 @@ message IgnoredInput {
   string body = 1;
 }
 
+enum IgnoredInputEnum {
+  option (graphql.enum_type).ignore = true;
+
+  IGNORED_INPUT_ENUM_UNSPECIFIED = 0;
+  IGNORED_INPUT_ENUM_ONE = 1;
+}
+
 message IgnoredInputRequest {
   IgnoredInput ignored = 1;
+  IgnoredInputEnum ignored_enum = 2;
+  string kept = 3;
 }
 
 message IgnoredInputResponse {
@@ -692,13 +701,15 @@ message IgnoredInputParentResponse {
 message BatchIgnoredRequest {
   repeated string ids = 1;
   IgnoredInput ignored = 2;
+  IgnoredInputEnum ignored_enum = 3;
+  string kept = 4;
 }
 
 message BatchIgnoredResponse {
   repeated IgnoredInputParent parents = 1;
 }
 
-service IgnoredInputErrorsService {
+service IgnoredInputService {
   rpc QueryArg(IgnoredInputRequest) returns (IgnoredInputResponse) {
     option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "queryArg" }] };
   }
@@ -720,6 +731,9 @@ service IgnoredInputErrorsService {
         bindings: [{ request_field: "ids", parent_field: "id" }]
       }]
     };
+  }
+  rpc Create(IgnoredInputRequest) returns (IgnoredInputResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "create" }] };
   }
 }
 

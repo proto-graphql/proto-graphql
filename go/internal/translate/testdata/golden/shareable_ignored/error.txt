@@ -1,0 +1,1 @@
+translate.testdata.shareableoptions.IgnoredShareable: (graphql.object_type).ignore = true cannot be combined with (graphql.object_type).federation.shareable; remove the ignore option or remove the federation shareable option

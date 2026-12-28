@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Root",
+      "message": "translate.testdata.scalarignored.Root",
+      "fields": [
+        {
+          "name": "inputPrice",
+          "type": {
+            "name": "Money",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "kept",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "RootInput",
+      "message": "translate.testdata.scalarignored.Root",
+      "fields": [
+        {
+          "name": "inputPrice",
+          "type": {
+            "name": "Money",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "kept",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 3
+        }
+      ]
+    }
+  ],
+  "scalars": [
+    "Money"
+  ]
+}

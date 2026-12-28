@@ -117,6 +117,34 @@ func (t *Translator) isIgnoredInputType(m protoreflect.MessageDescriptor) bool {
 	return t.isIgnoredType(m) || t.inputTypeOptions(m).GetIgnore()
 }
 
+// isIgnoredInputField reports whether fd is omitted from input types,
+// arguments, and request messages.
+func (t *Translator) isIgnoredInputField(fd protoreflect.FieldDescriptor) bool {
+	if isOutputOnlyField(fd) || t.isIgnoredField(fd) {
+		return true
+	}
+	if t.fieldOptions(fd).GetId() {
+		return false
+	}
+	switch fd.Kind() {
+	case protoreflect.MessageKind, protoreflect.GroupKind:
+		md := fd.Message()
+		if _, ok := t.scalars[string(md.FullName())]; ok {
+			return false
+		}
+		return t.isIgnoredInputType(md)
+	case protoreflect.EnumKind:
+		return t.isIgnoredType(fd.Enum())
+	default:
+		return false
+	}
+}
+
+// isIgnoredOutputField reports whether fd is omitted from output object types.
+func (t *Translator) isIgnoredOutputField(fd protoreflect.FieldDescriptor) bool {
+	return isInputOnlyField(fd) || t.isIgnoredField(fd)
+}
+
 func (t *Translator) isIgnoredField(desc protoreflect.Descriptor) bool {
 	switch d := desc.(type) {
 	case protoreflect.FieldDescriptor:
