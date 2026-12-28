@@ -231,10 +231,6 @@ func isWrapperMessage(md protoreflect.MessageDescriptor) bool {
 	}
 }
 
-func isTimestampMessage(md protoreflect.MessageDescriptor) bool {
-	return md != nil && md.FullName() == "google.protobuf.Timestamp"
-}
-
 // scalarTargetField returns the field whose type decides scalar conversion.
 // Wrapper message fields are judged by their inner value field.
 func scalarTargetField(fd protoreflect.FieldDescriptor) protoreflect.FieldDescriptor {
