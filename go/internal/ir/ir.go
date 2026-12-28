@@ -81,10 +81,15 @@ type FieldSource struct {
 	Noop       *NoopSource       `json:"noop,omitempty"`
 }
 
-// KeySource reads the field from the entity key held by the parent value:
-// the representation sent by the router, or the key carried by a reference.
-// It is used for the key fields of a type defined by another subgraph.
-type KeySource struct{}
+// KeySource reads the key field of a type defined by another subgraph from the
+// key held by the parent value: the lookup argument or the key carried by a
+// reference. Message and Number name the proto field that transports the key
+// between this service and that type, so the runtime can apply the scalar
+// codec to the key value.
+type KeySource struct {
+	Message string `json:"message,omitempty"` // proto full name of the message carrying the key
+	Number  int32  `json:"number,omitempty"`  // proto field number carrying the key
+}
 
 // KeyObjectSource builds an object value from the lookup argument named Key
 // without calling an RPC. It backs the automatic internal lookup of an entity

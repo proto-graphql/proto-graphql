@@ -159,6 +159,78 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       }
     },
     {
+      "name": "groupById",
+      "type": {
+        "name": "Group",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
+        }
+      }
+    },
+    {
+      "name": "ownerById",
+      "type": {
+        "name": "Owner",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
+        }
+      }
+    },
+    {
+      "name": "shelfById",
+      "type": {
+        "name": "Shelf",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
+        }
+      }
+    },
+    {
       "name": "userById",
       "type": {
         "name": "User",
@@ -217,6 +289,47 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
         "id"
       ],
       "lookup": "bigItem"
+    },
+    {
+      "name": "Group",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "federation.v1.ListGroupLabelRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListGroupLabel",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "groupById"
     },
     {
       "name": "Lead",
@@ -338,6 +451,47 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           }
         }
       ]
+    },
+    {
+      "name": "Owner",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "federation.v1.ListOwnerLabelRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListOwnerLabel",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "ownerById"
     },
     {
       "name": "Product",
@@ -664,6 +818,47 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "lookup": "review"
     },
     {
+      "name": "Shelf",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "federation.v1.ListShelfLabelRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListShelfLabel",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "shelfById"
+    },
+    {
       "name": "Team",
       "message": "federation.v1.Team",
       "fields": [
@@ -775,7 +970,10 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
             "kind": "scalar"
           },
           "source": {
-            "key": {}
+            "key": {
+              "message": "federation.v1.BatchGetFeaturedReviewRequest",
+              "number": 1
+            }
           }
         },
         {

@@ -1087,6 +1087,22 @@ func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, c
 	}
 }
 
+func (c *compiled) keyTransportField(keyField *ir.Field) (protoreflect.FieldDescriptor, error) {
+	ks := keyField.Source.Key
+	if ks == nil || ks.Message == "" || ks.Number == 0 {
+		return nil, fmt.Errorf("key field %q does not name the proto field carrying the key", keyField.Name)
+	}
+	md := c.messages[ks.Message]
+	if md == nil {
+		return nil, fmt.Errorf("key transport message %q is not reachable from the RPC descriptors on the server", ks.Message)
+	}
+	fd := md.Fields().ByNumber(protoreflect.FieldNumber(ks.Number))
+	if fd == nil {
+		return nil, fmt.Errorf("key transport field number %d is not found on %s", ks.Number, ks.Message)
+	}
+	return fd, nil
+}
+
 func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, path []any) (any, *fieldError) {
 	if src := irField.Source.KeyObject; src != nil {
 		args, err := ex.resolveArguments(astField, irField.Args)
@@ -1110,11 +1126,19 @@ func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, pat
 		if keyField == nil || keyField.Type.Kind != ir.KindScalar {
 			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("key field %q of %s must have a scalar type", keyName, target.Name))}
 		}
-		coerced, err := coerceScalarVariable(keyField.Type.Name, normalizeInputValue(arg.value), pathKey(path))
+		keyFD, err := ex.c.keyTransportField(keyField)
 		if err != nil {
-			return nil, &fieldError{message: err.Error()}
+			return nil, &fieldError{message: prefixPath(path, err.Error())}
 		}
-		return objectValue{typeName: irField.Type.Name, keys: map[string]any{keyName: coerced}}, nil
+		decoded, err := ex.c.convertNonListInput(keyField.Type, keyFD, normalizeInputValue(arg.value))
+		if err != nil {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: %v", argDef.Name, err))}
+		}
+		encoded, err := ex.c.encodeScalar(keyField.Type, protoValue{fd: keyFD, v: decoded})
+		if err != nil {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: %v", argDef.Name, err))}
+		}
+		return objectValue{typeName: irField.Type.Name, keys: map[string]any{keyName: encoded}}, nil
 	}
 	rpc := irField.Source.RPC
 	if rpc == nil {

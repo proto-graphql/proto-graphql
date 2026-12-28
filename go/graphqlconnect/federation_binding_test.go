@@ -183,6 +183,30 @@ func TestCustomScalarKeys(t *testing.T) {
 		}
 	})
 
+	t.Run("invalid batch lookup key is a field error", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{ bigItem(id: "abc") { id label } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `{"bigItem": null}`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "bigItem" {
+			t.Fatalf("path = %s, want bigItem", got)
+		}
+		if resp.Errors[0].Extensions != nil {
+			t.Fatalf("extensions = %v, want none", resp.Errors[0].Extensions)
+		}
+		if !strings.Contains(resp.Errors[0].Message, "is not a valid 64-bit") {
+			t.Fatalf("message = %q, want Int64 decode error", resp.Errors[0].Message)
+		}
+		svc.mu.Lock()
+		defer svc.mu.Unlock()
+		if len(svc.batchBigItemsCalls) != 0 {
+			t.Fatalf("BatchGetBigItems calls = %v, want none", svc.batchBigItemsCalls)
+		}
+	})
+
 	t.Run("negative integer key", func(t *testing.T) {
 		svc := newTestFederationService()
 		svc.getTeamFunc = func(context.Context, *federationv1.GetTeamRequest) (*federationv1.GetTeamResponse, error) {

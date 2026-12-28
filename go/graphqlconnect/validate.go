@@ -18,9 +18,10 @@ type compiled struct {
 	schema *ast.Schema
 	server *connect.Server
 
-	specs   map[string]connect.Spec
-	methods map[string]protoreflect.MethodDescriptor
-	scalars map[string]ScalarCodec
+	specs    map[string]connect.Spec
+	methods  map[string]protoreflect.MethodDescriptor
+	messages map[string]protoreflect.MessageDescriptor
+	scalars  map[string]ScalarCodec
 
 	objects  map[string]*ir.Object
 	inputs   map[string]*ir.Input
@@ -128,6 +129,7 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 		}
 		v.checkProcedures()
 		v.buildIndex()
+		c.messages = v.index.messages
 	}
 	v.checkObjects()
 	v.checkInputs()
@@ -1251,6 +1253,11 @@ func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
 			}
 			v.checkScalarUsage(arg.Type, nil, ctx+" argument \""+arg.Name+"\"")
 		}
+		if target != nil && len(target.Key) == 1 {
+			if keyField := objectFieldByName(target, target.Key[0]); keyField != nil && keyField.Source.Key != nil {
+				v.checkKeyTransportField(keyField, ctx)
+			}
+		}
 	case f.Source.RPC != nil:
 		rpc := f.Source.RPC
 		md := v.methods[rpc.Procedure]
@@ -1267,7 +1274,33 @@ func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
 	}
 }
 
+func (v *mountValidator) checkKeyTransportField(keyField *ir.Field, ctx string) {
+	ks := keyField.Source.Key
+	if ks.Message == "" || ks.Number == 0 {
+		v.addError("%s: key field %q must name the proto field carrying the key for a keyObject lookup", ctx, keyField.Name)
+		return
+	}
+	md, ok := v.index.messages[ks.Message]
+	if !ok {
+		v.addError("%s: key transport message %q for key field %q is not reachable from the RPC descriptors on the server", ctx, ks.Message, keyField.Name)
+		return
+	}
+	fd := md.Fields().ByNumber(protoreflect.FieldNumber(ks.Number))
+	if fd == nil {
+		v.addError("%s: key transport field number %d is not found on %s for key field %q", ctx, ks.Number, ks.Message, keyField.Name)
+		return
+	}
+	if fd.IsMap() || !isBatchKeyProtoKind(fd.Kind()) {
+		v.addError("%s: key transport field %s for key field %q must be a string or integer field", ctx, fd.FullName(), keyField.Name)
+		return
+	}
+	v.checkScalarUsage(keyField.Type, fd, fmt.Sprintf("%s key transport field %q", ctx, keyField.Name))
+}
+
 func (v *mountValidator) checkLookupGetRPC(f *ir.Field, rpc *ir.RPCSource, md protoreflect.MethodDescriptor, ctx string) {
+	if len(rpc.Bindings) > 0 {
+		v.addError("%s: Get lookup field cannot use bindings", ctx)
+	}
 	if rpc.InputArg {
 		v.addError("%s: lookup field cannot use inputArg", ctx)
 	}

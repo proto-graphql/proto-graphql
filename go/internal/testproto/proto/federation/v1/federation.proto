@@ -235,6 +235,22 @@ message CheckLeadResponse {
   Color status = 1 [(graphql.field) = { output_nullability: NON_NULL }];
 }
 
+message ListOwnerLabelRequest {
+  int64 owner_id = 1;
+}
+
+message ListGroupLabelRequest {
+  string group_name = 1;
+}
+
+message ListShelfLabelRequest {
+  int32 shelf_no = 1;
+}
+
+message LabelResponse {
+  string label = 1;
+}
+
 service FederationService {
   rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
     option (graphql.rpc) = {
@@ -402,6 +418,39 @@ service FederationService {
   rpc CheckLead(CheckLeadRequest) returns (CheckLeadResponse) {
     option (graphql.rpc) = {
       resolvers: [{ parent: "Lead", field: "statusCheck", response_field: "status" }]
+    };
+  }
+
+  rpc ListOwnerLabel(ListOwnerLabelRequest) returns (LabelResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Owner"
+        field: "label"
+        response_field: "label"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListGroupLabel(ListGroupLabelRequest) returns (LabelResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Group"
+        field: "label"
+        response_field: "label"
+        bindings: [{ request_field: "group_name", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListShelfLabel(ListShelfLabelRequest) returns (LabelResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Shelf"
+        field: "label"
+        response_field: "label"
+        bindings: [{ request_field: "shelf_no", parent_field: "id" }]
+      }]
     };
   }
 }

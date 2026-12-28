@@ -252,6 +252,18 @@ func (s *testFederationService) BatchGetBigItems(_ context.Context, req *federat
 	return &federationv1.BatchGetBigItemsResponse{Items: out}, nil
 }
 
+func (s *testFederationService) ListOwnerLabel(_ context.Context, req *federationv1.ListOwnerLabelRequest) (*federationv1.LabelResponse, error) {
+	return &federationv1.LabelResponse{Label: fmt.Sprintf("owner-%d", req.GetOwnerId())}, nil
+}
+
+func (s *testFederationService) ListGroupLabel(_ context.Context, req *federationv1.ListGroupLabelRequest) (*federationv1.LabelResponse, error) {
+	return &federationv1.LabelResponse{Label: "group-" + req.GetGroupName()}, nil
+}
+
+func (s *testFederationService) ListShelfLabel(_ context.Context, req *federationv1.ListShelfLabelRequest) (*federationv1.LabelResponse, error) {
+	return &federationv1.LabelResponse{Label: fmt.Sprintf("shelf-%d", req.GetShelfNo())}, nil
+}
+
 func (s *testFederationService) ListReviewsByProduct(ctx context.Context, req *federationv1.ListReviewsByProductRequest) (*federationv1.ListReviewsByProductResponse, error) {
 	s.mu.Lock()
 	s.productReviewsCalls = append(s.productReviewsCalls, req.GetProductId())
@@ -674,6 +686,72 @@ func TestLookupFieldResolution(t *testing.T) {
 		svc.mu.Unlock()
 		if len(userCalls) != 1 || fmt.Sprint(userCalls[0]) != "[u1]" {
 			t.Fatalf("BatchGetUserReviews calls = %v, want one call with [u1]", userCalls)
+		}
+	})
+}
+
+func TestAutomaticLookupKeyCodec(t *testing.T) {
+	t.Run("Int64 key rejects invalid value", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{ ownerById(id: "abc") { id } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `{"ownerById": null}`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "ownerById" {
+			t.Fatalf("path = %s, want ownerById", got)
+		}
+		if resp.Errors[0].Extensions != nil {
+			t.Fatalf("extensions = %v, want none", resp.Errors[0].Extensions)
+		}
+		if !strings.Contains(resp.Errors[0].Message, "64-bit signed integer") {
+			t.Fatalf("message = %q, want Int64 decode error", resp.Errors[0].Message)
+		}
+	})
+
+	t.Run("Int64 key normalizes number and string", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{
+			a: ownerById(id: 7) { id label }
+			b: ownerById(id: "7") { id label }
+		}`, nil, nil)
+		assertJSONData(t, resp, `{
+			"a": {"id": "7", "label": "owner-7"},
+			"b": {"id": "7", "label": "owner-7"}
+		}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
+		}
+	})
+
+	t.Run("ID key coerces integer to string", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{
+			a: userById(id: 43) { id }
+			b: userById(id: "43") { id }
+		}`, nil, nil)
+		assertJSONData(t, resp, `{"a": {"id": "43"}, "b": {"id": "43"}}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
+		}
+	})
+
+	t.Run("String and Int keys preserve values", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{
+			groupById(id: "g1") { id label }
+			shelfById(id: 3) { id label }
+		}`, nil, nil)
+		assertJSONData(t, resp, `{
+			"groupById": {"id": "g1", "label": "group-g1"},
+			"shelfById": {"id": 3, "label": "shelf-3"}
+		}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
 		}
 	})
 }
