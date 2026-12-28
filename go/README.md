@@ -162,12 +162,16 @@ source schema to the tool that composes your subgraphs. It uses the federation
 directives `@key`, `@lookup`, `@internal`, and `@shareable` without definitions,
 in the same form as the specification's examples. Composition tools that
 implement the specification carry these definitions themselves. If the tool
-you use requires the definitions in the document, prepend the definitions from
-the specification to the top of the file before passing it to composition. This
-tool only writes the file: it does not upload the file to a registry and does
-not compose schemas. Generation fails if two outputs of the
-plugin resolve to the same path, including paths that differ only in case on
-case-insensitive filesystems.
+you use requires definitions in the document, add the definitions that tool
+requires, including each directive and the scalar types of its arguments (for
+example, the type of `@key`'s `fields` argument), to a copy of the file before
+passing it to composition; do not edit the generated file itself, because
+regenerating it overwrites the file. This tool only writes the file: it does
+not upload the file to a registry and does not compose schemas. Output paths
+are compared case-insensitively in every environment, because case-insensitive
+filesystems treat paths that differ only in case as the same file. Generation
+fails if two outputs of the plugin have the same path or paths that differ
+only in case.
 
 ### 3. Mount it on your server
 

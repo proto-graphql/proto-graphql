@@ -1383,13 +1383,70 @@ service Foobar {
 		"x/v1/xv1graphqlconnect/x.v1.FooBar.graphql",
 		"x/v1/xv1graphqlconnect/x.v1.Foobar.graphql",
 		"case-insensitive",
+		"rename one of the services so the output paths differ",
+	} {
+		if !strings.Contains(errText, substr) {
+			t.Errorf("response error = %q, want substring %q", errText, substr)
+		}
+	}
+	for _, unwanted := range []string{"go_package", "rename one of the proto files"} {
+		if strings.Contains(errText, unwanted) {
+			t.Errorf("response error = %q, must not contain %q", errText, unwanted)
+		}
+	}
+	if len(resp.GetFile()) != 0 {
+		t.Fatalf("output files = %d, want 0 on case-insensitive output path collision: %v", len(resp.GetFile()), resp.GetFile())
+	}
+	fixedSet := compileFixtures(t)
+	fixedSource := strings.Replace(source, "service Foobar", "service Foobaz", 1)
+	compileProtoSource(t, fixedSet, "x/v1/x.proto", fixedSource)
+	fixedResp := runPlugin(t, fixedSet, []string{"x/v1/x.proto"}, "paths=source_relative")
+	if err := fixedResp.GetError(); err != "" {
+		t.Fatalf("after renaming the service, response error = %q, want none", err)
+	}
+	if len(fixedResp.GetFile()) != 3 {
+		t.Errorf("after renaming the service, output files = %d, want 3", len(fixedResp.GetFile()))
+	}
+}
+
+func TestGenerateOutputPathCollisionMixedPathsReturnsErrorAndNoOutput(t *testing.T) {
+	set := compileFixtures(t)
+	compileProtoSource(t, set, "a/v1/service.proto", serviceProtoSource("a.v1", "AService", "a"))
+	compileProtoSource(t, set, "b/v1/service.proto", serviceProtoSource("b.v1", "BService", "b"))
+	compileProtoSource(t, set, "c/v1/Service.proto", serviceProtoSource("c.v1", "CService", "c"))
+	files := []string{"a/v1/service.proto", "b/v1/service.proto", "c/v1/Service.proto"}
+	resp := runPlugin(t, set, files, "")
+	errText := resp.GetError()
+	if errText == "" {
+		t.Fatal("response error = empty, want output path collision error")
+	}
+	for _, substr := range []string{
+		"same path or differ only in case",
+		"example.com/gen/api/apigraphqlconnect/service.graphqlconnect.go",
+		"example.com/gen/api/apigraphqlconnect/Service.graphqlconnect.go",
+		"a/v1/service.proto",
+		"b/v1/service.proto",
+		"c/v1/Service.proto",
+		"go_package",
 	} {
 		if !strings.Contains(errText, substr) {
 			t.Errorf("response error = %q, want substring %q", errText, substr)
 		}
 	}
 	if len(resp.GetFile()) != 0 {
-		t.Fatalf("output files = %d, want 0 on case-insensitive output path collision: %v", len(resp.GetFile()), resp.GetFile())
+		t.Fatalf("output files = %d, want 0 on output path collision: %v", len(resp.GetFile()), resp.GetFile())
+	}
+	fixedSet := compileFixtures(t)
+	compileProtoSource(t, fixedSet, "a/v1/service.proto", serviceProtoSource("a.v1", "AService", "a"))
+	compileProtoSource(t, fixedSet, "b/v1/service_b.proto", serviceProtoSource("b.v1", "BService", "b"))
+	compileProtoSource(t, fixedSet, "c/v1/other.proto", serviceProtoSource("c.v1", "CService", "c"))
+	fixedFiles := []string{"a/v1/service.proto", "b/v1/service_b.proto", "c/v1/other.proto"}
+	fixedResp := runPlugin(t, fixedSet, fixedFiles, "")
+	if err := fixedResp.GetError(); err != "" {
+		t.Fatalf("after renaming the proto files, response error = %q, want none", err)
+	}
+	if len(fixedResp.GetFile()) != 6 {
+		t.Errorf("after renaming the proto files, output files = %d, want 6", len(fixedResp.GetFile()))
 	}
 }
 
