@@ -475,7 +475,7 @@ func (t *Translator) prepareLookupJob(j *resolverJob) (bool, bool) {
 	j.returnType = ir.TypeRef{Name: target.obj.Name, Kind: ir.KindObject, Nullable: true}
 	j.returnOK = true
 	if !requestIgnored {
-		if !t.validateLookupArgument(ref, j.args, target) {
+		if !t.validateLookupArgument(ref, j.args, target, j.request) {
 			ok = false
 		}
 	}

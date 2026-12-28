@@ -1,0 +1,19 @@
+type Query {
+  declaredAlpha: AutoResponse!
+  alphaAutoUserById(id: ID!): AlphaAutoUser @lookup @internal
+  zetaAutoUserById(id: ID!): ZetaAutoUser @lookup @internal
+}
+
+type AlphaAutoUser @key(fields: "id") {
+  id: ID!
+  value: String!
+}
+
+type AutoResponse {
+  value: String!
+}
+
+type ZetaAutoUser @key(fields: "id") {
+  id: ID!
+  value: String!
+}

@@ -1,0 +1,8 @@
+type Query {
+  internalItem(id: ID!): Item @lookup @internal
+}
+
+type Item @key(fields: "id") {
+  id: ID!
+  name: String!
+}

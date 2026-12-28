@@ -1,0 +1,7 @@
+type Query {
+  plain: Plain!
+}
+
+type Plain {
+  value: String!
+}

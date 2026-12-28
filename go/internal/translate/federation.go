@@ -661,14 +661,28 @@ func (t *Translator) lookupTargetForMessage(ref string, md protoreflect.MessageD
 	}, true
 }
 
-func (t *Translator) validateLookupArgument(ref string, args []*ir.Argument, target *lookupTarget) bool {
+func (t *Translator) validateLookupArgument(ref string, args []*ir.Argument, target *lookupTarget, request protoreflect.MessageDescriptor) bool {
 	if len(args) == 1 {
 		a := args[0]
 		if a.Name == target.keyName && a.Type.Name == target.keyType.Name && a.Type.Kind == target.keyType.Kind && !a.Type.List {
 			if !a.Type.Nullable {
 				return true
 			}
-			t.addError(ref, "%s: lookup argument %q must be non-null with type %s matching key field %q of entity type %q, found %s; remove \"optional\" or deprecation from the request field, or set (graphql.field).input_nullability = NON_NULL", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args))
+			deprecated := a.DeprecationReason != ""
+			deprecationRemovalFixes := false
+			if deprecated && request != nil && a.RequestField != 0 {
+				if fd := request.Fields().ByNumber(protoreflect.FieldNumber(a.RequestField)); fd != nil {
+					deprecationRemovalFixes = t.isRequiredField(fd, inputNullability)
+				}
+			}
+			switch {
+			case deprecated && deprecationRemovalFixes:
+				t.addError(ref, "%s: lookup argument %q must be non-null with type %s matching key field %q of entity type %q, found %s; remove deprecation from the request field", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args))
+			case deprecated:
+				t.addError(ref, "%s: lookup argument %q must be non-null with type %s matching key field %q of entity type %q, found %s; remove deprecation and \"optional\" from the request field, or set (graphql.field).input_nullability = NON_NULL", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args))
+			default:
+				t.addError(ref, "%s: lookup argument %q must be non-null with type %s matching key field %q of entity type %q, found %s; remove \"optional\" from the request field or set (graphql.field).input_nullability = NON_NULL", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args))
+			}
 			return false
 		}
 	}

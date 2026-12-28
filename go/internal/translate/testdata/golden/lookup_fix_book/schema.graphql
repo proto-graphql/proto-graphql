@@ -1,0 +1,14 @@
+type Query {
+  bookAuthor(id: ID!): Item @lookup
+  book(id: ID!): Book @lookup
+}
+
+type Book @key(fields: "id") {
+  id: ID!
+  author: Item
+}
+
+type Item @key(fields: "id") {
+  id: ID!
+  name: String!
+}
