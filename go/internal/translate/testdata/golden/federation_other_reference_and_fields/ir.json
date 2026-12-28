@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "service": "translate.testdata.federation.BothReviewService",
   "query": [
     {
@@ -23,6 +23,30 @@
         "rpc": {
           "procedure": "/translate.testdata.federation.BothReviewService/GetBothReview",
           "responseField": 1
+        }
+      }
+    },
+    {
+      "name": "bothUserById",
+      "type": {
+        "name": "BothUser",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
         }
       }
     }
@@ -123,7 +147,7 @@
       "key": [
         "id"
       ],
-      "resolvable": true
+      "lookup": "bothUserById"
     }
   ]
 }

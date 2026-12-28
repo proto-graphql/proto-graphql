@@ -1,0 +1,217 @@
+syntax = "proto3";
+
+package translate.testdata.lookuperrors;
+
+import "google/protobuf/empty.proto";
+import "graphql/schema.proto";
+
+message LookupItem {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetLookupItemRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetLookupItemResponse {
+  LookupItem item = 1;
+}
+
+// Lookup declared outside Query.
+service LookupParentNotQueryService {
+  rpc Get(GetLookupItemRequest) returns (GetLookupItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "LookupItem"
+        field: "item"
+        response_field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Get-form lookup with no arguments.
+message EmptyRequest {}
+
+service LookupNoArgsService {
+  rpc Get(EmptyRequest) returns (LookupItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Get-form lookup whose argument name does not match the key field.
+message WrongNameRequest {
+  string item_id = 1 [(graphql.field).id = true];
+}
+
+service LookupWrongNameService {
+  rpc Get(WrongNameRequest) returns (LookupItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Get-form lookup whose argument type does not match the key field.
+message WrongTypeRequest {
+  int32 id = 1;
+}
+
+service LookupWrongTypeService {
+  rpc Get(WrongTypeRequest) returns (LookupItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Get-form lookup with a nullable argument.
+message NullableArgRequest {
+  optional string id = 1 [(graphql.field).id = true];
+}
+
+service LookupNullableArgService {
+  rpc Get(NullableArgRequest) returns (LookupItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Get-form lookup returning a list.
+message ListLookupItemResponse {
+  repeated LookupItem items = 1;
+}
+
+service LookupListResponseService {
+  rpc Get(GetLookupItemRequest) returns (ListLookupItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        response_field: "items"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Get-form lookup returning a scalar response field.
+message ScalarLookupItemResponse {
+  string body = 1;
+}
+
+service LookupScalarResponseService {
+  rpc Get(GetLookupItemRequest) returns (ScalarLookupItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        response_field: "body"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Get-form lookup returning google.protobuf.Empty.
+service LookupEmptyResponseService {
+  rpc Get(EmptyRequest) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Internal flag without lookup.
+message PlainResult {
+  string value = 1;
+}
+
+service LookupInternalWithoutLookupService {
+  rpc Get(EmptyRequest) returns (PlainResult) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "plain"
+        federation: { internal: true }
+      }]
+    };
+  }
+}
+
+// Batch-form lookup with response_field.
+message BatchLookupItemsRequest {
+  repeated string ids = 1;
+}
+
+message BatchLookupItemsResponse {
+  repeated LookupItem items = 1;
+}
+
+service LookupBatchResponseFieldService {
+  rpc BatchGet(BatchLookupItemsRequest) returns (BatchLookupItemsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        response_field: "items"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Automatic lookup conflicts with a declared Query field.
+message GetPlainRequest {}
+
+service LookupAutoConflictService {
+  rpc GetPlain(GetPlainRequest) returns (PlainResult) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "otherPageById" }] };
+  }
+  rpc ListTitles(ListParentFieldRequest) returns (ParentFieldResult) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "OtherPage"
+        field: "value"
+        response_field: "value"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message ListParentFieldRequest {
+  string user_id = 1 [(graphql.field).id = true];
+}
+
+message ParentFieldResult {
+  string value = 1;
+}

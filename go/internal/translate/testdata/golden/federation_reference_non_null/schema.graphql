@@ -1,6 +1,3 @@
-extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
-
 type Query {
   note(id: ID!): Note
 }
@@ -12,6 +9,6 @@ type Note {
   reviewer: NoteUser
 }
 
-type NoteUser @key(fields: "id", resolvable: false) {
+type NoteUser @key(fields: "id") {
   id: ID!
 }

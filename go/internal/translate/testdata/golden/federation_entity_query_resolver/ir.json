@@ -1,7 +1,35 @@
 {
-  "version": 1,
+  "version": 2,
   "service": "translate.testdata.federation.ArticleService",
   "query": [
+    {
+      "name": "article",
+      "type": {
+        "name": "Article",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "slug",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.ArticleService/GetArticles",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    },
     {
       "name": "articles",
       "type": {
@@ -32,7 +60,7 @@
   "objects": [
     {
       "name": "Article",
-      "description": "Entity resolver RPC that also exposes a Query field.",
+      "description": "BatchGet lookup RPC that also exposes a Query field.",
       "message": "translate.testdata.federation.Article",
       "fields": [
         {
@@ -63,15 +91,7 @@
       "key": [
         "slug"
       ],
-      "resolvable": true,
-      "entityResolver": {
-        "procedure": "/translate.testdata.federation.ArticleService/GetArticles",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1
-        }
-      }
+      "lookup": "article"
     }
   ]
 }

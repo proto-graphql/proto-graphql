@@ -1,7 +1,35 @@
 {
-  "version": 1,
+  "version": 2,
   "service": "translate.testdata.federation.LocalCommentService",
   "query": [
+    {
+      "name": "localUser",
+      "type": {
+        "name": "LocalUser",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.LocalCommentService/BatchGetLocalUsers",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    },
     {
       "name": "comment",
       "type": {
@@ -170,15 +198,7 @@
       "key": [
         "id"
       ],
-      "resolvable": true,
-      "entityResolver": {
-        "procedure": "/translate.testdata.federation.LocalCommentService/BatchGetLocalUsers",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1
-        }
-      }
+      "lookup": "localUser"
     },
     {
       "name": "SaveLocalCommentResponse",

@@ -1,0 +1,148 @@
+syntax = "proto3";
+
+package translate.testdata.lookuprules;
+
+import "graphql/schema.proto";
+
+// Get-form lookup returning the entity message directly.
+message Widget {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetWidgetRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+service WidgetGetService {
+  rpc GetWidget(GetWidgetRequest) returns (Widget) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "widget"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Deprecated internal lookup.
+message ArchivedItem {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string title = 2;
+}
+
+message GetArchivedItemRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+service ArchivedItemService {
+  rpc GetArchivedItem(GetArchivedItemRequest) returns (ArchivedItem) {
+    option deprecated = true;
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "archivedItem"
+        federation: { lookup: true internal: true }
+      }]
+    };
+  }
+}
+
+// Batch-form lookup with an extra optional request field and a batch limit.
+message Entry {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string body = 2;
+}
+
+message BatchGetEntriesRequest {
+  repeated string ids = 1;
+  optional int32 limit = 2;
+}
+
+message BatchGetEntriesResponse {
+  repeated Entry entries = 1;
+}
+
+service EntryService {
+  rpc BatchGetEntries(BatchGetEntriesRequest) returns (BatchGetEntriesResponse) {
+    option (graphql.rpc) = {
+      batch: {
+        key_field: "ids"
+        entity_field: "entries"
+        entity_key: "id"
+        max_batch_size: 10
+      }
+      resolvers: [{
+        parent: "Query"
+        field: "entry"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Automatic lookups are ordered by type name.
+message ListParentFieldRequest {
+  string user_id = 1 [(graphql.field).id = true];
+}
+
+message ParentFieldResult {
+  string value = 1;
+}
+
+service MultiParentService {
+  rpc Zeta(ZetaRequest) returns (ZetaResult) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ZetaParent"
+        field: "value"
+        response_field: "value"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc Alpha(AlphaRequest) returns (AlphaResult) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "AlphaParent"
+        field: "value"
+        response_field: "value"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message ZetaRequest {
+  string user_id = 1 [(graphql.field).id = true];
+}
+
+message ZetaResult {
+  string value = 1;
+}
+
+message AlphaRequest {
+  string user_id = 1 [(graphql.field).id = true];
+}
+
+message AlphaResult {
+  string value = 1;
+}
+
+// A service with no GraphQL options generates nothing and is not an error.
+message PlainRequest {}
+
+message PlainResponse {
+  string value = 1;
+}
+
+service NoGraphQLOptionsService {
+  rpc Plain(PlainRequest) returns (PlainResponse);
+}

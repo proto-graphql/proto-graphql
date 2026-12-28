@@ -11,7 +11,7 @@ import (
 )
 
 // Version is the IR format version. The runtime rejects any other value.
-const Version = 1
+const Version = 2
 
 type Subgraph struct {
 	Version  int       `json:"version"`
@@ -31,12 +31,10 @@ type Object struct {
 	Message     string   `json:"message,omitempty"` // proto full name; empty for a type defined by another subgraph
 	Fields      []*Field `json:"fields,omitempty"`
 	Key         []string `json:"key,omitempty"` // GraphQL field names of the entity key; empty if not an entity
-	// Resolvable is meaningful only when Key is set. It stays true with a nil
-	// EntityResolver for a type defined by another subgraph when this service
-	// only adds fields to it: the parent value is the key sent by the router.
-	Resolvable     bool            `json:"resolvable,omitempty"`
-	Shareable      bool            `json:"shareable,omitempty"`
-	EntityResolver *EntityResolver `json:"entityResolver,omitempty"` // set when this service resolves the entity
+	// Lookup is the GraphQL name of the Query field that looks up this entity.
+	// It is empty when this service has no lookup field for the entity.
+	Lookup    string `json:"lookup,omitempty"`
+	Shareable bool   `json:"shareable,omitempty"`
 }
 
 type Field struct {
@@ -45,7 +43,13 @@ type Field struct {
 	DeprecationReason string      `json:"deprecationReason,omitempty"`
 	Type              TypeRef     `json:"type"`
 	Args              []*Argument `json:"args,omitempty"`
-	Source            FieldSource `json:"source"`
+	// Lookup marks a lookup field of the entity it returns and is printed as
+	// `@lookup`.
+	Lookup bool `json:"lookup,omitempty"`
+	// Internal marks a lookup field that is hidden from the composite schema
+	// and is printed as `@internal`.
+	Internal bool        `json:"internal,omitempty"`
+	Source   FieldSource `json:"source"`
 }
 
 type TypeKind string
@@ -73,6 +77,7 @@ type FieldSource struct {
 	Reference  *ReferenceSource  `json:"reference,omitempty"`
 	RPC        *RPCSource        `json:"rpc,omitempty"`
 	Key        *KeySource        `json:"key,omitempty"`
+	KeyObject  *KeyObjectSource  `json:"keyObject,omitempty"`
 	Noop       *NoopSource       `json:"noop,omitempty"`
 }
 
@@ -80,6 +85,13 @@ type FieldSource struct {
 // the representation sent by the router, or the key carried by a reference.
 // It is used for the key fields of a type defined by another subgraph.
 type KeySource struct{}
+
+// KeyObjectSource builds an object value from the lookup argument named Key
+// without calling an RPC. It backs the automatic internal lookup of an entity
+// defined by another subgraph.
+type KeyObjectSource struct {
+	Key string `json:"key"` // GraphQL field name of the entity key, also the argument name
+}
 
 // NoopSource always resolves to true. It backs the `_` field that keeps a
 // type with no other fields valid.
@@ -115,11 +127,6 @@ type Binding struct {
 	ParentField  string `json:"parentField"`  // GraphQL field name on the parent type
 }
 
-type EntityResolver struct {
-	Procedure string `json:"procedure"` // "/pkg.Service/Method"
-	Batch     Batch  `json:"batch"`
-}
-
 type Batch struct {
 	KeyField     int32  `json:"keyField"`    // proto field number of the key list on the request
 	EntityField  int32  `json:"entityField"` // proto field number of the entity list on the response
@@ -133,7 +140,7 @@ type Argument struct {
 	Description       string  `json:"description,omitempty"`
 	DeprecationReason string  `json:"deprecationReason,omitempty"`
 	Type              TypeRef `json:"type"`
-	RequestField      int32   `json:"requestField,omitempty"` // proto field number on the request; 0 for the `input` and oneof arguments
+	RequestField      int32   `json:"requestField,omitempty"` // proto field number on the request; 0 for the `input`, oneof, and batch lookup key arguments
 	Oneof             string  `json:"oneof,omitempty"`        // proto oneof name on the request when the argument selects a oneof member
 }
 

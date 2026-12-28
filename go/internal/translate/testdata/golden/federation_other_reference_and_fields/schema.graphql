@@ -1,8 +1,6 @@
-extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
-
 type Query {
   bothReview(id: ID!): BothReview
+  bothUserById(id: ID!): BothUser @lookup @internal
 }
 
 """A type from another subgraph that is both referenced and extended."""

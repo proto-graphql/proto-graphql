@@ -114,7 +114,7 @@ service BatchKeyUnsupportedEnumService {
   rpc Resolve(BatchEnumKeyRequest) returns (NamedBatchResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "keys" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
@@ -123,7 +123,7 @@ service BatchKeyUnsupportedMessageService {
   rpc Resolve(BatchMessageKeyRequest) returns (NamedBatchResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "keys" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
@@ -157,7 +157,7 @@ service BatchEntityIgnoredTypeService {
   rpc Resolve(KeyRequest) returns (IgnoredEntityBatchResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
@@ -200,7 +200,7 @@ service ObjectBatchEntityIgnoredService {
   }
 }
 
-message EntityResolverRequest {
+message LookupRequest {
   repeated string ids = 1;
 }
 
@@ -208,32 +208,32 @@ message ResolverEntityResponse {
   repeated NamedEntity items = 1;
 }
 
-message IgnoredEntityResolverRequest {
+message IgnoredLookupRequest {
   option (graphql.object_type).ignore = true;
 
   repeated string ids = 1;
 }
 
-message IgnoredEntityResolverResponse {
+message IgnoredLookupResponse {
   option (graphql.object_type).ignore = true;
 
   repeated NamedEntity items = 1;
 }
 
-service EntityResolverIgnoredRequestService {
-  rpc Resolve(IgnoredEntityResolverRequest) returns (ResolverEntityResponse) {
+service LookupIgnoredRequestService {
+  rpc Resolve(IgnoredLookupRequest) returns (ResolverEntityResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
 
-service EntityResolverIgnoredResponseService {
-  rpc Resolve(EntityResolverRequest) returns (IgnoredEntityResolverResponse) {
+service LookupIgnoredResponseService {
+  rpc Resolve(LookupRequest) returns (IgnoredLookupResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
@@ -246,14 +246,14 @@ message IgnoredEntityFieldResponse {
   repeated NamedEntity items = 1 [(graphql.field).ignore = true];
 }
 
-service EntityResolverIgnoredFieldService {
+service LookupIgnoredFieldService {
   rpc Get(EmptyRequest) returns (EntityResponse) {
     option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "entity", response_field: "entity" }] };
   }
-  rpc Resolve(EntityResolverRequest) returns (IgnoredEntityFieldResponse) {
+  rpc Resolve(LookupRequest) returns (IgnoredEntityFieldResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }

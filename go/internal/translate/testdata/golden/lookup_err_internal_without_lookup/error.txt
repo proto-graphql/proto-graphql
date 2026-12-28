@@ -1,0 +1,1 @@
+translate.testdata.lookuperrors.LookupInternalWithoutLookupService.Get: (graphql.rpc).resolvers.federation.internal requires federation.lookup = true on the same resolver; set federation.lookup = true or remove federation.internal

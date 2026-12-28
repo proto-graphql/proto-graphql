@@ -10,7 +10,7 @@ import (
 
 // NogoServiceSubgraph is the GraphQL subgraph of the nogo.v1.NogoService service.
 var NogoServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "nogo.v1.NogoService",
   "query": [
     {

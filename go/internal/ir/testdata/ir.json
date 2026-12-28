@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "service": "reviews.v1.ReviewService",
   "query": [
     {
@@ -21,10 +21,35 @@
           "requestField": 1
         }
       ],
+      "lookup": true,
       "source": {
         "rpc": {
           "procedure": "/reviews.v1.ReviewService/GetReview",
           "responseField": 1
+        }
+      }
+    },
+    {
+      "name": "userById",
+      "type": {
+        "name": "User",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
         }
       }
     },
@@ -195,16 +220,8 @@
       "key": [
         "id"
       ],
-      "resolvable": true,
-      "shareable": true,
-      "entityResolver": {
-        "procedure": "/reviews.v1.ReviewService/BatchGetReviews",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1
-        }
-      }
+      "lookup": "review",
+      "shareable": true
     },
     {
       "name": "User",
@@ -223,7 +240,7 @@
       "key": [
         "id"
       ],
-      "resolvable": true
+      "lookup": "userById"
     },
     {
       "name": "Empty",

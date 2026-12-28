@@ -1,6 +1,32 @@
 {
-  "version": 1,
+  "version": 2,
   "service": "translate.testdata.federation.GroupParentReviewService",
+  "query": [
+    {
+      "name": "groupParentUserById",
+      "type": {
+        "name": "GroupParentUser",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
+        }
+      }
+    }
+  ],
   "objects": [
     {
       "name": "GroupParentReview",
@@ -87,7 +113,7 @@
       "key": [
         "id"
       ],
-      "resolvable": true
+      "lookup": "groupParentUserById"
     }
   ]
 }

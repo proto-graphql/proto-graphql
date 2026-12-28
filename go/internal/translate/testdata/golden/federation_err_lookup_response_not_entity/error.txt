@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.LookupGetResponseNotEntityService.Resolve: a lookup field must return an entity of this service; declare (graphql.object_type).federation.key on message translate.testdata.federationerrors.MissingBatchResponse or return an entity message

@@ -1,0 +1,9 @@
+type Query {
+  entry(id: ID!): Entry @lookup
+}
+
+"""Batch-form lookup with an extra optional request field and a batch limit."""
+type Entry @key(fields: "id") {
+  id: ID!
+  body: String!
+}

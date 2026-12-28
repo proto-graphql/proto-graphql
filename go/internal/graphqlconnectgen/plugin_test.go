@@ -981,8 +981,12 @@ func TestGenerateEntityOnlyService(t *testing.T) {
 	if subgraph == nil {
 		t.Fatalf("WidgetServiceSubgraph not found in %v", sortedSubgraphKeys(embedded))
 	}
-	if len(subgraph.Query) != 0 || len(subgraph.Mutation) != 0 {
-		t.Errorf("query/mutation = %d/%d, want both empty", len(subgraph.Query), len(subgraph.Mutation))
+	if len(subgraph.Query) != 1 || len(subgraph.Mutation) != 0 {
+		t.Errorf("query/mutation = %d/%d, want 1/0", len(subgraph.Query), len(subgraph.Mutation))
+	}
+	queryField := subgraph.Query[0]
+	if queryField.Name != "widget" || !queryField.Lookup || queryField.Source.RPC == nil || queryField.Source.RPC.Batch == nil {
+		t.Errorf("Query field = %+v, want batch lookup widget", queryField)
 	}
 	var widget *ir.Object
 	for _, obj := range subgraph.Objects {
@@ -993,8 +997,8 @@ func TestGenerateEntityOnlyService(t *testing.T) {
 	if widget == nil {
 		t.Fatalf("Widget object missing")
 	}
-	if widget.EntityResolver == nil {
-		t.Errorf("Widget.EntityResolver = nil, want entity resolver")
+	if widget.Lookup != "widget" {
+		t.Errorf("Widget.Lookup = %q, want widget", widget.Lookup)
 	}
 }
 

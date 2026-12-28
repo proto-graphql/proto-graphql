@@ -1,6 +1,3 @@
-extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key", "@shareable"])
-
 """
 A documented thing.
 Spans two lines.
@@ -24,7 +21,7 @@ type Thing @key(fields: "id") @shareable {
 }
 
 """Defined by another subgraph."""
-type External @key(fields: "id", resolvable: false) {
+type External @key(fields: "id") {
   id: ID!
 }
 

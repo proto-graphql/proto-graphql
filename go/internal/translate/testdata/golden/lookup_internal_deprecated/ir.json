@@ -1,0 +1,69 @@
+{
+  "version": 2,
+  "service": "translate.testdata.lookuprules.ArchivedItemService",
+  "query": [
+    {
+      "name": "archivedItem",
+      "deprecationReason": "translate.testdata.lookuprules.ArchivedItemService.GetArchivedItem is mark as deprecated in a *.proto file.",
+      "type": {
+        "name": "ArchivedItem",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookuprules.ArchivedItemService/GetArchivedItem"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "ArchivedItem",
+      "description": "Deprecated internal lookup.",
+      "message": "translate.testdata.lookuprules.ArchivedItem",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "title",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "archivedItem"
+    }
+  ]
+}

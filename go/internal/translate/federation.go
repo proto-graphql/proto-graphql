@@ -18,9 +18,11 @@ type entityKeyInfo struct {
 	gqlName  string
 }
 
-type entityResolverInfo struct {
-	procedure string
-	batch     ir.Batch
+type lookupTarget struct {
+	message protoreflect.MessageDescriptor
+	obj     *ir.Object
+	keyName string
+	keyType ir.TypeRef
 }
 
 type referenceInfo struct {
@@ -42,10 +44,10 @@ type keyDecl struct {
 }
 
 type otherSubgraphObject struct {
-	name       string
-	obj        *ir.Object
-	decls      []keyDecl
-	resolvable bool
+	name     string
+	obj      *ir.Object
+	decls    []keyDecl
+	extended bool
 }
 
 func validProtoFullName(name string) bool {
@@ -162,16 +164,9 @@ func (t *Translator) applyObjectFederation(md protoreflect.MessageDescriptor, ob
 	full := string(md.FullName())
 	if ek := t.entityKey(md); ek.valid {
 		obj.Key = []string{ek.gqlName}
-		obj.Resolvable = true
 	}
 	if t.objectTypeOptions(md).GetFederation().GetShareable() || t.shareableOptions[full] {
 		obj.Shareable = true
-	}
-	if info := t.entityResolvers[full]; info != nil {
-		obj.EntityResolver = &ir.EntityResolver{
-			Procedure: info.procedure,
-			Batch:     info.batch,
-		}
 	}
 }
 
@@ -283,8 +278,8 @@ func (t *Translator) resolvePendingReferences() {
 				t.addError(fieldFull, "%s: reference target type %q is not a federation entity in this service; add (graphql.object_type).federation.key to the entity message, or point the reference at a type from another subgraph", fieldFull, typeName)
 				continue
 			}
-			if t.service != "" && obj.EntityResolver == nil {
-				// Missing or invalid entity resolvers are reported by the
+			if t.service != "" && !t.lookupClaimed[obj.Message] {
+				// Missing or invalid lookup fields are reported by the
 				// entity/service check or by the RPC's own errors.
 				continue
 			}
@@ -453,7 +448,6 @@ func (t *Translator) finalizeOtherObjects() {
 		}
 		keyType := decls[0].typ
 		ot.obj.Key = []string{keyName}
-		ot.obj.Resolvable = ot.resolvable
 		ot.obj.Shareable = false
 		ot.obj.Fields = []*ir.Field{{
 			Name:   keyName,
@@ -554,103 +548,108 @@ func batchEntityMessage(response protoreflect.MessageDescriptor, entityField str
 	return ef.Message()
 }
 
-func (t *Translator) addEntityRoot(md protoreflect.MessageDescriptor) {
-	full := string(md.FullName())
-	if t.entityRootSeen[full] {
-		return
+func translateObjectField(o *ir.Object, name string) *ir.Field {
+	for _, f := range o.Fields {
+		if f.Name == name {
+			return f
+		}
 	}
-	t.entityRootSeen[full] = true
-	t.entityRoots = append(t.entityRoots, md)
+	return nil
 }
 
-func (t *Translator) collectEntityResolver(md protoreflect.MethodDescriptor, rpcOpts *graphqlpb.GraphqlRpcOptions) {
-	ref := string(md.FullName())
-	if t.objectTypeOptions(md.Input()).GetSquashUnion() {
-		t.squashOneof(md.Input())
+func formatTypeRef(t ir.TypeRef) string {
+	name := t.Name
+	if t.List {
+		name = "[" + name + "!]"
 	}
-	b := rpcOpts.GetBatch()
-	if b == nil {
-		t.addError(ref, "%s: (graphql.rpc).federation.entity_resolver requires (graphql.rpc).batch; declare batch with key_field, entity_field, and entity_key", ref)
-		return
+	if !t.Nullable {
+		name += "!"
 	}
-	report := func(format string, args ...any) {
-		t.addError(ref, format, args...)
+	return name
+}
+
+func formatArguments(args []*ir.Argument) string {
+	if len(args) == 0 {
+		return "0 arguments"
 	}
-	if b.GetGroup() {
-		report("%s: an entity resolver RPC cannot use batch.group = true; an entity resolver must return one entity per key; remove group", ref)
+	parts := make([]string, 0, len(args))
+	for _, a := range args {
+		parts = append(parts, a.Name+": "+formatTypeRef(a.Type))
 	}
-	keyFd, entityFd, entityKeyFd := t.validateBatchFields(ref, md.Input(), md.Output(), b, report)
-	var entityMsg protoreflect.MessageDescriptor
-	if entityFd != nil {
-		entityMsg = entityFd.Message()
-		t.addEntityRoot(entityMsg)
-		ek := t.entityKey(entityMsg)
-		if !ek.declared {
-			report("%s: batch.entity_field %q message %s is not a federation entity; declare (graphql.object_type).federation.key on the message or choose an entity message", ref, b.GetEntityField(), entityMsg.FullName())
-		} else if ek.valid && b.GetEntityKey() != "" && b.GetEntityKey() != string(ek.fd.Name()) {
-			report("%s: batch.entity_key %q does not match the federation key field %q of entity message %s; set batch.entity_key to the entity's key field", ref, b.GetEntityKey(), ek.fd.Name(), entityMsg.FullName())
+	return fmt.Sprintf("%d arguments (%s)", len(args), strings.Join(parts, ", "))
+}
+
+// lookupTargetForMessage validates that md is an entity of this service and
+// returns the object type and key field that a lookup of md must match.
+func (t *Translator) lookupTargetForMessage(ref string, md protoreflect.MessageDescriptor) (*lookupTarget, bool) {
+	full := string(md.FullName())
+	ek := t.entityKey(md)
+	if !ek.declared {
+		t.addError(ref, "%s: a lookup field must return an entity of this service; declare (graphql.object_type).federation.key on message %s or return an entity message", ref, full)
+		return nil, false
+	}
+	if !ek.valid {
+		return nil, false
+	}
+	refType, ok := t.AddOutputMessage(md)
+	if !ok {
+		return nil, false
+	}
+	if refType.Kind != ir.KindObject {
+		t.addError(ref, "%s: a lookup field must return a single entity object of this service; message %s becomes a GraphQL %s type %q, not an object type; remove the scalar mapping or squash_union option from the message or return an entity message", ref, full, refType.Kind, refType.Name)
+		return nil, false
+	}
+	obj := t.objects[full]
+	if obj == nil || len(obj.Key) != 1 {
+		return nil, false
+	}
+	keyName := obj.Key[0]
+	keyField := translateObjectField(obj, keyName)
+	if keyField == nil {
+		return nil, false
+	}
+	if keyField.Type.Kind != ir.KindScalar {
+		t.addError(ref, "%s: key field %q of entity type %q must have a scalar type for a lookup argument", ref, keyName, obj.Name)
+		return nil, false
+	}
+	return &lookupTarget{
+		message: md,
+		obj:     obj,
+		keyName: keyName,
+		keyType: ir.TypeRef{Name: keyField.Type.Name, Kind: keyField.Type.Kind},
+	}, true
+}
+
+func (t *Translator) validateLookupArgument(ref string, args []*ir.Argument, target *lookupTarget) bool {
+	if len(args) == 1 {
+		a := args[0]
+		if a.Name == target.keyName && a.Type.Name == target.keyType.Name && a.Type.Kind == target.keyType.Kind && !a.Type.List && !a.Type.Nullable {
+			return true
 		}
-		full := string(entityMsg.FullName())
-		t.entityResolverClaimed[full] = true
-		t.entityResolverDecls[full] = append(t.entityResolverDecls[full], ref)
-	} else if rawMsg := batchEntityMessage(md.Output(), b.GetEntityField()); rawMsg != nil {
-		full := string(rawMsg.FullName())
-		t.entityResolverClaimed[full] = true
-		t.entityResolverDecls[full] = append(t.entityResolverDecls[full], ref)
 	}
-	if keyFd != nil {
-		for i := 0; i < md.Input().Fields().Len(); i++ {
-			fd := md.Input().Fields().Get(i)
-			if fd.Number() == keyFd.Number() {
-				continue
-			}
-			if o := fd.ContainingOneof(); o != nil && !o.IsSynthetic() {
-				continue
-			}
-			if t.isIgnoredInputField(fd) {
-				continue
-			}
-			if t.isRequiredField(fd, inputNullability) && t.deprecationReason(fd) == "" {
-				report("%s: entity resolver request field %s must be nullable in the input because entity resolution cannot set request fields other than batch.key_field %q; make the field optional or remove it", ref, fd.FullName(), b.GetKeyField())
-			}
-		}
-		for i := 0; i < md.Input().Oneofs().Len(); i++ {
-			od := md.Input().Oneofs().Get(i)
-			if !t.oneofExposesInput(od) {
-				continue
-			}
-			if t.isRequiredField(od, inputNullability) && t.deprecationReason(od) == "" {
-				report("%s: entity resolver request field %s must be nullable in the input because entity resolution cannot set request fields other than batch.key_field %q; make the oneof optional or remove it", ref, od.FullName(), b.GetKeyField())
-			}
-		}
-	}
-	if keyFd == nil || entityFd == nil || entityKeyFd == nil || b.GetEntityKey() == "" {
-		return
-	}
-	ek := t.entityKey(entityMsg)
-	if ek == nil || !ek.valid || string(ek.fd.Name()) != b.GetEntityKey() {
+	t.addError(ref, "%s: a lookup field must have exactly one argument named %q of type %s matching key field %q of entity type %q, found %s; set (graphql.field).name = %q on the request field, match (graphql.field).id to the key field, and set (graphql.field).ignore = true on other request fields", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args), target.keyName)
+	return false
+}
+
+func (t *Translator) recordLookupDecl(entityMsg protoreflect.MessageDescriptor, origin string) {
+	if entityMsg == nil {
 		return
 	}
 	full := string(entityMsg.FullName())
-	t.entityResolvers[full] = &entityResolverInfo{
-		procedure: procedureName(md),
-		batch: ir.Batch{
-			KeyField:     int32(keyFd.Number()),
-			EntityField:  int32(entityFd.Number()),
-			EntityKey:    int32(entityKeyFd.Number()),
-			MaxBatchSize: b.GetMaxBatchSize(),
-		},
+	if !t.lookupClaimed[full] {
+		t.lookupClaimed[full] = true
 	}
+	t.lookupDecls[full] = append(t.lookupDecls[full], origin)
 }
 
-func (t *Translator) checkEntityResolverDecls() {
-	names := make([]string, 0, len(t.entityResolverDecls))
-	for name := range t.entityResolverDecls {
+func (t *Translator) checkLookupDecls() {
+	names := make([]string, 0, len(t.lookupDecls))
+	for name := range t.lookupDecls {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, full := range names {
-		decls := t.entityResolverDecls[full]
+		decls := t.lookupDecls[full]
 		if len(decls) < 2 {
 			continue
 		}
@@ -663,22 +662,88 @@ func (t *Translator) checkEntityResolverDecls() {
 		if len(sorted) < 2 {
 			continue
 		}
-		t.addError(full, "%s: entity is resolved by multiple RPCs: %s; keep exactly one (graphql.rpc).federation.entity_resolver RPC per entity", full, strings.Join(sorted, ", "))
+		t.addError(full, "%s: entity has multiple lookup fields: %s; keep exactly one (graphql.rpc).resolvers.federation.lookup field per entity", full, strings.Join(sorted, ", "))
 	}
 }
 
-func (t *Translator) checkEntityCorrespondence() {
+func (t *Translator) checkLookupCorrespondence() {
 	if t.service == "" {
 		return
 	}
 	for _, obj := range t.objects {
-		if obj.Message == "" || len(obj.Key) == 0 || obj.EntityResolver != nil {
+		if obj.Message == "" || len(obj.Key) == 0 {
 			continue
 		}
-		if t.entityResolverClaimed[obj.Message] {
+		if obj.Lookup != "" || t.lookupClaimed[obj.Message] {
 			continue
 		}
-		t.addError(obj.Message, "%s: entity %q is returned by this service but has no entity resolver RPC; only a service with a (graphql.rpc).federation.entity_resolver RPC can return an entity. Add an entity resolver RPC for %q, or replace the entity with an ID field and a reference", obj.Message, obj.Name, obj.Name)
+		t.addError(obj.Message, "%s: entity %q is returned by this service but has no lookup field; add a Query resolver with (graphql.rpc).resolvers.federation.lookup = true returning %q, or replace the entity with an ID field and a reference", obj.Message, obj.Name, obj.Name)
+	}
+}
+
+func (t *Translator) checkQueryPresent() {
+	if t.service == "" || !t.graphqlOptions || len(t.queryFields) > 0 || len(t.errs) > 0 {
+		return
+	}
+	t.addError(t.service, "%s: service has no Query fields; declare at least one resolver with parent: \"Query\" in (graphql.rpc).resolvers", t.service)
+}
+
+func lookupFieldName(typeName, keyName string) string {
+	if typeName == "" || keyName == "" {
+		return ""
+	}
+	return strings.ToLower(typeName[:1]) + typeName[1:] + "By" + strings.ToUpper(keyName[:1]) + keyName[1:]
+}
+
+// addAutoLookups appends the automatic internal lookup of each type from
+// another subgraph that this service adds fields to.
+func (t *Translator) addAutoLookups() {
+	names := make([]string, 0, len(t.otherObjects))
+	for name := range t.otherObjects {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	autoByField := map[string]string{}
+	for _, name := range names {
+		ot := t.otherObjects[name]
+		if !ot.extended || ot.obj == nil || len(ot.obj.Key) != 1 {
+			continue
+		}
+		obj := ot.obj
+		keyName := obj.Key[0]
+		keyField := translateObjectField(obj, keyName)
+		if keyField == nil || keyField.Type.Kind != ir.KindScalar {
+			continue
+		}
+		fieldName := lookupFieldName(obj.Name, keyName)
+		if origin := t.queryOrigins[fieldName]; origin != "" {
+			t.addError(origin, "%s: automatic lookup field %q for type %q conflicts with a Query field declared by %s; set a different (graphql.rpc).resolvers.field on the RPC so the names are unique", origin, fieldName, obj.Name, origin)
+			continue
+		}
+		if prevType := autoByField[fieldName]; prevType != "" {
+			t.addError(obj.Name, "%s: automatic lookup field %q for type %q conflicts with the automatic lookup for type %q; rename one of the types or change their key fields so the lookup names are unique", obj.Name, fieldName, obj.Name, prevType)
+			continue
+		}
+		autoByField[fieldName] = obj.Name
+		obj.Lookup = fieldName
+		t.queryFields = append(t.queryFields, &ir.Field{
+			Name: fieldName,
+			Type: ir.TypeRef{
+				Name:     obj.Name,
+				Kind:     ir.KindObject,
+				Nullable: true,
+			},
+			Args: []*ir.Argument{{
+				Name: keyName,
+				Type: ir.TypeRef{
+					Name: keyField.Type.Name,
+					Kind: keyField.Type.Kind,
+				},
+			}},
+			Lookup:   true,
+			Internal: true,
+			Source:   ir.FieldSource{KeyObject: &ir.KeyObjectSource{Key: keyName}},
+		})
 	}
 }
 
@@ -694,6 +759,6 @@ func (t *Translator) resolveOtherParent(j *resolverJob) (*ir.Object, bool) {
 		return nil, false
 	}
 	ot := t.otherObject(parent)
-	ot.resolvable = true
+	ot.extended = true
 	return ot.obj, true
 }

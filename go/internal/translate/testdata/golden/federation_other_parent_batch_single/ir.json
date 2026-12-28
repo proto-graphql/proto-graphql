@@ -1,6 +1,32 @@
 {
-  "version": 1,
+  "version": 2,
   "service": "translate.testdata.federation.BatchParentReviewService",
+  "query": [
+    {
+      "name": "batchParentUserById",
+      "type": {
+        "name": "BatchParentUser",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
+        }
+      }
+    }
+  ],
   "objects": [
     {
       "name": "BatchParentReview",
@@ -87,7 +113,7 @@
       "key": [
         "id"
       ],
-      "resolvable": true
+      "lookup": "batchParentUserById"
     }
   ]
 }

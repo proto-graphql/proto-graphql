@@ -30,11 +30,27 @@ func fullSubgraph() *ir.Subgraph {
 						RequestField:      1,
 					},
 				},
+				Lookup: true,
 				Source: ir.FieldSource{
 					RPC: &ir.RPCSource{
 						Procedure:     "/reviews.v1.ReviewService/GetReview",
 						ResponseField: 1,
 					},
+				},
+			},
+			{
+				Name: "userById",
+				Type: ir.TypeRef{Name: "User", Kind: ir.KindObject, Nullable: true},
+				Args: []*ir.Argument{
+					{
+						Name: "id",
+						Type: ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+					},
+				},
+				Lookup:   true,
+				Internal: true,
+				Source: ir.FieldSource{
+					KeyObject: &ir.KeyObjectSource{Key: "id"},
 				},
 			},
 			{
@@ -139,17 +155,9 @@ func fullSubgraph() *ir.Subgraph {
 						}},
 					},
 				},
-				Key:        []string{"id"},
-				Resolvable: true,
-				Shareable:  true,
-				EntityResolver: &ir.EntityResolver{
-					Procedure: "/reviews.v1.ReviewService/BatchGetReviews",
-					Batch: ir.Batch{
-						KeyField:    1,
-						EntityField: 1,
-						EntityKey:   1,
-					},
-				},
+				Key:       []string{"id"},
+				Lookup:    "review",
+				Shareable: true,
 			},
 			{
 				Name: "User",
@@ -160,8 +168,8 @@ func fullSubgraph() *ir.Subgraph {
 						Source: ir.FieldSource{Key: &ir.KeySource{}},
 					},
 				},
-				Key:        []string{"id"},
-				Resolvable: true,
+				Key:    []string{"id"},
+				Lookup: "userById",
 			},
 			{
 				Name:        "Empty",
@@ -276,7 +284,7 @@ func TestEncodeKeyOrderAndIndent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Encode() error = %v", err)
 	}
-	if !strings.HasPrefix(encoded, "{\n  \"version\": 1,\n  \"service\": ") {
+	if !strings.HasPrefix(encoded, "{\n  \"version\": 2,\n  \"service\": ") {
 		t.Errorf("Encode() did not start with indented version and service keys:\n%s", encoded)
 	}
 	keys := []string{`"version"`, `"service"`, `"query"`, `"mutation"`, `"objects"`, `"inputs"`, `"enums"`, `"unions"`, `"scalars"`}
@@ -319,7 +327,7 @@ func TestDecodeRejectsUnknownNestedField(t *testing.T) {
 	t.Parallel()
 
 	data := `{
-  "version": 1,
+  "version": 2,
   "service": "reviews.v1.ReviewService",
   "objects": [
     {"name": "Review", "unexpected": true}
@@ -344,7 +352,7 @@ func TestDecodeRejectsVersionMismatch(t *testing.T) {
 func TestDecodeReportsVersionBeforeUnknownField(t *testing.T) {
 	t.Parallel()
 
-	data := `{"version": 2, "service": "reviews.v1.ReviewService", "futureField": true}`
+	data := `{"version": 3, "service": "reviews.v1.ReviewService", "futureField": true}`
 	_, err := ir.Decode(data)
 	if err == nil {
 		t.Fatal("Decode() error = nil, want a version error")
@@ -357,7 +365,7 @@ func TestDecodeReportsVersionBeforeUnknownField(t *testing.T) {
 func TestDecodeRejectsTrailingData(t *testing.T) {
 	t.Parallel()
 
-	data := `{"version": 1, "service": "reviews.v1.ReviewService"} {"version": 1}`
+	data := `{"version": 2, "service": "reviews.v1.ReviewService"} {"version": 2}`
 	if _, err := ir.Decode(data); err == nil {
 		t.Fatal("Decode() error = nil, want an error for trailing data")
 	}

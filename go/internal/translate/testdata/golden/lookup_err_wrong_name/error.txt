@@ -1,0 +1,1 @@
+translate.testdata.lookuperrors.LookupWrongNameService.Get: a lookup field must have exactly one argument named "id" of type ID! matching key field "id" of entity type "LookupItem", found 1 arguments (itemId: ID!); set (graphql.field).name = "id" on the request field, match (graphql.field).id to the key field, and set (graphql.field).ignore = true on other request fields

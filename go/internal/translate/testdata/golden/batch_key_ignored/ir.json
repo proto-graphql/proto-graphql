@@ -1,6 +1,36 @@
 {
-  "version": 1,
+  "version": 2,
   "service": "translate.testdata.batchfields.BatchKeyIgnoredService",
+  "query": [
+    {
+      "name": "resolve",
+      "type": {
+        "name": "BatchItem",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.batchfields.BatchKeyIgnoredService/Resolve",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    }
+  ],
   "objects": [
     {
       "name": "BatchItem",
@@ -22,15 +52,7 @@
       "key": [
         "id"
       ],
-      "resolvable": true,
-      "entityResolver": {
-        "procedure": "/translate.testdata.batchfields.BatchKeyIgnoredService/Resolve",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1
-        }
-      }
+      "lookup": "resolve"
     }
   ]
 }

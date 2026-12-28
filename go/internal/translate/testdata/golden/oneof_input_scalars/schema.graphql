@@ -1,6 +1,3 @@
-extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0")
-
 """Required. disallow not_set."""
 input ScalarMembersChoiceInput @oneOf {
   text: String

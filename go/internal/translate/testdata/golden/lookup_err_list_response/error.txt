@@ -1,0 +1,1 @@
+translate.testdata.lookuperrors.LookupListResponseService.Get: a lookup field must return a single entity, not a list; choose a non-repeated entity field for response_field "items" or remove response_field

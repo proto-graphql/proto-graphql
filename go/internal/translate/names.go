@@ -13,18 +13,15 @@ var (
 	// reservedTypeNames lists GraphQL type names that a generated type cannot
 	// use. The category is included in the error message.
 	reservedTypeNames = map[string]string{
-		"Int":          "built-in scalar",
-		"Float":        "built-in scalar",
-		"String":       "built-in scalar",
-		"Boolean":      "built-in scalar",
-		"ID":           "built-in scalar",
-		"Query":        "root operation type",
-		"Mutation":     "root operation type",
-		"Subscription": "root operation type",
-		"_Any":         "federation reserved name",
-		"_Service":     "federation reserved name",
-		"_Entity":      "federation reserved name",
-		"FieldSet":     "federation reserved name",
+		"Int":               "built-in scalar",
+		"Float":             "built-in scalar",
+		"String":            "built-in scalar",
+		"Boolean":           "built-in scalar",
+		"ID":                "built-in scalar",
+		"Query":             "root operation type",
+		"Mutation":          "root operation type",
+		"Subscription":      "root operation type",
+		"FieldSelectionSet": "federation reserved name",
 	}
 )
 

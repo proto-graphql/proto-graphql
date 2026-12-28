@@ -1,11 +1,9 @@
-extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
-
 type Query {
   """Query.review"""
-  review(id: ID!): Review
+  review(id: ID!): Review @lookup
   """Query.reviewsByUser and User.reviews."""
   reviewsByUser(userId: ID!, pageSize: Int): [Review!]
+  userById(id: ID!): User @lookup @internal
 }
 
 type Mutation {

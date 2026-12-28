@@ -1,0 +1,1 @@
+translate.testdata.lookuperrors.LookupScalarResponseService.Get: a lookup field must return a single entity of this service; response_field "body" on translate.testdata.lookuperrors.ScalarLookupItemResponse is not an entity message; return an entity message or choose an entity field

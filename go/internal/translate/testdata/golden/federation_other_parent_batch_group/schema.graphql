@@ -1,5 +1,6 @@
-extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+type Query {
+  groupParentUserById(id: String!): GroupParentUser @lookup @internal
+}
 
 """Field added to a type from another subgraph with a grouped batch RPC."""
 type GroupParentReview {

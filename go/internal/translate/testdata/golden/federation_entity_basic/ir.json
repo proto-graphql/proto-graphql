@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "service": "translate.testdata.federation.ItemService",
   "query": [
     {
@@ -19,6 +19,7 @@
           "requestField": 1
         }
       ],
+      "lookup": true,
       "source": {
         "rpc": {
           "procedure": "/translate.testdata.federation.ItemService/GetItem",
@@ -30,7 +31,7 @@
   "objects": [
     {
       "name": "Item",
-      "description": "Entity and entity resolver RPC.",
+      "description": "Entity and lookup RPC.",
       "message": "translate.testdata.federation.Item",
       "fields": [
         {
@@ -61,16 +62,7 @@
       "key": [
         "id"
       ],
-      "resolvable": true,
-      "entityResolver": {
-        "procedure": "/translate.testdata.federation.ItemService/BatchGetItems",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1,
-          "maxBatchSize": 100
-        }
-      }
+      "lookup": "item"
     }
   ]
 }

@@ -1,5 +1,6 @@
-extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+type Query {
+  parentUserById(id: ID!): ParentUser @lookup @internal
+}
 
 """Field added to a type from another subgraph (non-batch)."""
 type ParentReview {

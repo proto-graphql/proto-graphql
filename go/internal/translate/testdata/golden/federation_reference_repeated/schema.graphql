@@ -1,6 +1,3 @@
-extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
-
 type Query {
   team: Team
 }
@@ -12,6 +9,6 @@ type Team {
   leads: [TeamMember!]!
 }
 
-type TeamMember @key(fields: "id", resolvable: false) {
+type TeamMember @key(fields: "id") {
   id: ID!
 }

@@ -30,6 +30,7 @@ func appendixA() *ir.Subgraph {
 						RequestField: 1,
 					},
 				},
+				Lookup: true,
 				Source: ir.FieldSource{
 					RPC: &ir.RPCSource{
 						Procedure:     "/reviews.v1.ReviewService/GetReview",
@@ -58,6 +59,19 @@ func appendixA() *ir.Subgraph {
 						ResponseField: 1,
 					},
 				},
+			},
+			{
+				Name: "userById",
+				Type: ir.TypeRef{Name: "User", Kind: ir.KindObject, Nullable: true},
+				Args: []*ir.Argument{
+					{
+						Name: "id",
+						Type: ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+					},
+				},
+				Lookup:   true,
+				Internal: true,
+				Source:   ir.FieldSource{KeyObject: &ir.KeyObjectSource{Key: "id"}},
 			},
 		},
 		Mutation: []*ir.Field{
@@ -102,16 +116,8 @@ func appendixA() *ir.Subgraph {
 						}},
 					},
 				},
-				Key:        []string{"id"},
-				Resolvable: true,
-				EntityResolver: &ir.EntityResolver{
-					Procedure: "/reviews.v1.ReviewService/BatchGetReviews",
-					Batch: ir.Batch{
-						KeyField:    1,
-						EntityField: 1,
-						EntityKey:   1,
-					},
-				},
+				Key:    []string{"id"},
+				Lookup: "review",
 			},
 			{
 				Name: "User",
@@ -142,8 +148,8 @@ func appendixA() *ir.Subgraph {
 						},
 					},
 				},
-				Key:        []string{"id"},
-				Resolvable: true,
+				Key:    []string{"id"},
+				Lookup: "userById",
 			},
 			{
 				Name:    "CreateReviewResponse",
@@ -236,9 +242,8 @@ func features() *ir.Subgraph {
 						Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 7}},
 					},
 				},
-				Key:        []string{"id"},
-				Resolvable: true,
-				Shareable:  true,
+				Key:       []string{"id"},
+				Shareable: true,
 			},
 			{
 				Name:        "External",
@@ -765,10 +770,7 @@ func TestPrintOneOfInput(t *testing.T) {
 		{Name: "b", Type: ir.TypeRef{Name: "BInput", Kind: ir.KindInput, Nullable: true}, Number: 3},
 	}
 	got := sdl.Print(s)
-	want := `extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0")
-
-input ParentInput {
+	want := `input ParentInput {
   normal: String!
   requiredOneof: ParentRequiredOneofInput!
 }

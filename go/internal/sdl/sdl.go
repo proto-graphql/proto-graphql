@@ -10,10 +10,10 @@ import (
 )
 
 // Print returns the GraphQL SDL for the subgraph schema described by s.
-// Federation definitions added by the runtime (_Any, _Service, _Entity,
-// _service, and _entities) are not part of the printed schema.
+// The federation directive definitions and the FieldSelectionSet scalar are
+// not printed; the composition tool provides them.
 func Print(s *ir.Subgraph) string {
-	defs := []string{federationLink(s)}
+	var defs []string
 	if len(s.Query) > 0 {
 		defs = append(defs, printRootType("Query", s.Query))
 	}
@@ -38,32 +38,6 @@ func Print(s *ir.Subgraph) string {
 	return strings.Join(defs, "\n\n") + "\n"
 }
 
-func federationLink(s *ir.Subgraph) string {
-	var imports []string
-	usesKey := false
-	usesShareable := false
-	for _, o := range s.Objects {
-		if len(o.Key) > 0 {
-			usesKey = true
-		}
-		if o.Shareable {
-			usesShareable = true
-		}
-	}
-	if usesKey {
-		imports = append(imports, `"@key"`)
-	}
-	if usesShareable {
-		imports = append(imports, `"@shareable"`)
-	}
-	link := `extend schema` + "\n" +
-		`  @link(url: "https://specs.apollo.dev/federation/v2.0"`
-	if len(imports) > 0 {
-		link += ", import: [" + strings.Join(imports, ", ") + "]"
-	}
-	return link + ")"
-}
-
 func printRootType(name string, fields []*ir.Field) string {
 	var b strings.Builder
 	b.WriteString("type ")
@@ -80,9 +54,6 @@ func printObject(o *ir.Object) string {
 	if len(o.Key) > 0 {
 		b.WriteString(" @key(fields: ")
 		b.WriteString(quote(strings.Join(o.Key, " ")))
-		if !o.Resolvable {
-			b.WriteString(", resolvable: false")
-		}
 		b.WriteByte(')')
 	}
 	if o.Shareable {
@@ -194,6 +165,12 @@ func writeField(b *strings.Builder, f *ir.Field, indent string) {
 	}
 	b.WriteString(": ")
 	b.WriteString(typeRef(f.Type))
+	if f.Lookup {
+		b.WriteString(" @lookup")
+	}
+	if f.Internal {
+		b.WriteString(" @internal")
+	}
 	writeDeprecated(b, f.DeprecationReason)
 }
 
