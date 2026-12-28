@@ -37,7 +37,9 @@ jobs:
           breaking: ${{ !contains(github.event.pull_request.labels.*.name, 'buf skip breaking') }}
           push: false
           pr_comment: false
-          breaking_against: "https://github.com/${{ github.repository }}.git#branch=${{ github.base_ref }}"
+          # `github.base_ref` is the base of the whole stack for stacked pull
+          # requests, not the branch this pull request targets.
+          breaking_against: "https://github.com/${{ github.repository }}.git#branch=${{ github.event.pull_request.base.ref }}"
 
   # NOTE:
   # Must run unconditionally for the same reason as `status-check` in ci.yml.
