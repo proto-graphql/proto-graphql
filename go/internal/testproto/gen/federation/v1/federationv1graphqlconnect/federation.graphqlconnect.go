@@ -10,7 +10,7 @@ import (
 
 // FederationServiceSubgraph is the GraphQL subgraph of the federation.v1.FederationService service.
 var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "federation.v1.FederationService",
   "query": [
     {
@@ -30,6 +30,7 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "requestField": 1
         }
       ],
+      "lookup": true,
       "source": {
         "rpc": {
           "procedure": "/federation.v1.FederationService/GetReview",
@@ -99,6 +100,87 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "responseField": 1
         }
       }
+    },
+    {
+      "name": "product",
+      "type": {
+        "name": "Product",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/federation.v1.FederationService/BatchGetProducts",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1,
+            "maxBatchSize": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "bigItem",
+      "type": {
+        "name": "BigItem",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/federation.v1.FederationService/BatchGetBigItems",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "userById",
+      "type": {
+        "name": "User",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
+        }
+      }
     }
   ],
   "objects": [
@@ -134,15 +216,7 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "key": [
         "id"
       ],
-      "resolvable": true,
-      "entityResolver": {
-        "procedure": "/federation.v1.FederationService/BatchGetBigItems",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1
-        }
-      }
+      "lookup": "bigItem"
     },
     {
       "name": "Lead",
@@ -318,16 +392,7 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "key": [
         "id"
       ],
-      "resolvable": true,
-      "entityResolver": {
-        "procedure": "/federation.v1.FederationService/BatchGetProducts",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1,
-          "maxBatchSize": 2
-        }
-      }
+      "lookup": "product"
     },
     {
       "name": "Review",
@@ -596,15 +661,7 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "key": [
         "id"
       ],
-      "resolvable": true,
-      "entityResolver": {
-        "procedure": "/federation.v1.FederationService/BatchGetReviews",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1
-        }
-      }
+      "lookup": "review"
     },
     {
       "name": "Team",
@@ -674,6 +731,35 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "source": {
             "protoField": {
               "number": 5
+            }
+          }
+        },
+        {
+          "name": "leadReview",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 6,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "reviewList",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 7,
+              "key": "id"
             }
           }
         }
@@ -778,7 +864,7 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "key": [
         "id"
       ],
-      "resolvable": true
+      "lookup": "userById"
     }
   ],
   "inputs": [

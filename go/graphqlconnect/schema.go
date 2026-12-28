@@ -2,7 +2,6 @@ package graphqlconnect
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -11,39 +10,23 @@ import (
 	"github.com/proto-graphql/proto-graphql/go/internal/sdl"
 )
 
+// federationSchemaDefinitions declares the federation directives used by the
+// source schema. They are prepended when the SDL is parsed so the printed SDL
+// keeps the shape of a source schema without repeating these definitions.
 const federationSchemaDefinitions = `
-directive @link(url: String!, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
-directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
+directive @key(fields: FieldSelectionSet!) repeatable on OBJECT | INTERFACE
 directive @shareable repeatable on OBJECT | FIELD_DEFINITION
-scalar FieldSet
-scalar link__Import
-enum link__Purpose { SECURITY EXECUTION }
+directive @lookup on FIELD_DEFINITION
+directive @internal on OBJECT | FIELD_DEFINITION
+scalar FieldSelectionSet
 `
 
-func buildSchema(irDoc *ir.Subgraph, entities []*ir.Object) (*ast.Schema, string, error) {
+func buildSchema(irDoc *ir.Subgraph) (*ast.Schema, error) {
 	printed := sdl.Print(irDoc)
-	defs := federationSchemaDefinitions
-	queryFields := []string{"_service: _Service!"}
-	if len(entities) > 0 {
-		names := make([]string, len(entities))
-		for i, o := range entities {
-			names[i] = o.Name
-		}
-		defs += "scalar _Any\nunion _Entity = " + strings.Join(names, " | ") + "\n"
-		queryFields = append(queryFields, "_entities(representations: [_Any!]!): [_Entity]!")
-	}
-	var queryExt string
-	if len(irDoc.Query) == 0 {
-		queryExt = "type Query {\n  " + strings.Join(queryFields, "\n  ") + "\n}"
-	} else {
-		queryExt = "extend type Query {\n  " + strings.Join(queryFields, "\n  ") + "\n}"
-	}
-	source := defs + "\n" + printed + "\n" +
-		queryExt + "\n" +
-		"type _Service {\n  sdl: String!\n}\n"
+	source := federationSchemaDefinitions + "\n" + printed
 	schema, err := gqlparser.LoadSchema(&ast.Source{Name: "subgraph.graphql", Input: source})
 	if err != nil {
-		return nil, "", fmt.Errorf("build GraphQL schema: %w", err)
+		return nil, fmt.Errorf("build GraphQL schema: %w", err)
 	}
-	return schema, printed, nil
+	return schema, nil
 }

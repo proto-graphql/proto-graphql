@@ -24,12 +24,13 @@ import (
 // several RPCs.
 //
 // In addition to Query, Mutation, and proto field resolution, the handler
-// executes federation operations: _entities resolves representations through
-// each entity's resolver RPC or returns key-only values for types from other
-// subgraphs; reference fields resolve entities by key; batch RPC fields on
-// object types group parents at the same field position, including across
-// nested lists, into one call, while non-batch RPC fields call once per parent.
-// All such calls go through server.Call with the same interceptors and error
+// executes federation lookups: lookup fields resolve entities through their
+// RPC, or return key-only values for automatic internal lookups of types from
+// other subgraphs; reference fields resolve entities through the target
+// entity's lookup field; batch RPC fields and BatchGet-form lookups group
+// selections at the same field position, including across nested lists and
+// aliases, into one call, while non-batch RPC fields call once per parent. All
+// such calls go through server.Call with the same interceptors and error
 // handling as root fields.
 //
 // The handler does not limit the size of the HTTP request body; wrap it with

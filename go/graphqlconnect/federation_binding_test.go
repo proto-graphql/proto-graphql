@@ -50,19 +50,15 @@ func TestBindingCopiesProtoValues(t *testing.T) {
 	svc := newTestFederationService()
 	h := buildFederationHandler(t, svc, nil)
 	resp := doGraphQL(t, h, `{
-		_entities(representations: [
-			{__typename: "Review", id: "r1"},
-			{__typename: "Review", id: "r2"},
-			{__typename: "Review", id: "r3"}
-		]) {
-			... on Review { id byColors { id } }
-		}
+		a: review(id: "r1") { id byColors { id } }
+		b: review(id: "r2") { id byColors { id } }
+		c: review(id: "r3") { id byColors { id } }
 	}`, nil, nil)
-	assertJSONData(t, resp, `{"_entities": [
-		{"id": "r1", "byColors": [{"id": "r1"}]},
-		{"id": "r2", "byColors": [{"id": "r2"}]},
-		{"id": "r3", "byColors": [{"id": "r3"}]}
-	]}`)
+	assertJSONData(t, resp, `{
+		"a": {"id": "r1", "byColors": [{"id": "r1"}]},
+		"b": {"id": "r2", "byColors": [{"id": "r2"}]},
+		"c": {"id": "r3", "byColors": [{"id": "r3"}]}
+	}`)
 	svc.mu.Lock()
 	defer svc.mu.Unlock()
 	if len(svc.colorCalls) != 3 {
@@ -169,14 +165,12 @@ func TestCustomScalarKeys(t *testing.T) {
 			"label": "big-max"
 		}}}`)
 		resp = doGraphQL(t, h, `{
-			_entities(representations: [{__typename: "BigItem", id: "18446744073709551615"}]) {
-				... on BigItem { id label }
-			}
+			bigItem(id: "18446744073709551615") { id label }
 		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [{
+		assertJSONData(t, resp, `{"bigItem": {
 			"id": "18446744073709551615",
 			"label": "big-max"
-		}]}`)
+		}}`)
 		svc.mu.Lock()
 		defer svc.mu.Unlock()
 		if len(svc.batchBigItemsCalls) != 2 {
@@ -199,13 +193,11 @@ func TestCustomScalarKeys(t *testing.T) {
 		}
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [{__typename: "Product", id: -3}]) {
-				... on Product { id name }
-			}
+			product(id: -3) { id name }
 			team(id: "t1") { members { product { id name } } }
 		}`, nil, nil)
 		assertJSONData(t, resp, `{
-			"_entities": [{"id": -3, "name": "p-neg"}],
+			"product": {"id": -3, "name": "p-neg"},
 			"team": {"members": [{"product": {"id": -3, "name": "p-neg"}}]}
 		}`)
 		svc.mu.Lock()
@@ -224,6 +216,7 @@ func TestCustomScalarKeys(t *testing.T) {
 func TestNamedScalarEncodeNormalizedForOtherSubgraphBinding(t *testing.T) {
 	doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 	findField(findObject(doc, "User"), "id").Type = ir.TypeRef{Name: "KeyText", Kind: ir.KindScalar}
+	findFieldIn(doc, "query", "userById").Args[0].Type = ir.TypeRef{Name: "KeyText", Kind: ir.KindScalar}
 	doc.Scalars = append(doc.Scalars, "KeyText")
 	opts := append(defaultOptions(), graphqlconnect.WithScalar("KeyText", namedStringKeyCodec{}))
 	svc := newTestFederationService()
@@ -242,26 +235,17 @@ func TestNamedScalarEncodeNormalizedForOtherSubgraphBinding(t *testing.T) {
 	}
 }
 
-func TestOtherSubgraphRepresentationKeyCoercion(t *testing.T) {
+func TestLookupArgumentKeyCoercion(t *testing.T) {
 	t.Run("ID key coerces integer to string", func(t *testing.T) {
 		svc := newTestFederationService()
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "User", id: 43},
-				{__typename: "User", id: 1.5},
-				{__typename: "User", id: "u1"}
-			]) { ... on User { id } }
+			a: userById(id: 43) { id }
+			b: userById(id: "u1") { id }
 		}`, nil, nil)
-		assertJSONDataOnly(t, resp, `{"_entities": [{"id": "43"}, null, {"id": "u1"}]}`)
-		if len(resp.Errors) != 1 {
-			t.Fatalf("errors = %+v, want 1", resp.Errors)
-		}
-		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.1" {
-			t.Fatalf("error path = %s, want _entities.1", got)
-		}
-		if !strings.Contains(resp.Errors[0].Message, "ID") {
-			t.Fatalf("error = %+v, want ID conversion error", resp.Errors[0])
+		assertJSONData(t, resp, `{"a": {"id": "43"}, "b": {"id": "u1"}}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
 		}
 	})
 
@@ -269,6 +253,7 @@ func TestOtherSubgraphRepresentationKeyCoercion(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 		user := findObject(doc, "User")
 		findField(user, "id").Type = ir.TypeRef{Name: "String", Kind: ir.KindScalar}
+		findFieldIn(doc, "query", "userById").Args[0].Type = ir.TypeRef{Name: "String", Kind: ir.KindScalar}
 		fields := user.Fields[:0]
 		for _, f := range user.Fields {
 			if f.Name != "recentReviews" {
@@ -277,18 +262,11 @@ func TestOtherSubgraphRepresentationKeyCoercion(t *testing.T) {
 		}
 		user.Fields = fields
 		h := buildFederationHandlerFromIR(t, doc, newTestFederationService(), defaultOptions()...)
-		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "User", id: 42},
-				{__typename: "User", id: "u1"}
-			]) { ... on User { id } }
-		}`, nil, nil)
-		assertJSONDataOnly(t, resp, `{"_entities": [null, {"id": "u1"}]}`)
-		if len(resp.Errors) != 1 {
-			t.Fatalf("errors = %+v, want 1", resp.Errors)
-		}
-		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.0" {
-			t.Fatalf("error path = %s, want _entities.0", got)
+		resp := doGraphQL(t, h, `query($id: String!) {
+			userById(id: $id) { id }
+		}`, map[string]any{"id": 42}, nil)
+		if resp.HasData || len(resp.Errors) != 1 {
+			t.Fatalf("response = %s, want one variable coercion error", resp.Body)
 		}
 		if !strings.Contains(resp.Errors[0].Message, "String") {
 			t.Fatalf("error = %+v, want String conversion error", resp.Errors[0])
@@ -296,15 +274,13 @@ func TestOtherSubgraphRepresentationKeyCoercion(t *testing.T) {
 	})
 }
 
-func TestEntitiesInlineListWithVariable(t *testing.T) {
+func TestLookupArgumentWithVariable(t *testing.T) {
 	svc := newTestFederationService()
 	h := buildFederationHandler(t, svc, nil)
 	resp := doGraphQL(t, h, `query($id: ID!) {
-		_entities(representations: [{__typename: "Review", id: $id}]) {
-			... on Review { id body }
-		}
+		review(id: $id) { id body }
 	}`, map[string]any{"id": "r1"}, nil)
-	assertJSONData(t, resp, `{"_entities": [{"id": "r1", "body": "b1"}]}`)
+	assertJSONData(t, resp, `{"review": {"id": "r1", "body": "b1"}}`)
 }
 
 func TestOneofArguments(t *testing.T) {

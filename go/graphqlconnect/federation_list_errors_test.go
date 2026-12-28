@@ -148,27 +148,25 @@ func TestLocalParentBatchFieldWithArgsAndUnsetKey(t *testing.T) {
 	svc := newTestFederationService()
 	h := buildFederationHandler(t, svc, nil)
 	resp := doGraphQL(t, h, `{
-		_entities(representations: [
-			{__typename: "Review", id: "r1"},
-			{__typename: "Review", id: "r2"},
-			{__typename: "Review", id: "r3"}
-		]) {
-			... on Review { id reviewsByRegion(limit: 1) { id } }
+		userById(id: "u1") {
+			reviews {
+				id
+				reviewsByRegion(limit: 1) { id }
+			}
 		}
 	}`, nil, nil)
-	assertJSONData(t, resp, `{"_entities": [
-		{"id": "r1", "reviewsByRegion": {"id": "r1"}},
+	assertJSONData(t, resp, `{"userById": {"reviews": [
 		{"id": "r2", "reviewsByRegion": null},
-		{"id": "r3", "reviewsByRegion": {"id": "r3"}}
-	]}`)
+		{"id": "r1", "reviewsByRegion": {"id": "r1"}}
+	]}}`)
 	svc.mu.Lock()
 	defer svc.mu.Unlock()
 	if len(svc.regionCalls) != 1 {
 		t.Fatalf("BatchGetReviewsByRegion calls = %+v, want 1", svc.regionCalls)
 	}
 	call := svc.regionCalls[0]
-	if strings.Join(call.regions, ",") != "us,eu" {
-		t.Fatalf("regions = %v, want us,eu", call.regions)
+	if strings.Join(call.regions, ",") != "us" {
+		t.Fatalf("regions = %v, want us", call.regions)
 	}
 	if call.limit == nil || *call.limit != 1 {
 		t.Fatalf("limit = %v, want 1", call.limit)

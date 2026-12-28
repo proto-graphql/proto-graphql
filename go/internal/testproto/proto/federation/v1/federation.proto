@@ -74,6 +74,14 @@ message Team {
     federation: { reference: { type: "Product", key: "id", name: "requiredProducts" } }
   }];
   Lead lead = 5 [(graphql.field) = { output_nullability: NON_NULL }];
+  string lead_review_id = 6 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "Review", key: "id", name: "leadReview" } }
+  }];
+  repeated string review_ids = 7 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "Review", key: "id", name: "reviewList" } }
+  }];
 }
 
 message Note {
@@ -230,7 +238,12 @@ message CheckLeadResponse {
 service FederationService {
   rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
     option (graphql.rpc) = {
-      resolvers: [{ parent: "Query", field: "review", response_field: "review" }]
+      resolvers: [{
+        parent: "Query"
+        field: "review"
+        response_field: "review"
+        federation: { lookup: true }
+      }]
     };
   }
 
@@ -255,14 +268,17 @@ service FederationService {
   rpc BatchGetReviews(BatchGetReviewsRequest) returns (BatchGetReviewsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "reviews" entity_key: "id" }
-      federation: { entity_resolver: true }
     };
   }
 
   rpc BatchGetProducts(BatchGetProductsRequest) returns (BatchGetProductsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "products" entity_key: "id" max_batch_size: 2 }
-      federation: { entity_resolver: true }
+      resolvers: [{
+        parent: "Query"
+        field: "product"
+        federation: { lookup: true }
+      }]
     };
   }
 
@@ -327,7 +343,11 @@ service FederationService {
   rpc BatchGetBigItems(BatchGetBigItemsRequest) returns (BatchGetBigItemsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{
+        parent: "Query"
+        field: "bigItem"
+        federation: { lookup: true }
+      }]
     };
   }
 

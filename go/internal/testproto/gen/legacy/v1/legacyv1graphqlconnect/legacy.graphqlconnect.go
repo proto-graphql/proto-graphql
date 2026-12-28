@@ -10,7 +10,7 @@ import (
 
 // ItemServiceSubgraph is the GraphQL subgraph of the legacy.v1.ItemService service.
 var ItemServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "legacy.v1.ItemService",
   "query": [
     {

@@ -116,7 +116,7 @@ func TestMountNilArguments(t *testing.T) {
 }
 
 func TestMountIRDecodeErrorAlone(t *testing.T) {
-	bad := graphqlconnect.NewSubgraph(`{"version": 2}`)
+	bad := graphqlconnect.NewSubgraph(`{"version": 1}`)
 	_, err := graphqlconnect.NewHandler(nil, bad, graphqlconnect.WithScalar("String", graphqlconnect.Int64String))
 	if err == nil {
 		t.Fatal("expected decode error")
@@ -420,7 +420,10 @@ func TestMountSchemaBuildError(t *testing.T) {
 func TestMountMultipleErrorsJoined(t *testing.T) {
 	doc := generatedItemsIR(t)
 	findObject(doc, "Item").Key = []string{"id"}
-	findObject(doc, "Item").EntityResolver = &ir.EntityResolver{Procedure: "/items.v1.ItemService/Missing"}
+	findObject(doc, "Item").Lookup = "item"
+	itemField := findFieldIn(doc, "query", "item")
+	itemField.Lookup = true
+	itemField.Source.RPC.Procedure = "/items.v1.ItemService/Missing"
 	opts := []graphqlconnect.Option{
 		graphqlconnect.WithScalar("Byte", graphqlconnect.ByteBase64),
 		graphqlconnect.WithScalar("DateTime", graphqlconnect.DateTimeISO8601),
@@ -867,6 +870,16 @@ func findInputField(in *ir.Input, name string) *ir.InputField {
 		}
 	}
 	return nil
+}
+
+func removeField(fields []*ir.Field, name string) []*ir.Field {
+	out := fields[:0]
+	for _, f := range fields {
+		if f.Name != name {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func findFieldIn(doc *ir.Subgraph, kind, name string) *ir.Field {

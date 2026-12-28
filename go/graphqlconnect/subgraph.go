@@ -13,11 +13,10 @@
 //		graphqlconnect.WithScalar("DateTime", graphqlconnect.DateTimeISO8601),
 //	)
 //
-// The subgraph supports Apollo Federation. It serves _entities for entities
-// with an entity resolver RPC and for types owned by other subgraphs, resolves
-// reference fields and batch RPC fields by key, and executes fields added to
-// types from other subgraphs. The _service field returns the printed subgraph
-// SDL without the federation runtime definitions.
+// The subgraph follows the GraphQL Federation specification. It exposes
+// lookup fields on Query as ordinary fields, resolves reference fields through
+// the entity's lookup field or as key-only values for types from other
+// subgraphs, and executes fields added to types from other subgraphs.
 package graphqlconnect
 
 // Subgraph is the translated definition of one GraphQL subgraph, as embedded

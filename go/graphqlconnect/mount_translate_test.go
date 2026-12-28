@@ -78,6 +78,9 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 		}
 		converted++
 		convertedNames[string(svc.FullName())] = true
+		if len(doc.Query) == 0 && len(doc.Mutation) == 0 && len(doc.Objects) == 0 {
+			continue
+		}
 		encoded, err := ir.Encode(doc)
 		if err != nil {
 			t.Fatalf("%s: encode IR: %v", svc.FullName(), err)
@@ -132,18 +135,18 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 		"translate.testdata.services.DescriptionService",
 		"translate.testdata.services.EmptyMessageService",
 		"translate.testdata.services.EmptyService",
-		"translate.testdata.services.IDBindingService",
 		"translate.testdata.services.IgnoreService",
-		"translate.testdata.services.MutationService",
-		"translate.testdata.services.MutualService",
-		"translate.testdata.services.OneofBindingService",
 		"translate.testdata.services.OneofScalarService",
 		"translate.testdata.services.QueryService",
 		"translate.testdata.services.ReachableService",
 		"translate.testdata.services.UserService",
 		"translate.testdata.oneofinputcycles.OneofInputCycleService",
 		"translate.testdata.oneofinputservices.OneofInputService",
-		"translate.testdata.oneofinputservices.SquashRequestBindingService",
+		"translate.testdata.lookuprules.ArchivedItemService",
+		"translate.testdata.lookuprules.EntryService",
+		"translate.testdata.lookuprules.MultiParentService",
+		"translate.testdata.lookuprules.NoGraphQLOptionsService",
+		"translate.testdata.lookuprules.WidgetGetService",
 	}
 	wantSet := map[string]bool{}
 	for _, name := range wantNames {

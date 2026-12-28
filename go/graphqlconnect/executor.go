@@ -23,10 +23,11 @@ type collectedField struct {
 }
 
 type executor struct {
-	c       *compiled
-	doc     *ast.QueryDocument
-	vars    map[string]any
-	httpReq *http.Request
+	c          *compiled
+	doc        *ast.QueryDocument
+	vars       map[string]any
+	httpReq    *http.Request
+	rootLookup <-chan rootLookupOutcome
 }
 
 type panicWithStack struct {
@@ -139,13 +140,18 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 		panicStack []byte
 		errs       []*graphQLError
 	}
+	lookupChans, fetchWG := ex.startRootBatchLookups(cfs)
 	slots := make([]slot, len(cfs))
 	var wg sync.WaitGroup
 	for i := range cfs {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			sub := &executor{c: ex.c, doc: ex.doc, vars: ex.vars, httpReq: ex.httpReq}
+			var lookupCh <-chan rootLookupOutcome
+			if i < len(lookupChans) {
+				lookupCh = lookupChans[i]
+			}
+			sub := &executor{c: ex.c, doc: ex.doc, vars: ex.vars, httpReq: ex.httpReq, rootLookup: lookupCh}
 			defer func() {
 				if r := recover(); r != nil {
 					slots[i].panicked = true
@@ -162,6 +168,7 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 		}(i)
 	}
 	wg.Wait()
+	fetchWG.Wait()
 	for i := range slots {
 		if !slots[i].panicked {
 			continue
@@ -241,24 +248,6 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 	if name == "__schema" || name == "__type" {
 		return nil, false, []*graphQLError{errAt(path, prefixPath(path, "introspection is not supported"), nil)}
 	}
-	if parent.typeName == "Query" && name == "_service" {
-		tr := ex.fieldTypeRef(astField)
-		c := ex.completeSingle(objectValue{typeName: "_Service"}, tr, false, cf.selection, path)
-		return c.value, c.fatal, c.errors
-	}
-	if parent.typeName == "Query" && name == "_entities" && ex.c.hasEntities {
-		tr := ex.fieldTypeRef(astField)
-		raw, repErrs, ferr := ex.resolveEntities(astField, path)
-		if ferr != nil {
-			errs := append(repErrs, errorsAt(path, ferr)...)
-			if tr.Nullable {
-				return nil, false, errs
-			}
-			return nil, true, errs
-		}
-		c := ex.completeSingle(raw, tr, true, cf.selection, path)
-		return c.value, c.fatal, mergeEntityErrors(repErrs, c.errors)
-	}
 	if parent.typeName == "Query" || parent.typeName == "Mutation" {
 		fields := ex.c.query
 		if parent.typeName == "Mutation" {
@@ -274,6 +263,31 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 			return nil, true, errs
 		}
 		tr := irField.Type
+		if irField.Lookup && irField.Source.RPC != nil && irField.Source.RPC.Batch != nil {
+			if ex.rootLookup == nil {
+				errs := []*graphQLError{errAt(path, prefixPath(path, "batch lookup was not prepared"), nil)}
+				if tr.Nullable {
+					return nil, false, errs
+				}
+				return nil, true, errs
+			}
+			outcome := <-ex.rootLookup
+			if outcome.panicked {
+				if outcome.panicValue == http.ErrAbortHandler {
+					panic(http.ErrAbortHandler)
+				}
+				panic(panicWithStack{value: outcome.panicValue, stack: outcome.panicStack})
+			}
+			if outcome.err != nil {
+				errs := errorsAt(path, outcome.err)
+				if tr.Nullable {
+					return nil, false, errs
+				}
+				return nil, true, errs
+			}
+			c := ex.completeSingle(outcome.raw, tr, false, cf.selection, path)
+			return c.value, c.fatal, c.errors
+		}
 		raw, ferr := ex.resolveRootField(irField, astField, path)
 		if ferr != nil {
 			errs := errorsAt(path, ferr)
@@ -287,39 +301,6 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 	}
 	errs := []*graphQLError{errAt(path, prefixPath(path, fmt.Sprintf("unknown object type %q", parent.typeName)), nil)}
 	return nil, false, errs
-}
-
-// mergeEntityErrors combines representation-level errors with selection
-// errors under _entities in representation order.
-func mergeEntityErrors(repErrs, selErrs []*graphQLError) []*graphQLError {
-	if len(repErrs) == 0 {
-		return selErrs
-	}
-	if len(selErrs) == 0 {
-		return repErrs
-	}
-	index := func(err *graphQLError) int {
-		if err != nil && len(err.Path) >= 2 {
-			if i, ok := err.Path[1].(int); ok {
-				return i
-			}
-		}
-		return -1
-	}
-	out := make([]*graphQLError, 0, len(repErrs)+len(selErrs))
-	i, j := 0, 0
-	for i < len(repErrs) && j < len(selErrs) {
-		if index(repErrs[i]) <= index(selErrs[j]) {
-			out = append(out, repErrs[i])
-			i++
-			continue
-		}
-		out = append(out, selErrs[j])
-		j++
-	}
-	out = append(out, repErrs[i:]...)
-	out = append(out, selErrs[j:]...)
-	return out
 }
 
 func (ex *executor) completeSingle(raw any, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet, path []any) completion {
@@ -1022,7 +1003,7 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 
 func (ex *executor) fieldCallsRPC(typeName string, cf *collectedField) bool {
 	name := cf.field.Name
-	if name == "__typename" || typeName == "_Service" {
+	if name == "__typename" {
 		return false
 	}
 	obj := ex.c.objects[typeName]
@@ -1037,9 +1018,7 @@ func (ex *executor) fieldCallsRPC(typeName string, cf *collectedField) bool {
 		return true
 	}
 	if f.Source.Reference != nil {
-		if target := ex.c.objects[f.Type.Name]; target != nil && target.EntityResolver != nil {
-			return true
-		}
+		return ex.referenceCallsRPC(f.Type.Name)
 	}
 	return false
 }
@@ -1057,18 +1036,6 @@ func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, c
 		tr := ex.fieldTypeRef(astField)
 		for i, p := range parents {
 			results[i].raw = literalValue{v: p.obj.typeName}
-		}
-		return tr, results
-	}
-	if typeName == "_Service" {
-		tr := ex.fieldTypeRef(astField)
-		for i, p := range parents {
-			path := appendPath(p.path, cf.responseKey)
-			if name == "sdl" {
-				results[i].raw = literalValue{v: ex.c.sdl}
-			} else {
-				results[i].err = &fieldError{message: prefixPath(path, fmt.Sprintf("unknown field %q on _Service", name))}
-			}
 		}
 		return tr, results
 	}
@@ -1121,6 +1088,34 @@ func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, c
 }
 
 func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, path []any) (any, *fieldError) {
+	if src := irField.Source.KeyObject; src != nil {
+		args, err := ex.resolveArguments(astField, irField.Args)
+		if err != nil {
+			return nil, &fieldError{message: prefixPath(path, "argument error: "+err.Error())}
+		}
+		if len(irField.Args) != 1 {
+			return nil, &fieldError{message: prefixPath(path, "lookup field must have exactly one argument")}
+		}
+		argDef := irField.Args[0]
+		arg, ok := args[argDef.Name]
+		if !ok || !arg.present || arg.value == nil {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: non-null argument is missing or null", argDef.Name))}
+		}
+		target := ex.c.objects[irField.Type.Name]
+		if target == nil || len(target.Key) != 1 {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("lookup target type %q is not an entity", irField.Type.Name))}
+		}
+		keyName := src.Key
+		keyField := objectFieldIR(target, keyName)
+		if keyField == nil || keyField.Type.Kind != ir.KindScalar {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("key field %q of %s must have a scalar type", keyName, target.Name))}
+		}
+		coerced, err := coerceScalarVariable(keyField.Type.Name, normalizeInputValue(arg.value), pathKey(path))
+		if err != nil {
+			return nil, &fieldError{message: err.Error()}
+		}
+		return objectValue{typeName: irField.Type.Name, keys: map[string]any{keyName: coerced}}, nil
+	}
 	rpc := irField.Source.RPC
 	if rpc == nil {
 		return nil, &fieldError{message: prefixPath(path, "root field has no RPC source")}
@@ -1139,6 +1134,9 @@ func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, pat
 	}
 	resp, ferr := ex.callRPC(irField, req)
 	if ferr != nil {
+		if irField.Lookup && isNotFoundFieldError(ferr) {
+			return nil, nil
+		}
 		return nil, ferr
 	}
 	return ex.readRPCResponse(irField, rpc, resp, path)

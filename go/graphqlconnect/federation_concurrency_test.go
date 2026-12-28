@@ -84,15 +84,15 @@ func TestSiblingRPCFieldsRunConcurrently(t *testing.T) {
 	}}`)
 }
 
-func TestEntityTypeAndChunkRunsConcurrently(t *testing.T) {
-	t.Run("entity types", func(t *testing.T) {
+func TestLookupTypeAndChunkRunsConcurrently(t *testing.T) {
+	t.Run("lookup fields", func(t *testing.T) {
 		svc := newTestFederationService()
 		barrier := newTwoWayBarrier()
-		svc.batchReviewsFunc = func([]string) ([]*federationv1.Review, error) {
+		svc.batchBigItemsFunc = func([]uint64) ([]*federationv1.BigItem, error) {
 			if err := barrier.wait(); err != nil {
 				return nil, err
 			}
-			return []*federationv1.Review{svc.reviews["r1"]}, nil
+			return []*federationv1.BigItem{svc.bigItems[7]}, nil
 		}
 		svc.batchProductsFunc = func([]int32) ([]*federationv1.Product, error) {
 			if err := barrier.wait(); err != nil {
@@ -102,22 +102,16 @@ func TestEntityTypeAndChunkRunsConcurrently(t *testing.T) {
 		}
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Product", id: 1},
-				{__typename: "Review", id: "r1"}
-			]) {
-				__typename
-				... on Product { productId: id name }
-				... on Review { reviewId: id body }
-			}
+			product(id: 1) { id name }
+			bigItem(id: "7") { id label }
 		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"__typename": "Product", "productId": 1, "name": "p-one"},
-			{"__typename": "Review", "reviewId": "r1", "body": "b1"}
-		]}`)
+		assertJSONData(t, resp, `{
+			"product": {"id": 1, "name": "p-one"},
+			"bigItem": {"id": "7", "label": "big-seven"}
+		}`)
 	})
 
-	t.Run("entity chunks", func(t *testing.T) {
+	t.Run("lookup chunks", func(t *testing.T) {
 		svc := newTestFederationService()
 		barrier := newTwoWayBarrier()
 		svc.batchProductsFunc = func(ids []int32) ([]*federationv1.Product, error) {
@@ -134,19 +128,17 @@ func TestEntityTypeAndChunkRunsConcurrently(t *testing.T) {
 		}
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Product", id: 1},
-				{__typename: "Product", id: 2},
-				{__typename: "Product", id: 3},
-				{__typename: "Product", id: 4}
-			]) { ... on Product { id name } }
+			a: product(id: 1) { id name }
+			b: product(id: 2) { id name }
+			c: product(id: 3) { id name }
+			d: product(id: 4) { id name }
 		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"id": 1, "name": "p-one"},
-			{"id": 2, "name": "p-two"},
-			{"id": 3, "name": "p-three"},
-			{"id": 4, "name": "p-four"}
-		]}`)
+		assertJSONData(t, resp, `{
+			"a": {"id": 1, "name": "p-one"},
+			"b": {"id": 2, "name": "p-two"},
+			"c": {"id": 3, "name": "p-three"},
+			"d": {"id": 4, "name": "p-four"}
+		}`)
 	})
 }
 
@@ -201,24 +193,23 @@ func TestConcurrentErrorAndPanicOrder(t *testing.T) {
 		}
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Review", id: "r1"},
-				{__typename: "Review", id: "r2"}
-			]) {
-				... on Review {
-					relatedReviews { id }
-					inRegion { id }
-				}
+			a: review(id: "r1") {
+				relatedReviews { id }
+				inRegion { id }
+			}
+			b: review(id: "r2") {
+				relatedReviews { id }
+				inRegion { id }
 			}
 		}`, nil, nil)
 		if len(resp.Errors) != 4 {
 			t.Fatalf("errors = %+v, want 4", resp.Errors)
 		}
 		wantPaths := []string{
-			"_entities.0.relatedReviews",
-			"_entities.0.inRegion",
-			"_entities.1.relatedReviews",
-			"_entities.1.inRegion",
+			"a.relatedReviews",
+			"a.inRegion",
+			"b.relatedReviews",
+			"b.inRegion",
 		}
 		wantMsgs := []string{"related r1", "region r1", "related r2", "region r2"}
 		for i := range wantPaths {
@@ -254,7 +245,7 @@ func TestConcurrentErrorAndPanicOrder(t *testing.T) {
 }
 
 func TestMaxBatchSizePartialFailures(t *testing.T) {
-	t.Run("entities", func(t *testing.T) {
+	t.Run("lookups", func(t *testing.T) {
 		svc := newTestFederationService()
 		svc.batchProductsFunc = func(ids []int32) ([]*federationv1.Product, error) {
 			for _, id := range ids {
@@ -272,23 +263,21 @@ func TestMaxBatchSizePartialFailures(t *testing.T) {
 		}
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Product", id: 1},
-				{__typename: "Product", id: 2},
-				{__typename: "Product", id: 3},
-				{__typename: "Product", id: 4}
-			]) { ... on Product { productId: id name } }
+			p1: product(id: 1) { id name }
+			p2: product(id: 2) { id name }
+			p3: product(id: 3) { id name }
+			p4: product(id: 4) { id name }
 		}`, nil, nil)
-		assertJSONDataOnly(t, resp, `{"_entities": [
-			{"productId": 1, "name": "p-one"},
-			{"productId": 2, "name": "p-two"},
-			null,
-			null
-		]}`)
+		assertJSONDataOnly(t, resp, `{
+			"p1": {"id": 1, "name": "p-one"},
+			"p2": {"id": 2, "name": "p-two"},
+			"p3": null,
+			"p4": null
+		}`)
 		if len(resp.Errors) != 2 {
 			t.Fatalf("errors = %+v, want 2", resp.Errors)
 		}
-		for i, want := range []string{"_entities.2", "_entities.3"} {
+		for i, want := range []string{"p3", "p4"} {
 			if got := strings.Join(pathStrings(resp.Errors[i].Path), "."); got != want {
 				t.Fatalf("error[%d] path = %s, want %s", i, got, want)
 			}
@@ -364,21 +353,22 @@ func TestMaxBatchSizePartialFailures(t *testing.T) {
 		}
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "User", id: "u1"},
-				{__typename: "User", id: "u2"},
-				{__typename: "User", id: "u3"}
-			]) { ... on User { id featuredReview { id } } }
+			teams { members { user { id featuredReview { id } } } }
 		}`, nil, nil)
-		assertJSONDataOnly(t, resp, `{"_entities": [
-			{"id": "u1", "featuredReview": {"id": "r2"}},
-			{"id": "u2", "featuredReview": {"id": "r4"}},
-			{"id": "u3", "featuredReview": null}
+		assertJSONDataOnly(t, resp, `{"teams": [
+			{"members": [
+				{"user": {"id": "u1", "featuredReview": {"id": "r2"}}},
+				{"user": {"id": "u2", "featuredReview": {"id": "r4"}}}
+			]},
+			{"members": [
+				{"user": {"id": "u1", "featuredReview": {"id": "r2"}}},
+				{"user": {"id": "u3", "featuredReview": null}}
+			]}
 		]}`)
 		if len(resp.Errors) != 1 {
 			t.Fatalf("errors = %+v, want 1", resp.Errors)
 		}
-		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.2.featuredReview" {
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "teams.1.members.1.user.featuredReview" {
 			t.Fatalf("path = %s", got)
 		}
 		if resp.Errors[0].Message != "chunk failed" || resp.Errors[0].Extensions["code"] != "UNAVAILABLE" {
@@ -399,19 +389,17 @@ func TestNonBatchRPCFieldPartialParentError(t *testing.T) {
 	}
 	h := buildFederationHandler(t, svc, nil)
 	resp := doGraphQL(t, h, `{
-		_entities(representations: [
-			{__typename: "User", id: "42"},
-			{__typename: "User", id: "43"}
-		]) { ... on User { recentReviews { id } } }
+		a: userById(id: "42") { recentReviews { id } }
+		b: userById(id: "43") { recentReviews { id } }
 	}`, nil, nil)
-	assertJSONDataOnly(t, resp, `{"_entities": [
-		{"recentReviews": null},
-		{"recentReviews": [{"id": "recent-43"}]}
-	]}`)
+	assertJSONDataOnly(t, resp, `{
+		"a": {"recentReviews": null},
+		"b": {"recentReviews": [{"id": "recent-43"}]}
+	}`)
 	if len(resp.Errors) != 1 {
 		t.Fatalf("errors = %+v, want 1", resp.Errors)
 	}
-	if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.0.recentReviews" {
+	if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "a.recentReviews" {
 		t.Fatalf("path = %s", got)
 	}
 	if resp.Errors[0].Message != "bad user 42" || resp.Errors[0].Extensions["code"] != "INVALID_ARGUMENT" {
@@ -425,40 +413,36 @@ func TestNonBatchRPCFieldPartialParentError(t *testing.T) {
 }
 
 func TestConcurrentPanicOrder(t *testing.T) {
-	t.Run("entity type groups", func(t *testing.T) {
+	t.Run("lookup field groups", func(t *testing.T) {
 		svc := newTestFederationService()
-		svc.batchReviewsFunc = func([]string) ([]*federationv1.Review, error) {
-			panic("review boom")
-		}
 		svc.batchProductsFunc = func([]int32) ([]*federationv1.Product, error) {
 			panic("product boom")
 		}
+		svc.batchBigItemsFunc = func([]uint64) ([]*federationv1.BigItem, error) {
+			panic("big boom")
+		}
 		h := buildFederationHandler(t, svc, nil)
 		recovered := callHandlerRecover(t, h, `{
-			_entities(representations: [
-				{__typename: "Review", id: "r1"},
-				{__typename: "Product", id: 1}
-			]) { __typename }
+			a: product(id: 1) { __typename }
+			b: bigItem(id: "7") { __typename }
 		}`)
 		err, ok := recovered.(error)
-		if !ok || !strings.Contains(err.Error(), "review boom") || strings.Contains(err.Error(), "product boom") || !strings.Contains(err.Error(), "goroutine") {
-			t.Fatalf("recovered = %v, want first representation panic with stack", recovered)
+		if !ok || !strings.Contains(err.Error(), "product boom") || strings.Contains(err.Error(), "big boom") || !strings.Contains(err.Error(), "goroutine") {
+			t.Fatalf("recovered = %v, want first lookup panic with stack", recovered)
 		}
 	})
 
-	t.Run("entity chunks", func(t *testing.T) {
+	t.Run("lookup chunks", func(t *testing.T) {
 		svc := newTestFederationService()
 		svc.batchProductsFunc = func(ids []int32) ([]*federationv1.Product, error) {
 			panic("chunk-" + strconv.Itoa(int(ids[0])))
 		}
 		h := buildFederationHandler(t, svc, nil)
 		recovered := callHandlerRecover(t, h, `{
-			_entities(representations: [
-				{__typename: "Product", id: 1},
-				{__typename: "Product", id: 2},
-				{__typename: "Product", id: 3},
-				{__typename: "Product", id: 4}
-			]) { __typename }
+			a: product(id: 1) { __typename }
+			b: product(id: 2) { __typename }
+			c: product(id: 3) { __typename }
+			d: product(id: 4) { __typename }
 		}`)
 		err, ok := recovered.(error)
 		if !ok || !strings.Contains(err.Error(), "chunk-1") || strings.Contains(err.Error(), "chunk-3") || !strings.Contains(err.Error(), "goroutine") {
@@ -473,11 +457,7 @@ func TestConcurrentPanicOrder(t *testing.T) {
 		}
 		h := buildFederationHandler(t, svc, nil)
 		recovered := callHandlerRecover(t, h, `{
-			_entities(representations: [
-				{__typename: "User", id: "u1"},
-				{__typename: "User", id: "u2"},
-				{__typename: "User", id: "u3"}
-			]) { ... on User { featuredReview { id } } }
+			teams { members { user { id featuredReview { id } } } }
 		}`)
 		err, ok := recovered.(error)
 		if !ok || !strings.Contains(err.Error(), "featured-u1") || strings.Contains(err.Error(), "featured-u3") || !strings.Contains(err.Error(), "goroutine") {
@@ -486,27 +466,35 @@ func TestConcurrentPanicOrder(t *testing.T) {
 	})
 }
 
-func TestEntitiesMixedErrorOrder(t *testing.T) {
+func TestLookupMixedErrorOrder(t *testing.T) {
 	svc := newTestFederationService()
+	svc.getReviewFunc = func(_ context.Context, req *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error) {
+		if req.GetId() == "r1" {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "lookup failed")
+		}
+		return &federationv1.GetReviewResponse{Review: svc.reviews[req.GetId()]}, nil
+	}
 	svc.relatedReviewsFunc = func(context.Context, *federationv1.RelatedReviewsRequest) (*federationv1.RelatedReviewsResponse, error) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "related failed")
 	}
 	h := buildFederationHandler(t, svc, nil)
 	resp := doGraphQL(t, h, `{
-		_entities(representations: [
-			{__typename: "Review", id: "r1"},
-			{__typename: "User"}
-		]) {
-			... on Review { id relatedReviews { id } }
-		}
+		a: review(id: "r1") { id }
+		b: product(id: 1) { id }
+		c: review(id: "r2") { id relatedReviews { id } }
 	}`, nil, nil)
+	assertJSONDataOnly(t, resp, `{
+		"a": null,
+		"b": {"id": 1},
+		"c": {"id": "r2", "relatedReviews": null}
+	}`)
 	if len(resp.Errors) != 2 {
 		t.Fatalf("errors = %+v, want 2", resp.Errors)
 	}
-	if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.0.relatedReviews" {
+	if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "a" {
 		t.Fatalf("first error path = %s", got)
 	}
-	if got := strings.Join(pathStrings(resp.Errors[1].Path), "."); got != "_entities.1" {
+	if got := strings.Join(pathStrings(resp.Errors[1].Path), "."); got != "c.relatedReviews" {
 		t.Fatalf("second error path = %s", got)
 	}
 }

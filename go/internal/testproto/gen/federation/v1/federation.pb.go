@@ -397,6 +397,8 @@ type Team struct {
 	ProductIds         []int32                `protobuf:"varint,3,rep,packed,name=product_ids,json=productIds,proto3" json:"product_ids,omitempty"`
 	RequiredProductIds []int32                `protobuf:"varint,4,rep,packed,name=required_product_ids,json=requiredProductIds,proto3" json:"required_product_ids,omitempty"`
 	Lead               *Lead                  `protobuf:"bytes,5,opt,name=lead,proto3" json:"lead,omitempty"`
+	LeadReviewId       string                 `protobuf:"bytes,6,opt,name=lead_review_id,json=leadReviewId,proto3" json:"lead_review_id,omitempty"`
+	ReviewIds          []string               `protobuf:"bytes,7,rep,name=review_ids,json=reviewIds,proto3" json:"review_ids,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -462,6 +464,20 @@ func (x *Team) GetRequiredProductIds() []int32 {
 func (x *Team) GetLead() *Lead {
 	if x != nil {
 		return x.Lead
+	}
+	return nil
+}
+
+func (x *Team) GetLeadReviewId() string {
+	if x != nil {
+		return x.LeadReviewId
+	}
+	return ""
+}
+
+func (x *Team) GetReviewIds() []string {
+	if x != nil {
+		return x.ReviewIds
 	}
 	return nil
 }
@@ -2137,7 +2153,7 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\aProduct\x12\x02id\x1a\aproductR\tproductId\"n\n" +
 	"\x04Lead\x124\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x14.federation.v1.ColorB\x06\u0080\x01\x02X\x02R\x06status\x120\n" +
-	"\aproduct\x18\x02 \x01(\v2\x16.federation.v1.ProductR\aproduct\"\xa1\x02\n" +
+	"\aproduct\x18\x02 \x01(\v2\x16.federation.v1.ProductR\aproduct\"\xb0\x03\n" +
 	"\x04Team\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\x12/\n" +
 	"\amembers\x18\x02 \x03(\v2\x15.federation.v1.MemberR\amembers\x12A\n" +
@@ -2148,7 +2164,16 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\x14required_product_ids\x18\x04 \x03(\x05B*\u0080\x01&X\x02\xa2\x01!\n" +
 	"\x1f\n" +
 	"\aProduct\x12\x02id\x1a\x10requiredProductsR\x12requiredProductIds\x12/\n" +
-	"\x04lead\x18\x05 \x01(\v2\x13.federation.v1.LeadB\x06\u0080\x01\x02X\x02R\x04lead\"\\\n" +
+	"\x04lead\x18\x05 \x01(\v2\x13.federation.v1.LeadB\x06\u0080\x01\x02X\x02R\x04lead\x12I\n" +
+	"\x0elead_review_id\x18\x06 \x01(\tB#\u0080\x01\x1f \x01\xa2\x01\x1a\n" +
+	"\x18\n" +
+	"\x06Review\x12\x02id\x1a\n" +
+	"leadReviewR\fleadReviewId\x12B\n" +
+	"\n" +
+	"review_ids\x18\a \x03(\tB#\u0080\x01\x1f \x01\xa2\x01\x1a\n" +
+	"\x18\n" +
+	"\x06Review\x12\x02id\x1a\n" +
+	"reviewListR\treviewIds\"\\\n" +
 	"\x04Note\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\x12<\n" +
 	"\tauthor_id\x18\x02 \x01(\tB\x1f\u0080\x01\x1b \x01X\x02\xa2\x01\x14\n" +
@@ -2239,20 +2264,21 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\tCOLOR_RED\x10\x01\x12\x16\n" +
 	"\n" +
 	"COLOR_BLUE\x10\x02\x1a\x06\u0080\x01\x02\b\x01\x12\x0f\n" +
-	"\vCOLOR_GREEN\x10\x032\xf2\x13\n" +
-	"\x11FederationService\x12m\n" +
-	"\tGetReview\x12\x1f.federation.v1.GetReviewRequest\x1a .federation.v1.GetReviewResponse\"\x1d\u0080\x01\x192\x17\n" +
-	"\x05Query\x12\x06review\"\x06review\x12c\n" +
+	"\vCOLOR_GREEN\x10\x032\x97\x14\n" +
+	"\x11FederationService\x12q\n" +
+	"\tGetReview\x12\x1f.federation.v1.GetReviewRequest\x1a .federation.v1.GetReviewResponse\"!\u0080\x01\x1d2\x1b\n" +
+	"\x05Query\x12\x06review\"\x06review*\x02\b\x01\x12c\n" +
 	"\aGetTeam\x12\x1d.federation.v1.GetTeamRequest\x1a\x1e.federation.v1.GetTeamResponse\"\x19\u0080\x01\x152\x13\n" +
 	"\x05Query\x12\x04team\"\x04team\x12c\n" +
 	"\aGetNote\x12\x1d.federation.v1.GetNoteRequest\x1a\x1e.federation.v1.GetNoteResponse\"\x19\u0080\x01\x152\x13\n" +
 	"\x05Query\x12\x04note\"\x04note\x12k\n" +
 	"\tListTeams\x12\x1f.federation.v1.ListTeamsRequest\x1a .federation.v1.ListTeamsResponse\"\x1b\u0080\x01\x172\x15\n" +
-	"\x05Query\x12\x05teams\"\x05teams\x12~\n" +
-	"\x0fBatchGetReviews\x12%.federation.v1.BatchGetReviewsRequest\x1a&.federation.v1.BatchGetReviewsResponse\"\x1c\u0080\x01\x18*\x12\n" +
-	"\x03ids\x12\areviews\x1a\x02idR\x02\b\x01\x12\x84\x01\n" +
-	"\x10BatchGetProducts\x12&.federation.v1.BatchGetProductsRequest\x1a'.federation.v1.BatchGetProductsResponse\"\x1f\u0080\x01\x1b*\x15\n" +
-	"\x03ids\x12\bproducts\x1a\x02id(\x02R\x02\b\x01\x12\xb5\x01\n" +
+	"\x05Query\x12\x05teams\"\x05teams\x12z\n" +
+	"\x0fBatchGetReviews\x12%.federation.v1.BatchGetReviewsRequest\x1a&.federation.v1.BatchGetReviewsResponse\"\x18\u0080\x01\x14*\x12\n" +
+	"\x03ids\x12\areviews\x1a\x02id\x12\x96\x01\n" +
+	"\x10BatchGetProducts\x12&.federation.v1.BatchGetProductsRequest\x1a'.federation.v1.BatchGetProductsResponse\"1\u0080\x01-*\x15\n" +
+	"\x03ids\x12\bproducts\x1a\x02id(\x022\x14\n" +
+	"\x05Query\x12\aproduct*\x02\b\x01\x12\xb5\x01\n" +
 	"\x13BatchGetUserReviews\x12).federation.v1.BatchGetUserReviewsRequest\x1a*.federation.v1.BatchGetUserReviewsResponse\"G\u0080\x01C* \n" +
 	"\buser_ids\x12\areviews\x1a\tauthor_id \x012\x1f\n" +
 	"\x04User\x12\areviews\x1a\x0e\n" +
@@ -2270,9 +2296,10 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\x13ListReviewsInRegion\x12%.federation.v1.ReviewsInRegionRequest\x1a&.federation.v1.ReviewsInRegionResponse\"D\u0080\x01@2>\n" +
 	"\x06Review\x12\binRegion\x1a\x0f\n" +
 	"\treview_id\x12\x02id\x1a\x10\n" +
-	"\x06region\x12\x06region\"\areviews\x12\x7f\n" +
-	"\x10BatchGetBigItems\x12&.federation.v1.BatchGetBigItemsRequest\x1a'.federation.v1.BatchGetBigItemsResponse\"\x1a\u0080\x01\x16*\x10\n" +
-	"\x03ids\x12\x05items\x1a\x02idR\x02\b\x01\x12\xbf\x01\n" +
+	"\x06region\x12\x06region\"\areviews\x12\x91\x01\n" +
+	"\x10BatchGetBigItems\x12&.federation.v1.BatchGetBigItemsRequest\x1a'.federation.v1.BatchGetBigItemsResponse\",\u0080\x01(*\x10\n" +
+	"\x03ids\x12\x05items\x1a\x02id2\x14\n" +
+	"\x05Query\x12\abigItem*\x02\b\x01\x12\xbf\x01\n" +
 	"\x12ListReviewsByColor\x12(.federation.v1.ListReviewsByColorRequest\x1a).federation.v1.ListReviewsByColorResponse\"T\u0080\x01P2N\n" +
 	"\x06Review\x12\bbyColors\x1a\x0f\n" +
 	"\treview_id\x12\x02id\x1a\x0e\n" +

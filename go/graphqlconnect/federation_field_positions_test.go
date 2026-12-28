@@ -148,19 +148,17 @@ func TestNonBatchRPCFieldErrorsFollowParentOrder(t *testing.T) {
 	}
 	h := buildFederationHandler(t, svc, nil)
 	resp := doGraphQL(t, h, `{
-		_entities(representations: [
-			{__typename: "User", id: "42"},
-			{__typename: "User", id: "43"}
-		]) { ... on User { recentReviews { id } } }
+		a: userById(id: "42") { recentReviews { id } }
+		b: userById(id: "43") { recentReviews { id } }
 	}`, nil, nil)
-	assertJSONDataOnly(t, resp, `{"_entities": [
-		{"recentReviews": null},
-		{"recentReviews": null}
-	]}`)
+	assertJSONDataOnly(t, resp, `{
+		"a": {"recentReviews": null},
+		"b": {"recentReviews": null}
+	}`)
 	if len(resp.Errors) != 2 {
 		t.Fatalf("errors = %+v, want 2", resp.Errors)
 	}
-	for i, want := range []string{"_entities.0.recentReviews", "_entities.1.recentReviews"} {
+	for i, want := range []string{"a.recentReviews", "b.recentReviews"} {
 		if got := strings.Join(pathStrings(resp.Errors[i].Path), "."); got != want {
 			t.Fatalf("error[%d] path = %s, want %s", i, got, want)
 		}
