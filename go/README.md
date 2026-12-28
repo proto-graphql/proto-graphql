@@ -162,7 +162,9 @@ source schema to the tool that composes your subgraphs. It uses the federation
 directives `@key`, `@lookup`, `@internal`, and `@shareable` without definitions,
 in the same form as the specification's examples; the composition tool
 provides them. This tool only writes the file: it does not upload the file to a
-registry and does not compose schemas.
+registry and does not compose schemas. Generation fails if two outputs of the
+plugin resolve to the same path, including paths that differ only in case on
+case-insensitive filesystems.
 
 ### 3. Mount it on your server
 
