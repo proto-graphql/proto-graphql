@@ -81,18 +81,6 @@ func (s *reviewService) GetReview(_ context.Context, req *reviewsv1.GetReviewReq
 	return &reviewsv1.GetReviewResponse{Review: s.reviews[req.GetId()]}, nil
 }
 
-func (s *reviewService) BatchGetReviews(_ context.Context, req *reviewsv1.BatchGetReviewsRequest) (*reviewsv1.BatchGetReviewsResponse, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var reviews []*reviewsv1.Review
-	for _, id := range req.GetIds() {
-		if r := s.reviews[id]; r != nil {
-			reviews = append(reviews, r)
-		}
-	}
-	return &reviewsv1.BatchGetReviewsResponse{Reviews: reviews}, nil
-}
-
 func (s *reviewService) CreateReview(_ context.Context, req *reviewsv1.CreateReviewRequest) (*reviewsv1.CreateReviewResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

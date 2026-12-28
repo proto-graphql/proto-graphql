@@ -171,94 +171,6 @@ func (x *GetReviewResponse) GetReview() *Review {
 	return nil
 }
 
-type BatchGetReviewsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ids           []string               `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *BatchGetReviewsRequest) Reset() {
-	*x = BatchGetReviewsRequest{}
-	mi := &file_reviews_v1_reviews_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *BatchGetReviewsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*BatchGetReviewsRequest) ProtoMessage() {}
-
-func (x *BatchGetReviewsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reviews_v1_reviews_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use BatchGetReviewsRequest.ProtoReflect.Descriptor instead.
-func (*BatchGetReviewsRequest) Descriptor() ([]byte, []int) {
-	return file_reviews_v1_reviews_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *BatchGetReviewsRequest) GetIds() []string {
-	if x != nil {
-		return x.Ids
-	}
-	return nil
-}
-
-type BatchGetReviewsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Reviews       []*Review              `protobuf:"bytes,1,rep,name=reviews,proto3" json:"reviews,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *BatchGetReviewsResponse) Reset() {
-	*x = BatchGetReviewsResponse{}
-	mi := &file_reviews_v1_reviews_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *BatchGetReviewsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*BatchGetReviewsResponse) ProtoMessage() {}
-
-func (x *BatchGetReviewsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reviews_v1_reviews_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use BatchGetReviewsResponse.ProtoReflect.Descriptor instead.
-func (*BatchGetReviewsResponse) Descriptor() ([]byte, []int) {
-	return file_reviews_v1_reviews_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *BatchGetReviewsResponse) GetReviews() []*Review {
-	if x != nil {
-		return x.Reviews
-	}
-	return nil
-}
-
 type CreateReviewRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Body          string                 `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`
@@ -269,7 +181,7 @@ type CreateReviewRequest struct {
 
 func (x *CreateReviewRequest) Reset() {
 	*x = CreateReviewRequest{}
-	mi := &file_reviews_v1_reviews_proto_msgTypes[5]
+	mi := &file_reviews_v1_reviews_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -281,7 +193,7 @@ func (x *CreateReviewRequest) String() string {
 func (*CreateReviewRequest) ProtoMessage() {}
 
 func (x *CreateReviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reviews_v1_reviews_proto_msgTypes[5]
+	mi := &file_reviews_v1_reviews_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -294,7 +206,7 @@ func (x *CreateReviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateReviewRequest.ProtoReflect.Descriptor instead.
 func (*CreateReviewRequest) Descriptor() ([]byte, []int) {
-	return file_reviews_v1_reviews_proto_rawDescGZIP(), []int{5}
+	return file_reviews_v1_reviews_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CreateReviewRequest) GetBody() string {
@@ -320,7 +232,7 @@ type CreateReviewResponse struct {
 
 func (x *CreateReviewResponse) Reset() {
 	*x = CreateReviewResponse{}
-	mi := &file_reviews_v1_reviews_proto_msgTypes[6]
+	mi := &file_reviews_v1_reviews_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -332,7 +244,7 @@ func (x *CreateReviewResponse) String() string {
 func (*CreateReviewResponse) ProtoMessage() {}
 
 func (x *CreateReviewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reviews_v1_reviews_proto_msgTypes[6]
+	mi := &file_reviews_v1_reviews_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -345,7 +257,7 @@ func (x *CreateReviewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateReviewResponse.ProtoReflect.Descriptor instead.
 func (*CreateReviewResponse) Descriptor() ([]byte, []int) {
-	return file_reviews_v1_reviews_proto_rawDescGZIP(), []int{6}
+	return file_reviews_v1_reviews_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CreateReviewResponse) GetReview() *Review {
@@ -365,7 +277,7 @@ type ListReviewsByUserRequest struct {
 
 func (x *ListReviewsByUserRequest) Reset() {
 	*x = ListReviewsByUserRequest{}
-	mi := &file_reviews_v1_reviews_proto_msgTypes[7]
+	mi := &file_reviews_v1_reviews_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -377,7 +289,7 @@ func (x *ListReviewsByUserRequest) String() string {
 func (*ListReviewsByUserRequest) ProtoMessage() {}
 
 func (x *ListReviewsByUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reviews_v1_reviews_proto_msgTypes[7]
+	mi := &file_reviews_v1_reviews_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -390,7 +302,7 @@ func (x *ListReviewsByUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviewsByUserRequest.ProtoReflect.Descriptor instead.
 func (*ListReviewsByUserRequest) Descriptor() ([]byte, []int) {
-	return file_reviews_v1_reviews_proto_rawDescGZIP(), []int{7}
+	return file_reviews_v1_reviews_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListReviewsByUserRequest) GetUserId() string {
@@ -416,7 +328,7 @@ type ListReviewsByUserResponse struct {
 
 func (x *ListReviewsByUserResponse) Reset() {
 	*x = ListReviewsByUserResponse{}
-	mi := &file_reviews_v1_reviews_proto_msgTypes[8]
+	mi := &file_reviews_v1_reviews_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -428,7 +340,7 @@ func (x *ListReviewsByUserResponse) String() string {
 func (*ListReviewsByUserResponse) ProtoMessage() {}
 
 func (x *ListReviewsByUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reviews_v1_reviews_proto_msgTypes[8]
+	mi := &file_reviews_v1_reviews_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -441,7 +353,7 @@ func (x *ListReviewsByUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviewsByUserResponse.ProtoReflect.Descriptor instead.
 func (*ListReviewsByUserResponse) Descriptor() ([]byte, []int) {
-	return file_reviews_v1_reviews_proto_rawDescGZIP(), []int{8}
+	return file_reviews_v1_reviews_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListReviewsByUserResponse) GetReviews() []*Review {
@@ -468,11 +380,7 @@ const file_reviews_v1_reviews_proto_rawDesc = "" +
 	"\x10GetReviewRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\"?\n" +
 	"\x11GetReviewResponse\x12*\n" +
-	"\x06review\x18\x01 \x01(\v2\x12.reviews.v1.ReviewR\x06review\"*\n" +
-	"\x16BatchGetReviewsRequest\x12\x10\n" +
-	"\x03ids\x18\x01 \x03(\tR\x03ids\"G\n" +
-	"\x17BatchGetReviewsResponse\x12,\n" +
-	"\areviews\x18\x01 \x03(\v2\x12.reviews.v1.ReviewR\areviews\"N\n" +
+	"\x06review\x18\x01 \x01(\v2\x12.reviews.v1.ReviewR\x06review\"N\n" +
 	"\x13CreateReviewRequest\x12\x12\n" +
 	"\x04body\x18\x01 \x01(\tR\x04body\x12#\n" +
 	"\tauthor_id\x18\x02 \x01(\tB\x06\u0080\x01\x02 \x01R\bauthorId\"B\n" +
@@ -484,12 +392,10 @@ const file_reviews_v1_reviews_proto_rawDesc = "" +
 	"\n" +
 	"_page_size\"I\n" +
 	"\x19ListReviewsByUserResponse\x12,\n" +
-	"\areviews\x18\x01 \x03(\v2\x12.reviews.v1.ReviewR\areviews2\x8a\x04\n" +
+	"\areviews\x18\x01 \x03(\v2\x12.reviews.v1.ReviewR\areviews2\x94\x03\n" +
 	"\rReviewService\x12k\n" +
 	"\tGetReview\x12\x1c.reviews.v1.GetReviewRequest\x1a\x1d.reviews.v1.GetReviewResponse\"!\u0080\x01\x1d2\x1b\n" +
-	"\x05Query\x12\x06review\"\x06review*\x02\b\x01\x12t\n" +
-	"\x0fBatchGetReviews\x12\".reviews.v1.BatchGetReviewsRequest\x1a#.reviews.v1.BatchGetReviewsResponse\"\x18\u0080\x01\x14*\x12\n" +
-	"\x03ids\x12\areviews\x1a\x02id\x12c\n" +
+	"\x05Query\x12\x06review\"\x06review*\x02\b\x01\x12c\n" +
 	"\fCreateReview\x12\x1f.reviews.v1.CreateReviewRequest\x1a .reviews.v1.CreateReviewResponse\"\x10\u0080\x01\f2\n" +
 	"\n" +
 	"\bMutation\x12\xb0\x01\n" +
@@ -510,36 +416,31 @@ func file_reviews_v1_reviews_proto_rawDescGZIP() []byte {
 	return file_reviews_v1_reviews_proto_rawDescData
 }
 
-var file_reviews_v1_reviews_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_reviews_v1_reviews_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_reviews_v1_reviews_proto_goTypes = []any{
 	(*Review)(nil),                    // 0: reviews.v1.Review
 	(*GetReviewRequest)(nil),          // 1: reviews.v1.GetReviewRequest
 	(*GetReviewResponse)(nil),         // 2: reviews.v1.GetReviewResponse
-	(*BatchGetReviewsRequest)(nil),    // 3: reviews.v1.BatchGetReviewsRequest
-	(*BatchGetReviewsResponse)(nil),   // 4: reviews.v1.BatchGetReviewsResponse
-	(*CreateReviewRequest)(nil),       // 5: reviews.v1.CreateReviewRequest
-	(*CreateReviewResponse)(nil),      // 6: reviews.v1.CreateReviewResponse
-	(*ListReviewsByUserRequest)(nil),  // 7: reviews.v1.ListReviewsByUserRequest
-	(*ListReviewsByUserResponse)(nil), // 8: reviews.v1.ListReviewsByUserResponse
+	(*CreateReviewRequest)(nil),       // 3: reviews.v1.CreateReviewRequest
+	(*CreateReviewResponse)(nil),      // 4: reviews.v1.CreateReviewResponse
+	(*ListReviewsByUserRequest)(nil),  // 5: reviews.v1.ListReviewsByUserRequest
+	(*ListReviewsByUserResponse)(nil), // 6: reviews.v1.ListReviewsByUserResponse
 }
 var file_reviews_v1_reviews_proto_depIdxs = []int32{
 	0, // 0: reviews.v1.GetReviewResponse.review:type_name -> reviews.v1.Review
-	0, // 1: reviews.v1.BatchGetReviewsResponse.reviews:type_name -> reviews.v1.Review
-	0, // 2: reviews.v1.CreateReviewResponse.review:type_name -> reviews.v1.Review
-	0, // 3: reviews.v1.ListReviewsByUserResponse.reviews:type_name -> reviews.v1.Review
-	1, // 4: reviews.v1.ReviewService.GetReview:input_type -> reviews.v1.GetReviewRequest
-	3, // 5: reviews.v1.ReviewService.BatchGetReviews:input_type -> reviews.v1.BatchGetReviewsRequest
-	5, // 6: reviews.v1.ReviewService.CreateReview:input_type -> reviews.v1.CreateReviewRequest
-	7, // 7: reviews.v1.ReviewService.ListReviewsByUser:input_type -> reviews.v1.ListReviewsByUserRequest
-	2, // 8: reviews.v1.ReviewService.GetReview:output_type -> reviews.v1.GetReviewResponse
-	4, // 9: reviews.v1.ReviewService.BatchGetReviews:output_type -> reviews.v1.BatchGetReviewsResponse
-	6, // 10: reviews.v1.ReviewService.CreateReview:output_type -> reviews.v1.CreateReviewResponse
-	8, // 11: reviews.v1.ReviewService.ListReviewsByUser:output_type -> reviews.v1.ListReviewsByUserResponse
-	8, // [8:12] is the sub-list for method output_type
-	4, // [4:8] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	0, // 1: reviews.v1.CreateReviewResponse.review:type_name -> reviews.v1.Review
+	0, // 2: reviews.v1.ListReviewsByUserResponse.reviews:type_name -> reviews.v1.Review
+	1, // 3: reviews.v1.ReviewService.GetReview:input_type -> reviews.v1.GetReviewRequest
+	3, // 4: reviews.v1.ReviewService.CreateReview:input_type -> reviews.v1.CreateReviewRequest
+	5, // 5: reviews.v1.ReviewService.ListReviewsByUser:input_type -> reviews.v1.ListReviewsByUserRequest
+	2, // 6: reviews.v1.ReviewService.GetReview:output_type -> reviews.v1.GetReviewResponse
+	4, // 7: reviews.v1.ReviewService.CreateReview:output_type -> reviews.v1.CreateReviewResponse
+	6, // 8: reviews.v1.ReviewService.ListReviewsByUser:output_type -> reviews.v1.ListReviewsByUserResponse
+	6, // [6:9] is the sub-list for method output_type
+	3, // [3:6] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_reviews_v1_reviews_proto_init() }
@@ -547,14 +448,14 @@ func file_reviews_v1_reviews_proto_init() {
 	if File_reviews_v1_reviews_proto != nil {
 		return
 	}
-	file_reviews_v1_reviews_proto_msgTypes[7].OneofWrappers = []any{}
+	file_reviews_v1_reviews_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reviews_v1_reviews_proto_rawDesc), len(file_reviews_v1_reviews_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

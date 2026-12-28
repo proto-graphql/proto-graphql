@@ -203,7 +203,10 @@ var ReviewServiceSubgraph = graphqlconnect.NewSubgraph(`{
             "kind": "scalar"
           },
           "source": {
-            "key": {}
+            "key": {
+              "message": "reviews.v1.ListReviewsByUserRequest",
+              "number": 1
+            }
           }
         },
         {
