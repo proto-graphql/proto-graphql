@@ -1,5 +1,6 @@
 // Package graphqlconnectgen implements protoc-gen-graphqlconnect, which embeds
-// the translated IR of each annotated proto service in Go code.
+// the translated IR of each annotated proto service in Go code and writes the
+// source schema SDL of each subgraph to a file next to that code.
 package graphqlconnectgen
 
 import (
