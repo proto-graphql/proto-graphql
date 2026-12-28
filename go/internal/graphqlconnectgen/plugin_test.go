@@ -10,6 +10,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -19,6 +20,8 @@ import (
 	"testing"
 
 	"github.com/bufbuild/protocompile"
+	"github.com/vektah/gqlparser/v2"
+	gqlast "github.com/vektah/gqlparser/v2/ast"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -26,6 +29,7 @@ import (
 	"google.golang.org/protobuf/types/pluginpb"
 
 	"github.com/proto-graphql/proto-graphql/go/internal/ir"
+	"github.com/proto-graphql/proto-graphql/go/internal/sdl"
 	"github.com/proto-graphql/proto-graphql/go/internal/translate"
 )
 
@@ -264,34 +268,49 @@ func TestGenerateGolden(t *testing.T) {
 		wantAbsent  []string
 	}{
 		{
-			name:        "appendix",
-			files:       []string{"reviews/v1/reviews.proto"},
-			wantNames:   []string{"example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go"},
+			name:  "appendix",
+			files: []string{"reviews/v1/reviews.proto"},
+			wantNames: []string{
+				"example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go",
+				"example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql",
+			},
 			wantPresent: []string{"ReviewServiceSubgraph"},
 		},
 		{
 			name:      "appendix_source_relative",
 			files:     []string{"reviews/v1/reviews.proto"},
 			parameter: "paths=source_relative",
-			wantNames: []string{"reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go"},
+			wantNames: []string{
+				"reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go",
+				"reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql",
+			},
 		},
 		{
 			name:      "appendix_module",
 			files:     []string{"reviews/v1/reviews.proto"},
 			parameter: "module=example.com/gen",
-			wantNames: []string{"reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go"},
+			wantNames: []string{
+				"reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go",
+				"reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql",
+			},
 		},
 		{
-			name:        "mixed_services",
-			files:       []string{"mixed/v1/mixed.proto"},
-			wantNames:   []string{"example.com/gen/mixed/v1/mixedv1graphqlconnect/mixed.graphqlconnect.go"},
+			name:  "mixed_services",
+			files: []string{"mixed/v1/mixed.proto"},
+			wantNames: []string{
+				"example.com/gen/mixed/v1/mixedv1graphqlconnect/mixed.graphqlconnect.go",
+				"example.com/gen/mixed/v1/mixedv1graphqlconnect/mixed.v1.MixedService.graphql",
+			},
 			wantPresent: []string{"MixedServiceSubgraph"},
-			wantAbsent:  []string{"PlainServiceSubgraph"},
+			wantAbsent:  []string{"PlainServiceSubgraph", "mixed.v1.PlainService"},
 		},
 		{
-			name:        "imports_only",
-			files:       []string{"imports/v1/imports.proto"},
-			wantNames:   []string{"example.com/gen/imports/v1/importsv1graphqlconnect/imports.graphqlconnect.go"},
+			name:  "imports_only",
+			files: []string{"imports/v1/imports.proto"},
+			wantNames: []string{
+				"example.com/gen/imports/v1/importsv1graphqlconnect/imports.graphqlconnect.go",
+				"example.com/gen/imports/v1/importsv1graphqlconnect/imports.v1.LocalService.graphql",
+			},
 			wantPresent: []string{"LocalServiceSubgraph"},
 			wantAbsent:  []string{"ExternalServiceSubgraph"},
 		},
@@ -303,17 +322,27 @@ func TestGenerateGolden(t *testing.T) {
 				Scalars:   map[string]string{"int64": "BigInt", "custom.v1.Stamp": "Instant"},
 				Shareable: []string{"custom.v1.Money", "custom.v1.Tag"},
 			},
-			wantNames: []string{"example.com/gen/custom/v1/customv1graphqlconnect/custom.graphqlconnect.go"},
+			wantNames: []string{
+				"example.com/gen/custom/v1/customv1graphqlconnect/custom.graphqlconnect.go",
+				"example.com/gen/custom/v1/customv1graphqlconnect/custom.v1.OrderService.graphql",
+			},
 		},
 		{
-			name:      "backticks",
-			files:     []string{"backticks/v1/backticks.proto"},
-			wantNames: []string{"example.com/gen/backticks/v1/backticksv1graphqlconnect/backticks.graphqlconnect.go"},
+			name:  "backticks",
+			files: []string{"backticks/v1/backticks.proto"},
+			wantNames: []string{
+				"example.com/gen/backticks/v1/backticksv1graphqlconnect/backticks.graphqlconnect.go",
+				"example.com/gen/backticks/v1/backticksv1graphqlconnect/backticks.v1.BacktickService.graphql",
+			},
 		},
 		{
-			name:        "multiple_services_one_file",
-			files:       []string{"multiple/v1/multiple.proto"},
-			wantNames:   []string{"example.com/gen/multiple/v1/multiplev1graphqlconnect/multiple.graphqlconnect.go"},
+			name:  "multiple_services_one_file",
+			files: []string{"multiple/v1/multiple.proto"},
+			wantNames: []string{
+				"example.com/gen/multiple/v1/multiplev1graphqlconnect/multiple.graphqlconnect.go",
+				"example.com/gen/multiple/v1/multiplev1graphqlconnect/multiple.v1.AlphaService.graphql",
+				"example.com/gen/multiple/v1/multiplev1graphqlconnect/multiple.v1.BetaService.graphql",
+			},
 			wantPresent: []string{"AlphaServiceSubgraph", "BetaServiceSubgraph"},
 		},
 		{
@@ -321,29 +350,43 @@ func TestGenerateGolden(t *testing.T) {
 			files: []string{"reviews/v1/reviews.proto", "mixed/v1/mixed.proto"},
 			wantNames: []string{
 				"example.com/gen/mixed/v1/mixedv1graphqlconnect/mixed.graphqlconnect.go",
+				"example.com/gen/mixed/v1/mixedv1graphqlconnect/mixed.v1.MixedService.graphql",
 				"example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go",
+				"example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql",
 			},
 		},
 		{
 			name:      "mapped_import_path",
 			files:     []string{"nogo/v1/nogo.proto"},
 			parameter: "Mnogo/v1/nogo.proto=example.com/gen/nogo/mappedv1",
-			wantNames: []string{"example.com/gen/nogo/mappedv1/mappedv1graphqlconnect/nogo.graphqlconnect.go"},
+			wantNames: []string{
+				"example.com/gen/nogo/mappedv1/mappedv1graphqlconnect/nogo.graphqlconnect.go",
+				"example.com/gen/nogo/mappedv1/mappedv1graphqlconnect/nogo.v1.NogoService.graphql",
+			},
 		},
 		{
-			name:      "noname_go_package",
-			files:     []string{"noname/v1/noname.proto"},
-			wantNames: []string{"example.com/gen/noname/v1/v1graphqlconnect/noname.graphqlconnect.go"},
+			name:  "noname_go_package",
+			files: []string{"noname/v1/noname.proto"},
+			wantNames: []string{
+				"example.com/gen/noname/v1/v1graphqlconnect/noname.graphqlconnect.go",
+				"example.com/gen/noname/v1/v1graphqlconnect/noname.v1.NonameService.graphql",
+			},
 		},
 		{
-			name:      "root_proto",
-			files:     []string{"root.proto"},
-			wantNames: []string{"example.com/gen/root/rootv1graphqlconnect/root.graphqlconnect.go"},
+			name:  "root_proto",
+			files: []string{"root.proto"},
+			wantNames: []string{
+				"example.com/gen/root/rootv1graphqlconnect/root.graphqlconnect.go",
+				"example.com/gen/root/rootv1graphqlconnect/root.v1.RootService.graphql",
+			},
 		},
 		{
-			name:        "entity_only",
-			files:       []string{"entity/v1/entity.proto"},
-			wantNames:   []string{"example.com/gen/entity/v1/entityv1graphqlconnect/entity.graphqlconnect.go"},
+			name:  "entity_only",
+			files: []string{"entity/v1/entity.proto"},
+			wantNames: []string{
+				"example.com/gen/entity/v1/entityv1graphqlconnect/entity.graphqlconnect.go",
+				"example.com/gen/entity/v1/entityv1graphqlconnect/entity.v1.WidgetService.graphql",
+			},
 			wantPresent: []string{"WidgetServiceSubgraph"},
 		},
 	}
@@ -365,20 +408,7 @@ func TestGenerateGolden(t *testing.T) {
 			if !reflect.DeepEqual(gotNames, tc.wantNames) {
 				t.Fatalf("output files = %v, want %v", gotNames, tc.wantNames)
 			}
-			for name, content := range files {
-				for _, present := range tc.wantPresent {
-					if !strings.Contains(content, present) {
-						t.Errorf("%s does not contain %q", name, present)
-					}
-				}
-				for _, absent := range tc.wantAbsent {
-					if strings.Contains(content, absent) {
-						t.Errorf("%s contains %q, want absent", name, absent)
-					}
-				}
-				checkGeneratedFile(t, name, content)
-				checkEmbeddedIRMatches(t, set, tc.files, tc.options, content)
-			}
+			checkGeneratedOutputs(t, set, tc.files, tc.options, files, tc.wantPresent, tc.wantAbsent)
 			compareGoldenDir(t, filepath.Join("testdata", "golden", tc.name), files)
 		})
 	}
@@ -407,6 +437,98 @@ func checkGeneratedFile(t *testing.T, name, content string) {
 	}
 	if importPath != string(graphqlconnectImportPath) {
 		t.Errorf("%s: import path = %q, want %q", name, importPath, graphqlconnectImportPath)
+	}
+}
+
+const federationDirectiveDefinitions = `
+directive @key(fields: FieldSelectionSet!) repeatable on OBJECT | INTERFACE
+directive @shareable repeatable on OBJECT | FIELD_DEFINITION
+directive @lookup on FIELD_DEFINITION
+directive @internal on OBJECT | FIELD_DEFINITION
+scalar FieldSelectionSet
+`
+
+func checkGeneratedOutputs(t *testing.T, set *fixtureSet, targetFiles []string, opts translate.Options, files map[string]string, wantPresent, wantAbsent []string) {
+	t.Helper()
+	embeddedByService := map[string]*ir.Subgraph{}
+	serviceDirs := map[string]string{}
+	for name, content := range files {
+		if !strings.HasSuffix(name, ".graphqlconnect.go") {
+			continue
+		}
+		for _, present := range wantPresent {
+			if !strings.Contains(content, present) {
+				t.Errorf("%s does not contain %q", name, present)
+			}
+		}
+		for _, absent := range wantAbsent {
+			if strings.Contains(content, absent) {
+				t.Errorf("%s contains %q, want absent", name, absent)
+			}
+		}
+		checkGeneratedFile(t, name, content)
+		checkEmbeddedIRMatches(t, set, targetFiles, opts, content)
+		for _, subgraph := range embeddedSubgraphs(t, content) {
+			embeddedByService[subgraph.Service] = subgraph
+			serviceDirs[subgraph.Service] = path.Dir(name)
+		}
+	}
+	sdlServices := map[string]bool{}
+	for name, content := range files {
+		if !strings.HasSuffix(name, ".graphql") {
+			continue
+		}
+		service := strings.TrimSuffix(path.Base(name), ".graphql")
+		subgraph := embeddedByService[service]
+		if subgraph == nil {
+			t.Errorf("SDL file %s does not match any embedded service", name)
+			continue
+		}
+		if sdlServices[service] {
+			t.Errorf("multiple SDL files for service %s", service)
+		}
+		sdlServices[service] = true
+		if dir := path.Dir(name); dir != serviceDirs[service] {
+			t.Errorf("SDL file %s directory = %q, want %q (same as the Go file)", name, dir, serviceDirs[service])
+		}
+		svc := set.services[protoreflect.FullName(service)]
+		if svc == nil {
+			t.Fatalf("service %q not found in compiled fixtures", service)
+		}
+		checkGeneratedSDLFile(t, name, content, subgraph, svc.ParentFile().Path())
+	}
+	for service := range embeddedByService {
+		if !sdlServices[service] {
+			t.Errorf("service %s has no SDL file", service)
+		}
+	}
+}
+
+func checkGeneratedSDLFile(t *testing.T, name, content string, subgraph *ir.Subgraph, sourcePath string) {
+	t.Helper()
+	wantHeader := "# Code generated by protoc-gen-graphqlconnect. DO NOT EDIT.\n" +
+		"#\n" +
+		"# Source: " + sourcePath + "\n" +
+		"# Service: " + subgraph.Service + "\n" +
+		"\n"
+	body, ok := strings.CutPrefix(content, wantHeader)
+	if !ok {
+		t.Errorf("%s header mismatch:\ngot:\n%s\nwant prefix:\n%s", name, content, wantHeader)
+	}
+	if !strings.HasSuffix(content, "\n") || strings.HasSuffix(content, "\n\n") {
+		t.Errorf("%s must end with exactly one newline", name)
+	}
+	if want := sdl.Print(subgraph); body != want {
+		t.Errorf("%s SDL differs from sdl.Print(embedded IR):\ngot:\n%s\nwant:\n%s", name, body, want)
+	}
+	checkGeneratedSDLParses(t, name, content)
+}
+
+func checkGeneratedSDLParses(t *testing.T, name, content string) {
+	t.Helper()
+	source := federationDirectiveDefinitions + "\n" + content
+	if _, err := gqlparser.LoadSchema(&gqlast.Source{Name: name, Input: source}); err != nil {
+		t.Errorf("%s: gqlparser.LoadSchema() error = %v\n%s", name, err, content)
 	}
 }
 
@@ -530,14 +652,7 @@ func TestGenerateOptionsAffectIR(t *testing.T) {
 	set := compileFixtures(t)
 	parameter := "scalar=int64=BigInt,scalar=int64=BigInt,scalar=custom.v1.Stamp=Instant,shareable=custom.v1.Money,shareable=custom.v1.Tag"
 	resp := runPlugin(t, set, []string{"custom/v1/custom.proto"}, parameter)
-	files := responseFiles(t, resp)
-	if len(files) != 1 {
-		t.Fatalf("output files = %d, want 1", len(files))
-	}
-	var content string
-	for _, v := range files {
-		content = v
-	}
+	_, content := outputFileWithSuffix(t, resp, ".graphqlconnect.go")
 	embedded := embeddedSubgraphs(t, content)
 	subgraph, ok := embedded["OrderServiceSubgraph"]
 	if !ok {
@@ -639,14 +754,7 @@ func sortedSubgraphKeys(m map[string]*ir.Subgraph) []string {
 func TestGenerateBackticks(t *testing.T) {
 	set := compileFixtures(t)
 	resp := runPlugin(t, set, []string{"backticks/v1/backticks.proto"}, "")
-	files := responseFiles(t, resp)
-	if len(files) != 1 {
-		t.Fatalf("output files = %d, want 1", len(files))
-	}
-	var content string
-	for _, v := range files {
-		content = v
-	}
+	_, content := outputFileWithSuffix(t, resp, ".graphqlconnect.go")
 	if strings.Count(content, "`") != 2 {
 		t.Errorf("generated file contains %d backticks, want 2 raw string delimiters", strings.Count(content, "`"))
 	}
@@ -868,22 +976,25 @@ func TestGenerateProtogenErrors(t *testing.T) {
 	})
 }
 
-func singleOutputFile(t *testing.T, resp *pluginpb.CodeGeneratorResponse) (string, string) {
+func outputFileWithSuffix(t *testing.T, resp *pluginpb.CodeGeneratorResponse, suffix string) (string, string) {
 	t.Helper()
 	files := responseFiles(t, resp)
-	if len(files) != 1 {
-		t.Fatalf("output files = %d, want 1: %v", len(files), sortedKeys(files))
+	var matched []string
+	for name := range files {
+		if strings.HasSuffix(name, suffix) {
+			matched = append(matched, name)
+		}
 	}
-	for name, content := range files {
-		return name, content
+	if len(matched) != 1 {
+		t.Fatalf("output files with suffix %q = %v, want 1", suffix, sortedKeys(files))
 	}
-	return "", ""
+	return matched[0], files[matched[0]]
 }
 
 func TestGenerateMultipleServicesOrderAndSpacing(t *testing.T) {
 	set := compileFixtures(t)
 	resp := runPlugin(t, set, []string{"multiple/v1/multiple.proto"}, "")
-	_, content := singleOutputFile(t, resp)
+	_, content := outputFileWithSuffix(t, resp, ".graphqlconnect.go")
 	alpha := strings.Index(content, "// AlphaServiceSubgraph is the GraphQL subgraph of the multiple.v1.AlphaService service.")
 	beta := strings.Index(content, "// BetaServiceSubgraph is the GraphQL subgraph of the multiple.v1.BetaService service.")
 	if alpha < 0 || beta < 0 {
@@ -901,7 +1012,7 @@ func TestGenerateMultipleServicesOrderAndSpacing(t *testing.T) {
 func TestGenerateImportedCommentsAndOptions(t *testing.T) {
 	set := compileFixtures(t)
 	resp := runPlugin(t, set, []string{"imports/v1/imports.proto"}, "")
-	_, content := singleOutputFile(t, resp)
+	_, content := outputFileWithSuffix(t, resp, ".graphqlconnect.go")
 	embedded := embeddedSubgraphs(t, content)
 	subgraph := embedded["LocalServiceSubgraph"]
 	if subgraph == nil {
@@ -975,7 +1086,7 @@ func TestGenerateImportedCommentsAndOptions(t *testing.T) {
 func TestGenerateEntityOnlyService(t *testing.T) {
 	set := compileFixtures(t)
 	resp := runPlugin(t, set, []string{"entity/v1/entity.proto"}, "")
-	_, content := singleOutputFile(t, resp)
+	_, content := outputFileWithSuffix(t, resp, ".graphqlconnect.go")
 	embedded := embeddedSubgraphs(t, content)
 	subgraph := embedded["WidgetServiceSubgraph"]
 	if subgraph == nil {
@@ -1034,7 +1145,7 @@ func TestGenerateBOMInComments(t *testing.T) {
 		"}\n"
 	compileProtoSource(t, set, "bom/v1/bom.proto", source)
 	resp := runPlugin(t, set, []string{"bom/v1/bom.proto"}, "")
-	name, content := singleOutputFile(t, resp)
+	name, content := outputFileWithSuffix(t, resp, ".graphqlconnect.go")
 	checkGeneratedFile(t, name, content)
 	if strings.Contains(content, bom) {
 		t.Errorf("generated file contains a raw U+FEFF")
@@ -1104,16 +1215,248 @@ func TestGenerateCommittedOutputMatches(t *testing.T) {
 	set := compileFixtures(t)
 	resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, "")
 	files := responseFiles(t, resp)
-	const name = "example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go"
-	content, ok := files[name]
+	const (
+		goName  = "example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go"
+		sdlName = "example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql"
+	)
+	if len(files) != 2 {
+		t.Fatalf("output files = %v, want %s and %s", sortedKeys(files), goName, sdlName)
+	}
+	cases := map[string]string{
+		goName:  "reviews.graphqlconnect.go",
+		sdlName: "reviews.v1.ReviewService.graphql",
+	}
+	for generatedName, committedName := range cases {
+		content, ok := files[generatedName]
+		if !ok {
+			t.Fatalf("output files = %v, want %s", sortedKeys(files), generatedName)
+		}
+		committed, err := os.ReadFile(filepath.Join("generated", "reviews", "v1", "reviewsv1graphqlconnect", committedName))
+		if err != nil {
+			t.Fatalf("read committed generated file %s: %v", committedName, err)
+		}
+		if content != string(committed) {
+			t.Errorf("regenerated %s differs from committed file:\ngot:\n%s\nwant:\n%s", generatedName, content, committed)
+		}
+	}
+}
+
+func TestGenerateSDLFileNameAndLocation(t *testing.T) {
+	set := compileFixtures(t)
+	cases := []struct {
+		name        string
+		parameter   string
+		wantGoFile  string
+		wantSDLFile string
+	}{
+		{
+			name:        "paths_import",
+			wantGoFile:  "example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go",
+			wantSDLFile: "example.com/gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql",
+		},
+		{
+			name:        "paths_source_relative",
+			parameter:   "paths=source_relative",
+			wantGoFile:  "reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go",
+			wantSDLFile: "reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql",
+		},
+		{
+			name:        "module",
+			parameter:   "module=example.com/gen",
+			wantGoFile:  "reviews/v1/reviewsv1graphqlconnect/reviews.graphqlconnect.go",
+			wantSDLFile: "reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, tc.parameter)
+			files := responseFiles(t, resp)
+			if path.Dir(tc.wantGoFile) != path.Dir(tc.wantSDLFile) {
+				t.Fatalf("test case wants Go file %s and SDL file %s in different directories", tc.wantGoFile, tc.wantSDLFile)
+			}
+			if _, ok := files[tc.wantGoFile]; !ok {
+				t.Errorf("generated files %v do not include Go file %s", sortedKeys(files), tc.wantGoFile)
+			}
+			content, ok := files[tc.wantSDLFile]
+			if !ok {
+				t.Fatalf("generated files %v do not include SDL file %s", sortedKeys(files), tc.wantSDLFile)
+			}
+			checkGeneratedSDLFile(t, tc.wantSDLFile, content, embeddedSubgraphs(t, files[tc.wantGoFile])["ReviewServiceSubgraph"], "reviews/v1/reviews.proto")
+		})
+	}
+}
+
+func TestGenerateSDLFilePerServiceInProto(t *testing.T) {
+	set := compileFixtures(t)
+	resp := runPlugin(t, set, []string{"multiple/v1/multiple.proto"}, "")
+	files := responseFiles(t, resp)
+	const dir = "example.com/gen/multiple/v1/multiplev1graphqlconnect/"
+	want := []string{
+		dir + "multiple.v1.AlphaService.graphql",
+		dir + "multiple.v1.BetaService.graphql",
+	}
+	var got []string
+	for name := range files {
+		if strings.HasSuffix(name, ".graphql") {
+			got = append(got, name)
+		}
+	}
+	sort.Strings(got)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("SDL files = %v, want %v", got, want)
+	}
+	for _, name := range want {
+		content, ok := files[name]
+		if !ok {
+			continue
+		}
+		service := strings.TrimSuffix(path.Base(name), ".graphql")
+		if !strings.Contains(content, "# Service: "+service+"\n") {
+			t.Errorf("%s does not declare service %s", name, service)
+		}
+	}
+}
+
+func TestGenerateSDLFileOmittedForServiceWithoutResolvers(t *testing.T) {
+	set := compileFixtures(t)
+	resp := runPlugin(t, set, []string{"mixed/v1/mixed.proto"}, "")
+	files := responseFiles(t, resp)
+	const dir = "example.com/gen/mixed/v1/mixedv1graphqlconnect/"
+	if _, ok := files[dir+"mixed.v1.MixedService.graphql"]; !ok {
+		t.Errorf("generated files %v do not include SDL file for MixedService", sortedKeys(files))
+	}
+	if _, ok := files[dir+"mixed.v1.PlainService.graphql"]; ok {
+		t.Errorf("generated files include an SDL file for PlainService, which has no resolvers")
+	}
+}
+
+func TestGenerateSDLFileDuplicateServiceNameIsError(t *testing.T) {
+	set := compileFixtures(t)
+	req := buildRequest(t, set, []string{"reviews/v1/reviews.proto"}, "paths=source_relative")
+	duplicate := proto.Clone(set.protos["reviews/v1/reviews.proto"]).(*descriptorpb.FileDescriptorProto)
+	duplicate.Name = proto.String("reviews/v1/duplicate.proto")
+	req.FileToGenerate = []string{"reviews/v1/reviews.proto", "reviews/v1/duplicate.proto"}
+	req.ProtoFile = append(req.ProtoFile, duplicate)
+	resp := Generate(req)
+	if resp.GetError() == "" {
+		t.Fatal("response error = empty, want error for duplicate service name")
+	}
+	if len(resp.GetFile()) != 0 {
+		t.Errorf("output files = %d, want 0 on duplicate service name", len(resp.GetFile()))
+	}
+}
+
+func TestSDLCollisionErrorsReportsSharedOutputPath(t *testing.T) {
+	outputs := []outputFile{
+		{sourcePath: "a/v1/a.proto", dir: "a/v1/aproto", services: []outputService{{fullName: "a.v1.SharedService"}}},
+		{sourcePath: "a/v1/b.proto", dir: "a/v1/aproto", services: []outputService{{fullName: "a.v1.SharedService"}}},
+		{sourcePath: "b/v1/b.proto", dir: "b/v1/bproto", services: []outputService{{fullName: "b.v1.OtherService"}}},
+	}
+	got := sdlCollisionErrors(outputs)
+	want := []string{`output file "a/v1/aproto/a.v1.SharedService.graphql" is generated by both service a.v1.SharedService in a/v1/a.proto and service a.v1.SharedService in a/v1/b.proto`}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("sdlCollisionErrors() = %q, want %q", got, want)
+	}
+}
+
+func TestCommittedGeneratedSDLMatchesEmbeddedIR(t *testing.T) {
+	roots := []string{
+		filepath.Join("..", "testproto", "gen"),
+		filepath.Join("..", "..", "examples", "reviews", "gen"),
+	}
+	expectedSDL := map[string]bool{}
+	for _, root := range roots {
+		err := filepath.WalkDir(root, func(filePath string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() || !strings.HasSuffix(filePath, ".graphqlconnect.go") {
+				return nil
+			}
+			data, err := os.ReadFile(filePath)
+			if err != nil {
+				return err
+			}
+			sourcePath := generatedGoSourcePath(t, filePath, string(data))
+			subgraphs := embeddedSubgraphs(t, string(data))
+			names := sortedSubgraphKeys(subgraphs)
+			for _, varName := range names {
+				subgraph := subgraphs[varName]
+				sdlPath := filepath.Join(filepath.Dir(filePath), subgraph.Service+".graphql")
+				sdlData, err := os.ReadFile(sdlPath)
+				if err != nil {
+					t.Errorf("read SDL file for %s: %v", varName, err)
+					continue
+				}
+				expectedSDL[sdlPath] = true
+				checkGeneratedSDLFile(t, filepath.ToSlash(sdlPath), string(sdlData), subgraph, sourcePath)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", root, err)
+		}
+	}
+	for _, root := range roots {
+		err := filepath.WalkDir(root, func(filePath string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() || !strings.HasSuffix(filePath, ".graphql") {
+				return nil
+			}
+			if !expectedSDL[filePath] {
+				t.Errorf("SDL file %s has no matching embedded service", filepath.ToSlash(filePath))
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", root, err)
+		}
+	}
+}
+
+func TestCommittedGeneratedSDLParsesWithDirectiveDefinitions(t *testing.T) {
+	roots := []string{
+		filepath.Join("..", "testproto", "gen"),
+		filepath.Join("..", "..", "examples", "reviews", "gen"),
+	}
+	found := 0
+	for _, root := range roots {
+		err := filepath.WalkDir(root, func(filePath string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() || !strings.HasSuffix(filePath, ".graphql") {
+				return nil
+			}
+			data, err := os.ReadFile(filePath)
+			if err != nil {
+				return err
+			}
+			found++
+			checkGeneratedSDLParses(t, filepath.ToSlash(filePath), string(data))
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", root, err)
+		}
+	}
+	if found == 0 {
+		t.Fatal("no committed SDL files found")
+	}
+}
+
+func generatedGoSourcePath(t *testing.T, name, content string) string {
+	t.Helper()
+	const prefix = "// Code generated by protoc-gen-graphqlconnect. DO NOT EDIT.\n//\n// Source: "
+	rest, ok := strings.CutPrefix(content, prefix)
 	if !ok {
-		t.Fatalf("output files = %v, want %s", sortedKeys(files), name)
+		t.Fatalf("%s: missing generated header", name)
 	}
-	committed, err := os.ReadFile(filepath.Join("generated", "reviews", "v1", "reviewsv1graphqlconnect", "reviews.graphqlconnect.go"))
-	if err != nil {
-		t.Fatalf("read committed generated file: %v", err)
+	sourcePath, _, ok := strings.Cut(rest, "\n")
+	if !ok || sourcePath == "" {
+		t.Fatalf("%s: missing Source comment", name)
 	}
-	if content != string(committed) {
-		t.Errorf("regenerated content differs from committed file:\ngot:\n%s\nwant:\n%s", content, committed)
-	}
+	return sourcePath
 }
