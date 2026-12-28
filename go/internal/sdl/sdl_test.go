@@ -786,7 +786,19 @@ input ParentRequiredOneofInput @oneOf {
 	if strings.Contains(got, "directive @oneOf") {
 		t.Errorf("Print() must not declare @oneOf:\n%s", got)
 	}
-	if strings.Contains(got, `"@oneOf"`) {
-		t.Errorf("Print() must not import @oneOf in @link:\n%s", got)
+}
+
+func TestPrintDoesNotEmitLinkDirective(t *testing.T) {
+	t.Parallel()
+
+	for name, s := range map[string]*ir.Subgraph{
+		"appendix_a": appendixA(),
+		"features":   features(),
+		"plain":      plain(),
+	} {
+		got := sdl.Print(s)
+		if strings.Contains(got, "@link") || strings.Contains(got, "extend schema") {
+			t.Errorf("%s: Print() must not emit @link:\n%s", name, got)
+		}
 	}
 }

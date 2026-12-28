@@ -983,44 +983,44 @@ service ReferenceInvalidTargetKeyService {
 }
 
 // Reference to an entity whose lookup RPC is invalid.
-message BadResolverUser {
+message InvalidLookupUser {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;
   string other = 2;
 }
 
-message BadResolverRequest {
+message InvalidLookupRequest {
   repeated string ids = 1;
 }
 
-message BadResolverResponse {
-  repeated BadResolverUser users = 1;
+message InvalidLookupResponse {
+  repeated InvalidLookupUser users = 1;
 }
 
-message ReferenceToBadResolverUser {
+message ReferenceToInvalidLookupUser {
   string id = 1;
   string user_id = 2 [(graphql.field) = {
     id: true
-    federation: { reference: { type: "BadResolverUser", key: "id", name: "user" } }
+    federation: { reference: { type: "InvalidLookupUser", key: "id", name: "user" } }
   }];
 }
 
-message GetBadResolverRequest {}
+message GetInvalidLookupRequest {}
 
-message GetBadResolverResponse {
-  BadResolverUser user = 1;
-  ReferenceToBadResolverUser ref = 2;
+message GetInvalidLookupResponse {
+  InvalidLookupUser user = 1;
+  ReferenceToInvalidLookupUser ref = 2;
 }
 
-service ReferenceBadResolverService {
-  rpc Resolve(BadResolverRequest) returns (BadResolverResponse) {
+service ReferenceInvalidLookupService {
+  rpc Resolve(InvalidLookupRequest) returns (InvalidLookupResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "users" entity_key: "other" }
       resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
-  rpc Get(GetBadResolverRequest) returns (GetBadResolverResponse) {
-    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "badResolver" }] };
+  rpc Get(GetInvalidLookupRequest) returns (GetInvalidLookupResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "invalidLookup" }] };
   }
 }
 

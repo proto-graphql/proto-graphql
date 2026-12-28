@@ -309,6 +309,11 @@ allowed when `parent` is `Query` or `Mutation`; `ignore: true` on
 `(graphql.rpc)` keeps the RPC out of the schema; `(graphql.rpc).resolvers`
 without a field name uses the camelCase RPC name.
 
+A service with at least one resolver must produce at least one `Query` field;
+otherwise generation fails with an error. A service with no resolvers (no
+GraphQL options, only `batch` declarations, or only ignored RPCs) generates
+nothing and is not an error.
+
 ### Fields on object types
 
 Bind request fields to fields of the parent value with `bindings`. Bound
@@ -696,8 +701,9 @@ member fields that become union members have no field name, so
 `(graphql.field).name` does not apply there; member fields of a OneOf Input
 Object do have field names and follow the input field naming rules), and
 `(graphql.schema).type_prefix` prefixes type names. Name collisions, invalid
-GraphQL names, reserved names (`Query`, `FieldSelectionSet`, built-in scalars,
-...), and duplicate fields are generation errors.
+GraphQL names, reserved names (`Query`, `FieldSelectionSet`,
+`FieldSelectionMap`, built-in scalars, ...), and duplicate fields are generation
+errors.
 
 Leading comments on messages, fields, RPCs, enums, enum values, and oneofs
 become the GraphQL description of the generated type or field, including
