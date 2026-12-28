@@ -11,6 +11,7 @@ workflows:
     '.github/workflows/ci.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
         - 'aquaproj/aqua-installer@v4.2.1'
         - 'bufbuild/buf-action@v1.7.0'
         - 'github/gh-actions-lock@verify/v0.5.1'
@@ -25,6 +26,11 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
+    'actions/setup-go@v7.1.0':
+        ref: 'v7.1.0'
+        commit: 'sha1-d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
+        owner_id: 44036562
+        repo_id: 192624594
     'aquaproj/aqua-installer@v4.2.1':
         ref: 'v4.2.1'
         commit: 'sha1-966f80266c2191b1b85ff936343ebb7b6d5b9ac1'
