@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "AllRemoved",
+      "message": "translate.testdata.empty.AllRemoved",
+      "fields": [
+        {
+          "name": "_",
+          "description": "noop field",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "noop": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "Empty",
+      "message": "translate.testdata.empty.Empty",
+      "fields": [
+        {
+          "name": "_",
+          "description": "noop field",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "noop": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "InputEmpty",
+      "message": "translate.testdata.empty.InputEmpty",
+      "fields": [
+        {
+          "name": "a",
+          "description": "Output only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "b",
+          "description": "Output only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ObjectEmpty",
+      "message": "translate.testdata.empty.ObjectEmpty",
+      "fields": [
+        {
+          "name": "_",
+          "description": "noop field",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "noop": {}
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "AllRemovedInput",
+      "message": "translate.testdata.empty.AllRemoved",
+      "fields": [
+        {
+          "name": "_",
+          "description": "noop field",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 0
+        }
+      ]
+    },
+    {
+      "name": "EmptyInput",
+      "message": "translate.testdata.empty.Empty",
+      "fields": [
+        {
+          "name": "_",
+          "description": "noop field",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 0
+        }
+      ]
+    },
+    {
+      "name": "InputEmptyInput",
+      "message": "translate.testdata.empty.InputEmpty",
+      "fields": [
+        {
+          "name": "_",
+          "description": "noop field",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 0
+        }
+      ]
+    },
+    {
+      "name": "ObjectEmptyInput",
+      "message": "translate.testdata.empty.ObjectEmpty",
+      "fields": [
+        {
+          "name": "a",
+          "description": "Input only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "b",
+          "description": "Input only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 2
+        }
+      ]
+    }
+  ]
+}

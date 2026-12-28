@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package translate.testdata.multipleerrors;
+
+import "graphql/schema.proto";
+
+message Root {
+  BadMap map = 1;
+  BadInterface iface = 2;
+  BadOneof oneof = 3;
+  BadEnum enum = 4;
+}
+
+message BadMap {
+  map<string, string> labels = 1;
+}
+
+message BadInterface {
+  option (graphql.object_type).interface = true;
+
+  string id = 1;
+}
+
+message BadOneof {
+  oneof choice {
+    int32 count = 1;
+  }
+}
+
+enum BadEnum {
+  BAD_ENUM_UNSPECIFIED = 0;
+}

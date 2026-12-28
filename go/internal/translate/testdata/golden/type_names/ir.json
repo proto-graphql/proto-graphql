@@ -1,0 +1,284 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "ApiCustom",
+      "message": "translate.testdata.typenames.Renamed",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ApiOuter",
+      "message": "translate.testdata.typenames.Outer",
+      "fields": [
+        {
+          "name": "inner",
+          "type": {
+            "name": "ApiOuterRenamedInner",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ApiOuterRenamedInner",
+      "message": "translate.testdata.typenames.Outer.Inner",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ApiRoot",
+      "message": "translate.testdata.typenames.Root",
+      "fields": [
+        {
+          "name": "renamed",
+          "type": {
+            "name": "ApiCustom",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "renamedEnum",
+          "type": {
+            "name": "ApiCustomEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "inner",
+          "type": {
+            "name": "ApiRootInner",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "outer",
+          "type": {
+            "name": "ApiOuter",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 4
+            }
+          }
+        },
+        {
+          "name": "kind",
+          "type": {
+            "name": "ApiRootKind",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ApiRootInner",
+      "message": "translate.testdata.typenames.Root.Inner",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "ApiCustomInput",
+      "message": "translate.testdata.typenames.Renamed",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "ApiOuterInput",
+      "message": "translate.testdata.typenames.Outer",
+      "fields": [
+        {
+          "name": "inner",
+          "type": {
+            "name": "ApiOuterRenamedInnerInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "ApiOuterRenamedInnerInput",
+      "message": "translate.testdata.typenames.Outer.Inner",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "ApiRootInnerInput",
+      "message": "translate.testdata.typenames.Root.Inner",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "ApiRootInput",
+      "message": "translate.testdata.typenames.Root",
+      "fields": [
+        {
+          "name": "renamed",
+          "type": {
+            "name": "ApiCustomInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "renamedEnum",
+          "type": {
+            "name": "ApiCustomEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "inner",
+          "type": {
+            "name": "ApiRootInnerInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 3
+        },
+        {
+          "name": "outer",
+          "type": {
+            "name": "ApiOuterInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 4
+        },
+        {
+          "name": "kind",
+          "type": {
+            "name": "ApiRootKind",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 5
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "ApiCustomEnum",
+      "enum": "translate.testdata.typenames.RenamedEnum",
+      "values": [
+        {
+          "name": "A",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
+    },
+    {
+      "name": "ApiRootKind",
+      "enum": "translate.testdata.typenames.Root.Kind",
+      "values": [
+        {
+          "name": "A",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package translate.testdata.nested;
+
+message Parent {
+  message Child {
+    enum ChildEnum {
+      CHILD_ENUM_UNSPECIFIED = 0;
+      CHILD_ENUM_A = 1;
+    }
+
+    string body = 1;
+    ChildEnum e = 2;
+  }
+
+  Child child = 1;
+}

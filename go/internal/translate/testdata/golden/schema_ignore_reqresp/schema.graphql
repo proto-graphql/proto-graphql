@@ -1,0 +1,10 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Normal {
+  body: String!
+}
+
+input NormalInput {
+  body: String!
+}

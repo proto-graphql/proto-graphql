@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package translate.testdata.unionduplicate;
+
+message Root {
+  oneof o {
+    Foo before = 1;
+    Foo after = 2;
+  }
+}
+
+message Foo {
+  string body = 1;
+}

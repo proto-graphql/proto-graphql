@@ -1,0 +1,589 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Scalars",
+      "message": "translate.testdata.scalars.Scalars",
+      "fields": [
+        {
+          "name": "d",
+          "type": {
+            "name": "Float",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "f",
+          "type": {
+            "name": "Float",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "i32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "i64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 4
+            }
+          }
+        },
+        {
+          "name": "u32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 5
+            }
+          }
+        },
+        {
+          "name": "u64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 6
+            }
+          }
+        },
+        {
+          "name": "s32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 7
+            }
+          }
+        },
+        {
+          "name": "s64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 8
+            }
+          }
+        },
+        {
+          "name": "fx32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 9
+            }
+          }
+        },
+        {
+          "name": "fx64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 10
+            }
+          }
+        },
+        {
+          "name": "sfx32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 11
+            }
+          }
+        },
+        {
+          "name": "sfx64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 12
+            }
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 13
+            }
+          }
+        },
+        {
+          "name": "s",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 14
+            }
+          }
+        },
+        {
+          "name": "by",
+          "type": {
+            "name": "Byte",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 15
+            }
+          }
+        },
+        {
+          "name": "ts",
+          "type": {
+            "name": "DateTime",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 16
+            }
+          }
+        },
+        {
+          "name": "wI32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 17
+            }
+          }
+        },
+        {
+          "name": "wI64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 18
+            }
+          }
+        },
+        {
+          "name": "wU32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 19
+            }
+          }
+        },
+        {
+          "name": "wU64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 20
+            }
+          }
+        },
+        {
+          "name": "wF",
+          "type": {
+            "name": "Float",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 21
+            }
+          }
+        },
+        {
+          "name": "wD",
+          "type": {
+            "name": "Float",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 22
+            }
+          }
+        },
+        {
+          "name": "wB",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 23
+            }
+          }
+        },
+        {
+          "name": "wS",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 24
+            }
+          }
+        },
+        {
+          "name": "wBy",
+          "type": {
+            "name": "Byte",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 25
+            }
+          }
+        },
+        {
+          "name": "repeatedI64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar",
+            "list": true
+          },
+          "source": {
+            "protoField": {
+              "number": 26
+            }
+          }
+        },
+        {
+          "name": "requiredTs",
+          "description": "Required.",
+          "type": {
+            "name": "DateTime",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 27
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "ScalarsInput",
+      "message": "translate.testdata.scalars.Scalars",
+      "fields": [
+        {
+          "name": "d",
+          "type": {
+            "name": "Float",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "f",
+          "type": {
+            "name": "Float",
+            "kind": "scalar"
+          },
+          "number": 2
+        },
+        {
+          "name": "i32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "number": 3
+        },
+        {
+          "name": "i64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "number": 4
+        },
+        {
+          "name": "u32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "number": 5
+        },
+        {
+          "name": "u64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "number": 6
+        },
+        {
+          "name": "s32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "number": 7
+        },
+        {
+          "name": "s64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "number": 8
+        },
+        {
+          "name": "fx32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "number": 9
+        },
+        {
+          "name": "fx64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "number": 10
+        },
+        {
+          "name": "sfx32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "number": 11
+        },
+        {
+          "name": "sfx64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "number": 12
+        },
+        {
+          "name": "b",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar"
+          },
+          "number": 13
+        },
+        {
+          "name": "s",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 14
+        },
+        {
+          "name": "by",
+          "type": {
+            "name": "Byte",
+            "kind": "scalar"
+          },
+          "number": 15
+        },
+        {
+          "name": "ts",
+          "type": {
+            "name": "DateTime",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 16
+        },
+        {
+          "name": "wI32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 17
+        },
+        {
+          "name": "wI64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 18
+        },
+        {
+          "name": "wU32",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 19
+        },
+        {
+          "name": "wU64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 20
+        },
+        {
+          "name": "wF",
+          "type": {
+            "name": "Float",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 21
+        },
+        {
+          "name": "wD",
+          "type": {
+            "name": "Float",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 22
+        },
+        {
+          "name": "wB",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 23
+        },
+        {
+          "name": "wS",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 24
+        },
+        {
+          "name": "wBy",
+          "type": {
+            "name": "Byte",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 25
+        },
+        {
+          "name": "repeatedI64",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar",
+            "list": true
+          },
+          "number": 26
+        },
+        {
+          "name": "requiredTs",
+          "description": "Required.",
+          "type": {
+            "name": "DateTime",
+            "kind": "scalar"
+          },
+          "number": 27
+        }
+      ]
+    }
+  ],
+  "scalars": [
+    "Byte",
+    "DateTime",
+    "Int64"
+  ]
+}

@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package translate.testdata.schemaresponses;
+
+import "graphql/schema.proto";
+
+option (graphql.schema).responses_as_payloads = true;
+
+message Resp {
+  string body = 1;
+}

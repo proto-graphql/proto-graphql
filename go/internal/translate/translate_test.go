@@ -1,0 +1,604 @@
+package translate_test
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/bufbuild/protocompile"
+	"github.com/vektah/gqlparser/v2"
+	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/vektah/gqlparser/v2/parser"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/descriptorpb"
+
+	"github.com/proto-graphql/proto-graphql/go/internal/ir"
+	"github.com/proto-graphql/proto-graphql/go/internal/sdl"
+	"github.com/proto-graphql/proto-graphql/go/internal/translate"
+)
+
+var update = flag.Bool("update", false, "update golden files")
+
+const schemaValidationBase = `
+directive @link(url: String!, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
+directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
+directive @shareable repeatable on OBJECT | FIELD_DEFINITION
+scalar FieldSet
+scalar link__Import
+enum link__Purpose { SECURITY EXECUTION }
+`
+
+type compiled struct {
+	messages map[protoreflect.FullName]protoreflect.MessageDescriptor
+}
+
+func compileTestdata(t *testing.T) *compiled {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join("testdata", "*.proto"))
+	if err != nil {
+		t.Fatalf("glob testdata: %v", err)
+	}
+	files := make([]string, len(paths))
+	for i, path := range paths {
+		files[i] = filepath.Base(path)
+	}
+	sort.Strings(files)
+	compiler := protocompile.Compiler{
+		Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{
+			ImportPaths: []string{"testdata", "../../../proto"},
+		}),
+		SourceInfoMode: protocompile.SourceInfoStandard,
+	}
+	compiledFiles, err := compiler.Compile(context.Background(), files...)
+	if err != nil {
+		t.Fatalf("compile testdata: %v", err)
+	}
+	c := &compiled{messages: map[protoreflect.FullName]protoreflect.MessageDescriptor{}}
+	seen := map[string]bool{}
+	var visit func(protoreflect.FileDescriptor)
+	visit = func(file protoreflect.FileDescriptor) {
+		if file == nil || seen[file.Path()] {
+			return
+		}
+		seen[file.Path()] = true
+		collectMessages(file.Messages(), c.messages)
+		imports := file.Imports()
+		for i := 0; i < imports.Len(); i++ {
+			imp := imports.Get(i)
+			if imp.FileDescriptor != nil {
+				visit(imp.FileDescriptor)
+			}
+		}
+	}
+	for _, file := range compiledFiles {
+		visit(file)
+	}
+	addOptionFailureMessage(t, c)
+	return c
+}
+
+func collectMessages(messages protoreflect.MessageDescriptors, out map[protoreflect.FullName]protoreflect.MessageDescriptor) {
+	for i := 0; i < messages.Len(); i++ {
+		m := messages.Get(i)
+		out[m.FullName()] = m
+		collectMessages(m.Messages(), out)
+	}
+}
+
+func addOptionFailureMessage(t *testing.T, c *compiled) {
+	t.Helper()
+	raw := protowire.AppendTag(nil, 2056, protowire.BytesType)
+	raw = protowire.AppendBytes(raw, []byte{0xff})
+	options := &descriptorpb.MessageOptions{}
+	options.ProtoReflect().SetUnknown(raw)
+	fdp := &descriptorpb.FileDescriptorProto{
+		Name:    proto.String("option_failure.proto"),
+		Package: proto.String("translate.testdata.optionfailure"),
+		Syntax:  proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{{
+			Name:    proto.String("Bad"),
+			Options: options,
+		}},
+	}
+	file, err := protodesc.NewFile(fdp, nil)
+	if err != nil {
+		t.Fatalf("build option failure descriptor: %v", err)
+	}
+	message := file.Messages().ByName("Bad")
+	c.messages[message.FullName()] = message
+}
+
+func (c *compiled) message(t *testing.T, name string) protoreflect.MessageDescriptor {
+	t.Helper()
+	m, ok := c.messages[protoreflect.FullName(name)]
+	if !ok {
+		t.Fatalf("message %s not found in testdata", name)
+	}
+	return m
+}
+
+func (c *compiled) messagesFor(t *testing.T, names []string) []protoreflect.MessageDescriptor {
+	t.Helper()
+	out := make([]protoreflect.MessageDescriptor, len(names))
+	for i, name := range names {
+		out[i] = c.message(t, name)
+	}
+	return out
+}
+
+func TestTypesGolden(t *testing.T) {
+	data := compileTestdata(t)
+	const p = "translate.testdata."
+	cases := []struct {
+		name    string
+		outputs []string
+		inputs  []string
+		opts    translate.Options
+		wantErr bool
+	}{
+		{
+			name:    "type_names",
+			outputs: []string{p + "typenames.Root"},
+			inputs:  []string{p + "typenames.Root"},
+		},
+		{
+			name:    "field_names",
+			outputs: []string{p + "fieldnames.Fields"},
+			inputs:  []string{p + "fieldnames.Fields"},
+		},
+		{
+			name:    "nullability",
+			outputs: []string{p + "nullability.Null"},
+			inputs:  []string{p + "nullability.Null"},
+		},
+		{
+			name:    "nullability_proto2",
+			outputs: []string{p + "proto2.M"},
+			inputs:  []string{p + "proto2.M"},
+		},
+		{
+			name:    "comments",
+			outputs: []string{p + "comments.Commented"},
+			inputs:  []string{p + "comments.Commented"},
+		},
+		{
+			name:    "deprecation",
+			outputs: []string{p + "deprecation.DeprecatedMessage", p + "deprecation.NotDeprecatedMessage"},
+			inputs:  []string{p + "deprecation.NotDeprecatedMessage"},
+		},
+		{
+			name:    "ignore",
+			outputs: []string{p + "ignore.Root"},
+			inputs:  []string{p + "ignore.Root"},
+		},
+		{
+			name:    "enums",
+			outputs: []string{p + "enums.Holder"},
+			inputs:  []string{p + "enums.Holder"},
+		},
+		{
+			name:    "oneof",
+			outputs: []string{p + "oneof.Parent"},
+			inputs:  []string{p + "oneof.Parent"},
+		},
+		{
+			name:    "oneof_non_message",
+			outputs: []string{p + "oneofnonmessage.Bad"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_union",
+			outputs: []string{p + "squash.Wrapper"},
+			inputs:  []string{p + "squash.Wrapper"},
+		},
+		{
+			name:    "scalars",
+			outputs: []string{p + "scalars.Scalars"},
+			inputs:  []string{p + "scalars.Scalars"},
+		},
+		{
+			name:    "scalar_overrides",
+			outputs: []string{p + "scalaroverrides.Overridden"},
+			inputs:  []string{p + "scalaroverrides.Overridden"},
+			opts: translate.Options{Scalars: map[string]string{
+				"int64":                      "BigInt",
+				"int32":                      "SmallInt",
+				p + "scalaroverrides.Custom": "Date",
+				"google.protobuf.Timestamp":  "Instant",
+			}},
+		},
+		{
+			name:    "ids",
+			outputs: []string{p + "ids.User"},
+			inputs:  []string{p + "ids.User"},
+		},
+		{
+			name:    "nested",
+			outputs: []string{p + "nested.Parent"},
+			inputs:  []string{p + "nested.Parent"},
+		},
+		{
+			name: "empty",
+			outputs: []string{
+				p + "empty.Empty",
+				p + "empty.AllRemoved",
+				p + "empty.ObjectEmpty",
+				p + "empty.InputEmpty",
+			},
+			inputs: []string{
+				p + "empty.Empty",
+				p + "empty.AllRemoved",
+				p + "empty.ObjectEmpty",
+				p + "empty.InputEmpty",
+			},
+		},
+		{
+			name:    "reachable",
+			outputs: []string{p + "reachable.OutputRoot"},
+			inputs:  []string{p + "reachable.InputRoot"},
+		},
+		{
+			name:    "cycle",
+			outputs: []string{p + "cycle.A"},
+			inputs:  []string{p + "cycle.A"},
+		},
+		{
+			name:    "collision",
+			outputs: []string{p + "collision.CollisionRoot", p + "collision.OneofCollisionRoot"},
+			wantErr: true,
+		},
+		{
+			name:    "reserved_names",
+			outputs: []string{p + "reserved.Root"},
+			wantErr: true,
+		},
+		{
+			name:    "union_empty",
+			outputs: []string{p + "unionempty.Root", p + "unionempty.RootSquash"},
+			wantErr: true,
+		},
+		{
+			name:    "union_duplicate",
+			outputs: []string{p + "unionduplicate.Root"},
+			wantErr: true,
+		},
+		{
+			name:    "duplicate_field_names",
+			outputs: []string{p + "dupfields.Root"},
+			inputs:  []string{p + "dupfields.Root"},
+			wantErr: true,
+		},
+		{
+			name:    "duplicate_enum_values",
+			outputs: []string{p + "dupenums.Root"},
+			wantErr: true,
+		},
+		{
+			name:    "invalid_names",
+			outputs: []string{p + "invalidnames.Root"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_invalid",
+			outputs: []string{p + "squashinvalid.Root"},
+			wantErr: true,
+		},
+		{
+			name:    "enum_alias",
+			outputs: []string{p + "enumalias.Root"},
+			wantErr: true,
+		},
+		{
+			name: "scalar_options_invalid",
+			opts: translate.Options{Scalars: map[string]string{
+				"int64":        "",
+				"string":       "bad-name",
+				"not_a_scalar": "Custom",
+			}},
+			wantErr: true,
+		},
+		{
+			name:    "option_read_failure",
+			outputs: []string{p + "optionfailure.Bad"},
+			wantErr: true,
+		},
+		{
+			name:    "root_scalar",
+			outputs: []string{"google.protobuf.Timestamp"},
+			inputs:  []string{p + "scalaroverrides.Custom"},
+			opts: translate.Options{Scalars: map[string]string{
+				p + "scalaroverrides.Custom": "Date",
+			}},
+		},
+		{
+			name:    "root_squash_union",
+			outputs: []string{p + "squash.Content"},
+			inputs:  []string{p + "squash.Content"},
+		},
+		{
+			name:    "root_ignored",
+			outputs: []string{p + "ignore.IgnoredMessage", p + "ignorefile.IgnoredByFile"},
+			inputs:  []string{p + "ignore.InputIgnored"},
+			wantErr: true,
+		},
+		{
+			name:    "unsupported_interface",
+			outputs: []string{p + "interface.Root"},
+			inputs:  []string{p + "interface.Root"},
+			wantErr: true,
+		},
+		{
+			name:    "unsupported_map",
+			outputs: []string{p + "map.Root"},
+			inputs:  []string{p + "map.Root"},
+			wantErr: true,
+		},
+		{
+			name:    "unsupported_schema_options",
+			outputs: []string{p + "schemarequests.Req"},
+			inputs:  []string{p + "schemaresponses.Resp"},
+			wantErr: true,
+		},
+		{
+			name:    "schema_ignore_reqresp",
+			outputs: []string{p + "schemaignorereqresp.Normal"},
+			inputs:  []string{p + "schemaignorereqresp.Normal"},
+		},
+		{
+			name:    "partial_input_ignored",
+			outputs: []string{p + "partial.Root"},
+			inputs:  []string{p + "partial.Root"},
+		},
+		{
+			name:    "enum_empty",
+			outputs: []string{p + "enumempty.Root"},
+			inputs:  []string{p + "enumempty.Root"},
+			wantErr: true,
+		},
+		{
+			name:    "multiple_errors",
+			outputs: []string{p + "multipleerrors.Root"},
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			outputs := data.messagesFor(t, tc.outputs)
+			inputs := data.messagesFor(t, tc.inputs)
+			subgraph, err := translate.Types(outputs, inputs, tc.opts)
+			dir := filepath.Join("testdata", "golden", tc.name)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("Types() error = nil, want error")
+				}
+				if subgraph != nil {
+					t.Fatalf("Types() subgraph = %v, want nil on error", subgraph)
+				}
+				compareGolden(t, filepath.Join(dir, "error.txt"), err.Error()+"\n")
+				return
+			}
+			if err != nil {
+				t.Fatalf("Types() error = %v", err)
+			}
+			irJSON, err := ir.Encode(subgraph)
+			if err != nil {
+				t.Fatalf("ir.Encode() error = %v", err)
+			}
+			compareGolden(t, filepath.Join(dir, "ir.json"), irJSON+"\n")
+			schema := sdl.Print(subgraph)
+			compareGolden(t, filepath.Join(dir, "schema.graphql"), schema)
+			validateGoldenSDL(t, tc.name, schema)
+			if _, err := ir.Decode(irJSON); err != nil {
+				t.Fatalf("ir.Decode() error = %v", err)
+			}
+		})
+	}
+}
+
+func validateGoldenSDL(t *testing.T, name, schema string) {
+	t.Helper()
+	if err := checkGoldenSDL(name, schema); err != nil {
+		t.Fatalf("schema validation error = %v\n%s", err, schema)
+	}
+}
+
+func checkGoldenSDL(name, schema string) error {
+	doc, err := parser.ParseSchema(&ast.Source{Name: name + ".graphql", Input: schema})
+	if err != nil {
+		return err
+	}
+	hasQuery := false
+	for _, def := range doc.Definitions {
+		if def.Name == "Query" {
+			hasQuery = true
+		}
+	}
+	base := schemaValidationBase
+	if !hasQuery {
+		base += "\ntype Query { _placeholder: Boolean }\n"
+	}
+	_, err = gqlparser.LoadSchema(
+		&ast.Source{Name: "base.graphql", Input: base},
+		&ast.Source{Name: name + ".graphql", Input: schema},
+	)
+	return err
+}
+
+func TestSchemaValidationCatchesInvalidSDL(t *testing.T) {
+	cases := []struct {
+		name   string
+		schema string
+	}{
+		{
+			name:   "undefined_type",
+			schema: "type Thing { missing: Missing }",
+		},
+		{
+			name:   "duplicate_field",
+			schema: "type Thing { a: String a: Int }",
+		},
+		{
+			name:   "duplicate_union_member",
+			schema: "type A { id: ID }\nunion U = A | A",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := checkGoldenSDL(tc.name, tc.schema); err == nil {
+				t.Fatalf("checkGoldenSDL() error = nil for invalid schema:\n%s", tc.schema)
+			}
+		})
+	}
+}
+
+func TestGoldenSchemasValidate(t *testing.T) {
+	dirs, err := os.ReadDir(filepath.Join("testdata", "golden"))
+	if err != nil {
+		t.Fatalf("read golden dir: %v", err)
+	}
+	count := 0
+	for _, dir := range dirs {
+		if !dir.IsDir() {
+			continue
+		}
+		path := filepath.Join("testdata", "golden", dir.Name(), "schema.graphql")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			t.Fatalf("read golden schema %s: %v", path, err)
+		}
+		count++
+		t.Run(dir.Name(), func(t *testing.T) {
+			validateGoldenSDL(t, dir.Name(), string(data))
+		})
+	}
+	if count == 0 {
+		t.Fatal("no golden schemas found")
+	}
+}
+
+func compareGolden(t *testing.T, path, got string) {
+	t.Helper()
+	if *update {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir golden dir: %v", err)
+		}
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatalf("write golden %s: %v", path, err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read golden %s: %v", path, err)
+	}
+	if got != string(want) {
+		t.Errorf("golden %s mismatch:\ngot:\n%s\nwant:\n%s", path, got, want)
+	}
+}
+
+func TestTranslatorAPI(t *testing.T) {
+	data := compileTestdata(t)
+	const p = "translate.testdata."
+
+	tr := translate.New(translate.Options{})
+	fields := data.message(t, p+"fieldnames.Fields")
+	ref, ok := tr.AddOutputMessage(fields)
+	if !ok || ref.Name != "Fields" || ref.Kind != ir.KindObject {
+		t.Fatalf("AddOutputMessage() = %+v, %v; want Fields object", ref, ok)
+	}
+	inputRef, ok := tr.AddInputMessage(fields)
+	if !ok || inputRef.Name != "FieldsInput" || inputRef.Kind != ir.KindInput {
+		t.Fatalf("AddInputMessage() = %+v, %v; want FieldsInput input", inputRef, ok)
+	}
+	field := fields.Fields().ByName("plain_name")
+	outField, ok := tr.AddOutputField(field)
+	if !ok || outField.Name != "plainName" || outField.Type.Name != "String" {
+		t.Fatalf("AddOutputField() = %+v, %v; want plainName String", outField, ok)
+	}
+	inField, ok := tr.AddInputField(field)
+	if !ok || inField.Name != "plainName" || inField.Type.Name != "String" {
+		t.Fatalf("AddInputField() = %+v, %v; want plainName String", inField, ok)
+	}
+	ignoredField := data.message(t, p+"ignore.Root").Fields().ByName("ignored_field")
+	if _, ok := translate.New(translate.Options{}).AddOutputField(ignoredField); ok {
+		t.Fatal("AddOutputField() produced ignored field")
+	}
+	sub, err := tr.Build()
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	if len(sub.Objects) == 0 || sub.Objects[0].Name != "Choice" {
+		t.Fatalf("Build() objects = %v", sub.Objects)
+	}
+
+	scalarRef, ok := translate.New(translate.Options{}).AddOutputMessage(data.message(t, "google.protobuf.Timestamp"))
+	if !ok || scalarRef.Name != "DateTime" || scalarRef.Kind != ir.KindScalar {
+		t.Fatalf("scalar root = %+v, %v; want DateTime scalar", scalarRef, ok)
+	}
+	squashRef, ok := translate.New(translate.Options{}).AddOutputMessage(data.message(t, p+"squash.Content"))
+	if !ok || squashRef.Name != "Content" || squashRef.Kind != ir.KindUnion {
+		t.Fatalf("squash root = %+v, %v; want Content union", squashRef, ok)
+	}
+}
+
+func TestTypesErrorsAreDeterministic(t *testing.T) {
+	data := compileTestdata(t)
+	root := data.message(t, "translate.testdata.multipleerrors.Root")
+	var first string
+	for i := 0; i < 5; i++ {
+		_, err := translate.Types([]protoreflect.MessageDescriptor{root}, nil, translate.Options{})
+		if err == nil {
+			t.Fatal("Types() error = nil, want error")
+		}
+		if i == 0 {
+			first = err.Error()
+			continue
+		}
+		if err.Error() != first {
+			t.Fatalf("error changed between runs:\n%s\nvs\n%s", first, err.Error())
+		}
+	}
+	wantOrder := []string{
+		"translate.testdata.multipleerrors.BadEnum:",
+		"translate.testdata.multipleerrors.BadInterface:",
+		"translate.testdata.multipleerrors.BadMap.labels:",
+		"translate.testdata.multipleerrors.BadOneof.choice:",
+		"translate.testdata.multipleerrors.BadOneof.count:",
+	}
+	lines := strings.Split(first, "\n")
+	if len(lines) != len(wantOrder) {
+		t.Fatalf("got %d errors, want %d:\n%s", len(lines), len(wantOrder), first)
+	}
+	for i, prefix := range wantOrder {
+		if !strings.HasPrefix(lines[i], prefix) {
+			t.Errorf("error line %d = %q, want prefix %q", i, lines[i], prefix)
+		}
+	}
+}
+
+func TestErrorsJoined(t *testing.T) {
+	data := compileTestdata(t)
+	root := data.message(t, "translate.testdata.multipleerrors.Root")
+	_, err := translate.Types([]protoreflect.MessageDescriptor{root}, nil, translate.Options{})
+	if err == nil {
+		t.Fatal("Types() error = nil, want error")
+	}
+	var unwrap interface{ Unwrap() []error }
+	if !errors.As(err, &unwrap) {
+		t.Fatalf("error does not wrap multiple errors: %T", err)
+	}
+	if got := len(unwrap.Unwrap()); got != 5 {
+		t.Fatalf("joined error count = %d, want 5: %v", got, err)
+	}
+}

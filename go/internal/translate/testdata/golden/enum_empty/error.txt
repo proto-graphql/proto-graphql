@@ -1,0 +1,1 @@
+translate.testdata.enumempty.EmptyEnum: enum has no values exposed in GraphQL; keep at least one value other than EMPTY_ENUM_UNSPECIFIED and ignored values

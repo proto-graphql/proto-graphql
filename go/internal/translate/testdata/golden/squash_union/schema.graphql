@@ -1,0 +1,33 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Member1 {
+  body: String!
+}
+
+type Member2 {
+  count: Int!
+}
+
+type Wrapper {
+  content: Content
+}
+
+input ContentInput {
+  text: Member1Input
+  image: Member2Input
+}
+
+input Member1Input {
+  body: String!
+}
+
+input Member2Input {
+  count: Int!
+}
+
+input WrapperInput {
+  content: ContentInput
+}
+
+union Content = Member1 | Member2

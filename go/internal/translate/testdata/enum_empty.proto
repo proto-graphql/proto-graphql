@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package translate.testdata.enumempty;
+
+import "graphql/schema.proto";
+
+message Root {
+  EmptyEnum e = 1;
+}
+
+enum EmptyEnum {
+  EMPTY_ENUM_UNSPECIFIED = 0;
+  EMPTY_ENUM_HIDDEN = 1 [(graphql.enum_value).ignore = true];
+}
