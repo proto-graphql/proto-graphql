@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package plain.v1;
+
+option go_package = "example.com/gen/plain/v1;plainv1";
+
+message PingRequest {}
+
+message PingResponse {
+  string message = 1;
+}
+
+service PlainService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}

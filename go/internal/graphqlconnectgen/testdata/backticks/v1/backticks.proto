@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package backticks.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/backticks/v1;backticksv1";
+
+// A review whose body may contain `backticks` and a lone backtick: `.
+message Review {
+  // The review's `id` field.
+  string id = 1 [(graphql.field).id = true];
+  // The body with `code` formatting.
+  string body = 2;
+}
+
+message GetReviewRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetReviewResponse {
+  Review review = 1;
+}
+
+service BacktickService {
+  // Returns a `Review` for the given `id`.
+  rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "review", response_field: "review" }]
+    };
+  }
+}
