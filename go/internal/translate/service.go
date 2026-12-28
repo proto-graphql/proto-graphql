@@ -278,13 +278,13 @@ func (t *Translator) validateJobNames(j *resolverJob) {
 	if reason := invalidGraphQLNameReason(name); reason != "" {
 		t.addError(ref, "%s: GraphQL field name %q %s; set (graphql.rpc).resolvers.field or rename the RPC", ref, name, reason)
 	}
+	if fed := r.GetFederation(); fed.GetInternal() && !fed.GetLookup() {
+		t.addError(ref, "%s: (graphql.rpc).resolvers.federation.internal requires federation.lookup = true on the same resolver; set federation.lookup = true or remove federation.internal", ref)
+	}
 	if parent == "" {
 		t.addError(ref, "%s: resolver parent is empty; set parent to \"Query\", \"Mutation\", or the GraphQL name of an object type", ref)
 	} else if parent == "Mutation" {
 		return
-	}
-	if fed := r.GetFederation(); fed.GetInternal() && !fed.GetLookup() {
-		t.addError(ref, "%s: (graphql.rpc).resolvers.federation.internal requires federation.lookup = true on the same resolver; set federation.lookup = true or remove federation.internal", ref)
 	}
 	if j.lookup && j.opts.GetBatch() != nil {
 		return
@@ -489,7 +489,7 @@ func (t *Translator) lookupGetResponse(j *resolverJob) (*lookupTarget, int32, bo
 		return nil, 0, false
 	}
 	if string(j.response.FullName()) == emptyMessageFullName {
-		t.addError(ref, "%s: a lookup field must return a single entity of this service; google.protobuf.Empty is not an entity; return an entity message or set resolvers.response_field to an entity field", ref)
+		t.addError(ref, "%s: a lookup field must return a single entity of this service; google.protobuf.Empty is not an entity; make a lookup of an RPC that returns the entity message", ref)
 		return nil, 0, false
 	}
 	responseField := j.resolver.GetResponseField()
@@ -532,11 +532,42 @@ func (t *Translator) lookupGetResponse(j *resolverJob) (*lookupTarget, int32, bo
 	if t.objectTypeOptions(j.response).GetSquashUnion() {
 		t.squashOneof(j.response)
 	}
+	if ek := t.entityKey(j.response); !ek.declared {
+		if fieldName := t.lookupResponseEntityField(j.response); fieldName != "" {
+			t.addError(ref, "%s: a lookup field must return a single entity of this service; response message %s is not an entity; set resolvers.response_field = %q to return entity field %s, or return an entity message", ref, j.response.FullName(), fieldName, fieldName)
+			return nil, 0, false
+		}
+	}
 	target, ok := t.lookupTargetForMessage(ref, j.response)
 	if !ok {
 		return nil, 0, false
 	}
 	return target, 0, true
+}
+
+func (t *Translator) lookupResponseEntityField(md protoreflect.MessageDescriptor) string {
+	for i := 0; i < md.Fields().Len(); i++ {
+		fd := md.Fields().Get(i)
+		if o := fd.ContainingOneof(); o != nil && !o.IsSynthetic() {
+			continue
+		}
+		if fd.IsList() || fd.IsMap() {
+			continue
+		}
+		if fd.Kind() != protoreflect.MessageKind && fd.Kind() != protoreflect.GroupKind {
+			continue
+		}
+		if t.isIgnoredOutputField(fd) {
+			continue
+		}
+		if fed := t.fieldOptions(fd).GetFederation(); fed != nil && fed.GetReference() != nil {
+			continue
+		}
+		if ek := t.entityKey(fd.Message()); ek.declared && ek.valid {
+			return t.fieldName(fd)
+		}
+	}
+	return ""
 }
 
 func (t *Translator) prepareBatchLookupJob(j *resolverJob, ok bool) (bool, bool) {
@@ -920,7 +951,7 @@ func (t *Translator) processObjectJob(j *resolverJob, obj *ir.Object) (*ir.Field
 					parentOK = false
 				} else if collectKeys {
 					if typ, typeOK := t.bindingKeyType(reqFd); typeOK {
-						t.addOtherKeyDecl(obj.Name, fmt.Sprintf("binding %s (%s)", j.method.FullName(), reqName), parentField, typ)
+						t.addOtherKeyDecl(obj.Name, fmt.Sprintf("binding %s (%s)", j.method.FullName(), reqName), parentField, typ, reqFd)
 					} else {
 						report("%s: binding request field %s cannot be converted to a GraphQL key type", ref, reqFd.FullName())
 						parentOK = false
@@ -997,7 +1028,7 @@ func (t *Translator) processBatchObjectJob(j *resolverJob, obj *ir.Object) (*ir.
 					report("%s", msg)
 					bindingOK = false
 				} else if typ, typeOK := t.bindingKeyType(reqFd); typeOK {
-					t.addOtherKeyDecl(obj.Name, fmt.Sprintf("binding %s (%s)", j.method.FullName(), reqName), parentField, typ)
+					t.addOtherKeyDecl(obj.Name, fmt.Sprintf("binding %s (%s)", j.method.FullName(), reqName), parentField, typ, reqFd)
 				} else {
 					report("%s: binding request field %s cannot be converted to a GraphQL key type", ref, reqFd.FullName())
 					bindingOK = false

@@ -73,7 +73,17 @@ message CreateReviewResponse {
 }
 
 service MutationService {
+  rpc Ping(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ping" }] };
+  }
+
   // Creates a review.
+  rpc CreateReview(CreateReviewRequest) returns (CreateReviewResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
+  }
+}
+
+service MutationOnlyService {
   rpc CreateReview(CreateReviewRequest) returns (CreateReviewResponse) {
     option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
   }
@@ -398,6 +408,10 @@ message OneofBindingResponse {
 }
 
 service OneofBindingService {
+  rpc Ping(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ping" }] };
+  }
+
   rpc GetUser(OneofBindingRequest) returns (OneofBindingResponse) {
     option (graphql.rpc) = {
       resolvers: [{
@@ -429,6 +443,10 @@ message GetAlphaResponse {
 }
 
 service MutualService {
+  rpc Ping(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ping" }] };
+  }
+
   rpc GetBeta(MutualEmpty) returns (GetBetaResponse) {
     option (graphql.rpc) = {
       resolvers: [{ parent: "Alpha", field: "beta", response_field: "beta" }]
@@ -455,6 +473,10 @@ message GetIDItemResponse {
 }
 
 service IDBindingService {
+  rpc Ping(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ping" }] };
+  }
+
   rpc GetItem(GetIDItemRequest) returns (GetIDItemResponse) {
     option (graphql.rpc) = {
       resolvers: [{

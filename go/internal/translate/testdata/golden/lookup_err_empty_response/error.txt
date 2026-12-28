@@ -1,1 +1,1 @@
-translate.testdata.lookuperrors.LookupEmptyResponseService.Get: a lookup field must return a single entity of this service; google.protobuf.Empty is not an entity; return an entity message or set resolvers.response_field to an entity field
+translate.testdata.lookuperrors.LookupEmptyResponseService.Get: a lookup field must return a single entity of this service; google.protobuf.Empty is not an entity; make a lookup of an RPC that returns the entity message

@@ -1,0 +1,12 @@
+type Query {
+  ping: Boolean!
+}
+
+type Item {
+  id: String!
+  body: String!
+  bySquashKey: Item
+  squashIgnored: Item
+  squashOutputOnly: Item
+  squashRequiredMember: Item
+}

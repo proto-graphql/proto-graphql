@@ -41,6 +41,7 @@ type keyDecl struct {
 	origin string
 	name   string
 	typ    ir.TypeRef
+	fd     protoreflect.FieldDescriptor
 }
 
 type otherSubgraphObject struct {
@@ -305,7 +306,7 @@ func (t *Translator) resolvePendingReferences() {
 		if !ok {
 			continue
 		}
-		t.addOtherKeyDecl(typeName, "reference "+fieldFull, pr.ref.GetKey(), typ)
+		t.addOtherKeyDecl(typeName, "reference "+fieldFull, pr.ref.GetKey(), typ, fd)
 	}
 }
 
@@ -355,9 +356,9 @@ func (t *Translator) otherObject(name string) *otherSubgraphObject {
 	return ot
 }
 
-func (t *Translator) addOtherKeyDecl(typeName, origin, keyName string, typ ir.TypeRef) {
+func (t *Translator) addOtherKeyDecl(typeName, origin, keyName string, typ ir.TypeRef, fd protoreflect.FieldDescriptor) {
 	ot := t.otherObject(typeName)
-	ot.decls = append(ot.decls, keyDecl{origin: origin, name: keyName, typ: typ})
+	ot.decls = append(ot.decls, keyDecl{origin: origin, name: keyName, typ: typ, fd: fd})
 }
 
 func (t *Translator) nonObjectTypeKind(name string) string {
@@ -447,12 +448,24 @@ func (t *Translator) finalizeOtherObjects() {
 			continue
 		}
 		keyType := decls[0].typ
+		var carry ir.KeySource
+		for _, d := range decls {
+			if d.fd == nil {
+				continue
+			}
+			md, ok := d.fd.Parent().(protoreflect.MessageDescriptor)
+			if !ok {
+				continue
+			}
+			carry = ir.KeySource{Message: string(md.FullName()), Number: int32(d.fd.Number())}
+			break
+		}
 		ot.obj.Key = []string{keyName}
 		ot.obj.Shareable = false
 		ot.obj.Fields = []*ir.Field{{
 			Name:   keyName,
 			Type:   ir.TypeRef{Name: keyType.Name, Kind: keyType.Kind},
-			Source: ir.FieldSource{Key: &ir.KeySource{}},
+			Source: ir.FieldSource{Key: &carry},
 		}}
 	}
 }
@@ -477,7 +490,7 @@ func (t *Translator) allObjects() []*ir.Object {
 }
 
 // validateBatchFields checks the fields referenced by (graphql.rpc).batch.
-// It is shared by object-field batch RPCs and entity resolver RPCs.
+// It is shared by object-field batch RPCs and batch lookup RPCs.
 func (t *Translator) validateBatchFields(ref string, request, response protoreflect.MessageDescriptor, b *graphqlpb.GraphqlRpcBatchOptions, report func(string, ...any)) (keyFd, entityFd, entityKeyFd protoreflect.FieldDescriptor) {
 	if b.GetKeyField() == "" {
 		report("%s: batch.key_field is required; set (graphql.rpc).batch.key_field to a repeated string or 32/64-bit integer field on the request", ref)
@@ -623,8 +636,12 @@ func (t *Translator) lookupTargetForMessage(ref string, md protoreflect.MessageD
 func (t *Translator) validateLookupArgument(ref string, args []*ir.Argument, target *lookupTarget) bool {
 	if len(args) == 1 {
 		a := args[0]
-		if a.Name == target.keyName && a.Type.Name == target.keyType.Name && a.Type.Kind == target.keyType.Kind && !a.Type.List && !a.Type.Nullable {
-			return true
+		if a.Name == target.keyName && a.Type.Name == target.keyType.Name && a.Type.Kind == target.keyType.Kind && !a.Type.List {
+			if !a.Type.Nullable {
+				return true
+			}
+			t.addError(ref, "%s: lookup argument %q must be non-null with type %s matching key field %q of entity type %q, found %s; remove \"optional\" or deprecation from the request field, or set (graphql.field).input_nullability = NON_NULL", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args))
+			return false
 		}
 	}
 	t.addError(ref, "%s: a lookup field must have exactly one argument named %q of type %s matching key field %q of entity type %q, found %s; set (graphql.field).name = %q on the request field, match (graphql.field).id to the key field, and set (graphql.field).ignore = true on other request fields", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args), target.keyName)

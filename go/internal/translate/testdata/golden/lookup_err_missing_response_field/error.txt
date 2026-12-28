@@ -1,0 +1,1 @@
+translate.testdata.lookuperrors.LookupMissingResponseFieldService.Get: a lookup field must return a single entity of this service; response message translate.testdata.lookuperrors.GetLookupItemResponse is not an entity; set resolvers.response_field = "item" to return entity field item, or return an entity message

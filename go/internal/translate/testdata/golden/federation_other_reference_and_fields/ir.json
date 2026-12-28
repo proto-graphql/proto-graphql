@@ -119,7 +119,10 @@
             "kind": "scalar"
           },
           "source": {
-            "key": {}
+            "key": {
+              "message": "translate.testdata.federation.ListBothReviewsByUserRequest",
+              "number": 1
+            }
           }
         },
         {

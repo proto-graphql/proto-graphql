@@ -1,1 +1,0 @@
-translate.testdata.services.IDBindingService: service has no Query fields; declare at least one resolver with parent: "Query" in (graphql.rpc).resolvers

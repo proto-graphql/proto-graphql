@@ -147,6 +147,11 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 		"translate.testdata.lookuprules.MultiParentService",
 		"translate.testdata.lookuprules.NoGraphQLOptionsService",
 		"translate.testdata.lookuprules.WidgetGetService",
+		"translate.testdata.services.IDBindingService",
+		"translate.testdata.services.MutationService",
+		"translate.testdata.services.MutualService",
+		"translate.testdata.services.OneofBindingService",
+		"translate.testdata.oneofinputservices.SquashRequestBindingService",
 	}
 	wantSet := map[string]bool{}
 	for _, name := range wantNames {

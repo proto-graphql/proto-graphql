@@ -69,7 +69,10 @@
             "kind": "scalar"
           },
           "source": {
-            "key": {}
+            "key": {
+              "message": "translate.testdata.federation.ListParentReviewsByUserRequest",
+              "number": 1
+            }
           }
         },
         {

@@ -83,7 +83,10 @@
             "kind": "scalar"
           },
           "source": {
-            "key": {}
+            "key": {
+              "message": "translate.testdata.federation.ExternalReview",
+              "number": 2
+            }
           }
         }
       ],

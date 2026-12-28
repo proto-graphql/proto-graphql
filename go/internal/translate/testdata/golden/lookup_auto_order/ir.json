@@ -62,7 +62,10 @@
             "kind": "scalar"
           },
           "source": {
-            "key": {}
+            "key": {
+              "message": "translate.testdata.lookuprules.AlphaRequest",
+              "number": 1
+            }
           }
         },
         {
@@ -100,7 +103,10 @@
             "kind": "scalar"
           },
           "source": {
-            "key": {}
+            "key": {
+              "message": "translate.testdata.lookuprules.ZetaRequest",
+              "number": 1
+            }
           }
         },
         {

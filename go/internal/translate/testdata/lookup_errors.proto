@@ -215,3 +215,171 @@ message ListParentFieldRequest {
 message ParentFieldResult {
   string value = 1;
 }
+
+
+// Deprecated lookup request field.
+message DeprecatedArgRequest {
+  string id = 1 [
+    deprecated = true,
+    (graphql.field).id = true
+  ];
+}
+
+service LookupDeprecatedArgService {
+  rpc Get(DeprecatedArgRequest) returns (LookupItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Federation options on resolvers with parents other than Query.
+message LocalObject {
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetLocalObjectRequest {}
+
+message GetLocalObjectResponse {
+  LocalObject object = 1;
+}
+
+message ObjectValueResponse {
+  string value = 1;
+}
+
+service LookupInternalMutationService {
+  rpc Get(EmptyRequest) returns (PlainResult) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Mutation"
+        field: "plain"
+        federation: { internal: true }
+      }]
+    };
+  }
+}
+
+service LookupMutationParentService {
+  rpc Get(EmptyRequest) returns (LookupItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Mutation"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+service LookupInternalLocalObjectService {
+  rpc GetLocalObject(GetLocalObjectRequest) returns (GetLocalObjectResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "localObject", response_field: "object" }]
+    };
+  }
+
+  rpc Extra(EmptyRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "LocalObject"
+        field: "extra"
+        response_field: "value"
+        federation: { internal: true }
+      }]
+    };
+  }
+}
+
+service LookupLocalObjectParentService {
+  rpc GetLocalObject(GetLocalObjectRequest) returns (GetLocalObjectResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "localObject", response_field: "object" }]
+    };
+  }
+
+  rpc Lookup(EmptyRequest) returns (LocalObject) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "LocalObject"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+message OtherParentRequest {
+  string owner_id = 1 [(graphql.field).id = true];
+}
+
+service LookupInternalOtherParentService {
+  rpc ListOther(OtherParentRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "OtherParent"
+        field: "value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+        federation: { internal: true }
+      }]
+    };
+  }
+}
+
+service LookupOtherParentService {
+  rpc Lookup(EmptyRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "OtherParent"
+        field: "value"
+        response_field: "value"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Two automatic lookups derive the same Query field name.
+service LookupAutoCollisionService {
+  rpc ListUpper(OtherParentRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "CollisionUser"
+        field: "value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListLower(OtherParentRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "collisionUser"
+        field: "value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+
+// Get-form lookup that returns a wrapper response without response_field.
+service LookupMissingResponseFieldService {
+  rpc Get(GetLookupItemRequest) returns (GetLookupItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}

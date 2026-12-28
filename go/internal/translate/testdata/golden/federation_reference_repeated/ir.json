@@ -76,7 +76,10 @@
             "kind": "scalar"
           },
           "source": {
-            "key": {}
+            "key": {
+              "message": "translate.testdata.federation.Team",
+              "number": 3
+            }
           }
         }
       ],
