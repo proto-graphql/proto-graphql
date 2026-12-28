@@ -125,22 +125,37 @@ func TestMountHandBuiltLookupIR(t *testing.T) {
 		doc := &ir.Subgraph{
 			Version: ir.Version,
 			Query: []*ir.Field{{
-				Name:     "userById",
-				Type:     ir.TypeRef{Name: "User", Kind: ir.KindObject, Nullable: true},
-				Args:     []*ir.Argument{{Name: "id", Type: ir.TypeRef{Name: "ID", Kind: ir.KindScalar}}},
+				Name:     "ownerById",
+				Type:     ir.TypeRef{Name: "Owner", Kind: ir.KindObject, Nullable: true},
+				Args:     []*ir.Argument{{Name: "id", Type: ir.TypeRef{Name: "Int64", Kind: ir.KindScalar}}},
 				Lookup:   true,
 				Internal: true,
 				Source:   ir.FieldSource{KeyObject: &ir.KeyObjectSource{Key: "id"}},
 			}},
+			Scalars: []string{"Int64"},
 			Objects: []*ir.Object{{
-				Name:   "User",
+				Name:   "Owner",
 				Key:    []string{"id"},
-				Lookup: "userById",
-				Fields: []*ir.Field{{
-					Name:   "id",
-					Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
-					Source: ir.FieldSource{Key: &ir.KeySource{}},
-				}},
+				Lookup: "ownerById",
+				Fields: []*ir.Field{
+					{
+						Name: "id",
+						Type: ir.TypeRef{Name: "Int64", Kind: ir.KindScalar},
+						Source: ir.FieldSource{Key: &ir.KeySource{
+							Message: "federation.v1.ListOwnerLabelRequest",
+							Number:  1,
+						}},
+					},
+					{
+						Name: "label",
+						Type: ir.TypeRef{Name: "String", Kind: ir.KindScalar},
+						Source: ir.FieldSource{RPC: &ir.RPCSource{
+							Procedure:     "/federation.v1.FederationService/ListOwnerLabel",
+							Bindings:      []*ir.Binding{{RequestField: 1, ParentField: "id"}},
+							ResponseField: 1,
+						}},
+					},
+				},
 			}},
 		}
 		if err := mountFederationIR(t, doc); err != nil {
@@ -224,6 +239,68 @@ func TestMountReferenceValidation(t *testing.T) {
 	})
 }
 
+func TestMountLookupValidation(t *testing.T) {
+	t.Run("Object lookup does not match Field lookup flag", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "product").Lookup = false
+		requireMountErrorContains(t, mountFederationIR(t, doc), `Query field "product" named by the object type is not marked as a lookup field`)
+	})
+	t.Run("Field lookup does not match Object lookup", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findObject(doc, "Product").Lookup = "review"
+		requireMountErrorContains(t, mountFederationIR(t, doc), `not named by object type "Product"`)
+	})
+	t.Run("Get lookup bindings rejected", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "review").Source.RPC.Bindings = []*ir.Binding{{RequestField: 1, ParentField: "id"}}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "Get lookup field cannot use bindings")
+	})
+	t.Run("lookup argument name mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "product").Args[0].Name = "wrong"
+		requireMountErrorContains(t, mountFederationIR(t, doc), `lookup argument "wrong" must be named "id"`)
+	})
+	t.Run("lookup argument type mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "product").Args[0].Type.Name = "String"
+		requireMountErrorContains(t, mountFederationIR(t, doc), `lookup argument "id" must have type`)
+	})
+	t.Run("keyObject source key mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "userById").Source.KeyObject.Key = "other"
+		requireMountErrorContains(t, mountFederationIR(t, doc), `keyObject source key "other" does not match`)
+	})
+	t.Run("keyObject source on local entity", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "product").Source = ir.FieldSource{KeyObject: &ir.KeyObjectSource{Key: "id"}}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "keyObject source is only valid for a type defined by another subgraph")
+	})
+	t.Run("keyObject source missing", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "userById").Source = ir.FieldSource{}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must use a keyObject source")
+	})
+	t.Run("keyObject transport field missing", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		key := findField(findObject(doc, "User"), "id").Source.Key
+		key.Message = ""
+		key.Number = 0
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must name the proto field carrying the key")
+	})
+	t.Run("internal without lookup", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "Review"), "body").Internal = true
+		requireMountErrorContains(t, mountFederationIR(t, doc), "internal requires lookup")
+	})
+	t.Run("internal without lookup on Query", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		field := findFieldIn(doc, "query", "review")
+		field.Lookup = false
+		field.Internal = true
+		requireMountErrorContains(t, mountFederationIR(t, doc), "internal requires lookup")
+	})
+}
+
 func TestMountEntityKeyValidation(t *testing.T) {
 	t.Run("key empty", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
@@ -284,7 +361,7 @@ func TestMountKeyScalarConversionChecks(t *testing.T) {
 	})
 }
 
-func TestLegacyFederationFieldsAreRejected(t *testing.T) {
+func TestUndefinedFederationFieldsAreRejected(t *testing.T) {
 	svc := &testService{}
 	h := buildHandler(t, svc, nil, nil)
 	for _, query := range []string{
