@@ -280,6 +280,25 @@ func TestMountLookupValidation(t *testing.T) {
 		findFieldIn(doc, "query", "userById").Source = ir.FieldSource{}
 		requireMountErrorContains(t, mountFederationIR(t, doc), "must use a keyObject source")
 	})
+	t.Run("keyObject transport message unreachable", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		key := findField(findObject(doc, "User"), "id").Source.Key
+		key.Message = "federation.v1.UnknownMessage"
+		requireMountErrorContains(t, mountFederationIR(t, doc), "is not reachable from the RPC descriptors on the server")
+	})
+	t.Run("keyObject transport field number missing", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		key := findField(findObject(doc, "User"), "id").Source.Key
+		key.Number = 99
+		requireMountErrorContains(t, mountFederationIR(t, doc), "key transport field number 99 is not found")
+	})
+	t.Run("keyObject transport field not string or integer", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		key := findField(findObject(doc, "User"), "id").Source.Key
+		key.Message = "federation.v1.GetReviewResponse"
+		key.Number = 1
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must be a string or integer field")
+	})
 	t.Run("keyObject transport field missing", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 		key := findField(findObject(doc, "User"), "id").Source.Key
