@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package translate.testdata.lookuperrors;
+
+import "graphql/schema.proto";
+import "lookup_errors.proto";
+
+// Response field whose GraphQL name differs from its proto name.
+message RenamedLookupResponse {
+  LookupItem review_item = 1;
+}
+
+service LookupRenamedResponseFieldService {
+  rpc Get(EmptyRequest) returns (RenamedLookupResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "renamedLookup"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Response message with an entity field but no key of its own.
+message LookupBookResponse {
+  string id = 1;
+  LookupItem author = 2;
+}
+
+service LookupResponseMessageNotEntityService {
+  rpc Get(EmptyRequest) returns (LookupBookResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "book"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}

@@ -534,7 +534,7 @@ func (t *Translator) lookupGetResponse(j *resolverJob) (*lookupTarget, int32, bo
 	}
 	if ek := t.entityKey(j.response); !ek.declared {
 		if fieldName := t.lookupResponseEntityField(j.response); fieldName != "" {
-			t.addError(ref, "%s: a lookup field must return a single entity of this service; response message %s is not an entity; set resolvers.response_field = %q to return entity field %s, or return an entity message", ref, j.response.FullName(), fieldName, fieldName)
+			t.addError(ref, "%s: a lookup field must return a single entity of this service; response message %s is not an entity; if the response message itself is the entity, declare (graphql.object_type).federation.key on %s; to return an entity field, set resolvers.response_field = %q", ref, j.response.FullName(), j.response.FullName(), fieldName)
 			return nil, 0, false
 		}
 	}
@@ -564,7 +564,7 @@ func (t *Translator) lookupResponseEntityField(md protoreflect.MessageDescriptor
 			continue
 		}
 		if ek := t.entityKey(fd.Message()); ek.declared && ek.valid {
-			return t.fieldName(fd)
+			return string(fd.Name())
 		}
 	}
 	return ""
