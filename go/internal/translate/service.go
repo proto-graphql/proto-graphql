@@ -533,8 +533,23 @@ func (t *Translator) lookupGetResponse(j *resolverJob) (*lookupTarget, int32, bo
 		t.squashOneof(j.response)
 	}
 	if ek := t.entityKey(j.response); !ek.declared {
-		if fieldName := t.lookupResponseEntityField(j.response); fieldName != "" {
-			t.addError(ref, "%s: a lookup field must return a single entity of this service; response message %s is not an entity; if the response message itself is the entity, declare (graphql.object_type).federation.key on %s; to return an entity field, set resolvers.response_field = %q", ref, j.response.FullName(), j.response.FullName(), fieldName)
+		singles, lists := t.lookupResponseEntityFields(j.response)
+		if len(singles) > 0 {
+			var target string
+			if len(singles) == 1 {
+				target = fmt.Sprintf("set resolvers.response_field = %q", singles[0])
+			} else {
+				quoted := make([]string, len(singles))
+				for i, name := range singles {
+					quoted[i] = fmt.Sprintf("%q", name)
+				}
+				target = "set resolvers.response_field to one of " + strings.Join(quoted, ", ")
+			}
+			t.addError(ref, "%s: a lookup field must return a single entity of this service; response message %s is not an entity; if the response message itself is the entity, declare (graphql.object_type).federation.key on %s; to return an entity field, %s", ref, j.response.FullName(), j.response.FullName(), target)
+			return nil, 0, false
+		}
+		if len(lists) > 0 {
+			t.addError(ref, "%s: a lookup field must return a single entity of this service; response message %s is not an entity; a lookup returns one entity, not a list, so choose a non-repeated entity field with response_field, declare (graphql.object_type).federation.key on %s if the response message itself is the entity, or declare (graphql.rpc).batch and use the RPC as a BatchGet-form lookup if it returns a list of entities", ref, j.response.FullName(), j.response.FullName())
 			return nil, 0, false
 		}
 	}
@@ -545,13 +560,13 @@ func (t *Translator) lookupGetResponse(j *resolverJob) (*lookupTarget, int32, bo
 	return target, 0, true
 }
 
-func (t *Translator) lookupResponseEntityField(md protoreflect.MessageDescriptor) string {
+func (t *Translator) lookupResponseEntityFields(md protoreflect.MessageDescriptor) (singles, lists []string) {
 	for i := 0; i < md.Fields().Len(); i++ {
 		fd := md.Fields().Get(i)
 		if o := fd.ContainingOneof(); o != nil && !o.IsSynthetic() {
 			continue
 		}
-		if fd.IsList() || fd.IsMap() {
+		if fd.IsMap() {
 			continue
 		}
 		if fd.Kind() != protoreflect.MessageKind && fd.Kind() != protoreflect.GroupKind {
@@ -564,10 +579,14 @@ func (t *Translator) lookupResponseEntityField(md protoreflect.MessageDescriptor
 			continue
 		}
 		if ek := t.entityKey(fd.Message()); ek.declared && ek.valid {
-			return string(fd.Name())
+			if fd.IsList() {
+				lists = append(lists, string(fd.Name()))
+			} else {
+				singles = append(singles, string(fd.Name()))
+			}
 		}
 	}
-	return ""
+	return singles, lists
 }
 
 func (t *Translator) prepareBatchLookupJob(j *resolverJob, ok bool) (bool, bool) {
