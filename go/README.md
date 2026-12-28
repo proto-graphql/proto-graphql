@@ -160,9 +160,12 @@ file starts with a generated-code comment naming the proto source and the
 service, followed by the subgraph's source schema SDL. Pass this file as the
 source schema to the tool that composes your subgraphs. It uses the federation
 directives `@key`, `@lookup`, `@internal`, and `@shareable` without definitions,
-in the same form as the specification's examples; the composition tool
-provides them. This tool only writes the file: it does not upload the file to a
-registry and does not compose schemas. Generation fails if two outputs of the
+in the same form as the specification's examples. Composition tools that
+implement the specification carry these definitions themselves. If the tool
+you use requires the definitions in the document, prepend the definitions from
+the specification to the top of the file before passing it to composition. This
+tool only writes the file: it does not upload the file to a registry and does
+not compose schemas. Generation fails if two outputs of the
 plugin resolve to the same path, including paths that differ only in case on
 case-insensitive filesystems.
 
