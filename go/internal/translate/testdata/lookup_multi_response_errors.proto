@@ -41,3 +41,35 @@ service LookupListOnlyResponseService {
     };
   }
 }
+
+
+message MixedListResponse {
+  repeated LookupItem items = 1;
+  LookupItem item = 2;
+}
+
+service LookupListFieldOnlyResponseService {
+  rpc Get(MultiGetRequest) returns (ListLookupResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "listFieldLookup"
+        response_field: "items"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+service LookupListAndSingleFieldResponseService {
+  rpc Get(MultiGetRequest) returns (MixedListResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "mixedFieldLookup"
+        response_field: "items"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}

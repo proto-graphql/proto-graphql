@@ -512,6 +512,10 @@ func (t *Translator) lookupGetResponse(j *resolverJob) (*lookupTarget, int32, bo
 			return nil, 0, false
 		}
 		if fd.IsList() {
+			if msg, ok := t.lookupResponseEntityFieldError(ref, j.response); ok {
+				t.addError(ref, "%s", msg)
+				return nil, 0, false
+			}
 			t.addError(ref, "%s: a lookup field must return a single entity, not a list; choose a non-repeated entity field for response_field %q or remove response_field", ref, responseField)
 			return nil, 0, false
 		}
@@ -533,23 +537,8 @@ func (t *Translator) lookupGetResponse(j *resolverJob) (*lookupTarget, int32, bo
 		t.squashOneof(j.response)
 	}
 	if ek := t.entityKey(j.response); !ek.declared {
-		singles, lists := t.lookupResponseEntityFields(j.response)
-		if len(singles) > 0 {
-			var target string
-			if len(singles) == 1 {
-				target = fmt.Sprintf("set resolvers.response_field = %q", singles[0])
-			} else {
-				quoted := make([]string, len(singles))
-				for i, name := range singles {
-					quoted[i] = fmt.Sprintf("%q", name)
-				}
-				target = "set resolvers.response_field to one of " + strings.Join(quoted, ", ")
-			}
-			t.addError(ref, "%s: a lookup field must return a single entity of this service; response message %s is not an entity; if the response message itself is the entity, declare (graphql.object_type).federation.key on %s; to return an entity field, %s", ref, j.response.FullName(), j.response.FullName(), target)
-			return nil, 0, false
-		}
-		if len(lists) > 0 {
-			t.addError(ref, "%s: a lookup field must return a single entity of this service; response message %s is not an entity; a lookup returns one entity, not a list, so choose a non-repeated entity field with response_field, declare (graphql.object_type).federation.key on %s if the response message itself is the entity, or declare (graphql.rpc).batch and use the RPC as a BatchGet-form lookup if it returns a list of entities", ref, j.response.FullName(), j.response.FullName())
+		if msg, ok := t.lookupResponseEntityFieldError(ref, j.response); ok {
+			t.addError(ref, "%s", msg)
 			return nil, 0, false
 		}
 	}
@@ -558,6 +547,27 @@ func (t *Translator) lookupGetResponse(j *resolverJob) (*lookupTarget, int32, bo
 		return nil, 0, false
 	}
 	return target, 0, true
+}
+
+func (t *Translator) lookupResponseEntityFieldError(ref string, response protoreflect.MessageDescriptor) (string, bool) {
+	singles, lists := t.lookupResponseEntityFields(response)
+	if len(singles) > 0 {
+		var target string
+		if len(singles) == 1 {
+			target = fmt.Sprintf("set resolvers.response_field = %q", singles[0])
+		} else {
+			quoted := make([]string, len(singles))
+			for i, name := range singles {
+				quoted[i] = fmt.Sprintf("%q", name)
+			}
+			target = "set resolvers.response_field to one of " + strings.Join(quoted, ", ")
+		}
+		return fmt.Sprintf("%s: a lookup field must return a single entity of this service; response message %s is not an entity; if the response message itself is the entity, declare (graphql.object_type).federation.key on %s; to return an entity field, %s", ref, response.FullName(), response.FullName(), target), true
+	}
+	if len(lists) > 0 {
+		return fmt.Sprintf("%s: a lookup field must return a single entity of this service; response message %s is not an entity; a lookup returns one entity, not a list, so choose a non-repeated entity field with response_field, declare (graphql.object_type).federation.key on %s if the response message itself is the entity, or declare (graphql.rpc).batch and use the RPC as a BatchGet-form lookup if it returns a list of entities", ref, response.FullName(), response.FullName()), true
+	}
+	return "", false
 }
 
 func (t *Translator) lookupResponseEntityFields(md protoreflect.MessageDescriptor) (singles, lists []string) {

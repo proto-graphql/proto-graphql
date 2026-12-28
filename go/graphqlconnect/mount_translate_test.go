@@ -154,6 +154,8 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 		"translate.testdata.lookupfixes.FixedLookupArgumentNameService",
 		"translate.testdata.lookupfixes.FixedLookupArgumentTypeService",
 		"translate.testdata.lookupfixes.FixedInternalLookupService",
+		"translate.testdata.lookupmultifix.FixedLookupListAndSingleFieldResponseService",
+		"translate.testdata.lookupmultifix.FixedLookupListFieldOnlyResponseService",
 		"translate.testdata.lookupmultifix.FixedLookupListOnlyResponseService",
 		"translate.testdata.lookupdeprecationfixes.FixedLookupMessageDeprecatedService",
 		"translate.testdata.lookupmultifix.FixedLookupMultipleResponseFieldsService",

@@ -50,3 +50,43 @@ service FixedLookupListOnlyResponseService {
     };
   }
 }
+
+
+message BatchGetListItemsRequest {
+  repeated string ids = 1 [(graphql.field).id = true];
+}
+
+message ListBatchResponse {
+  repeated Item items = 1;
+}
+
+service FixedLookupListFieldOnlyResponseService {
+  rpc BatchGet(BatchGetListItemsRequest) returns (ListBatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      resolvers: [{
+        parent: "Query"
+        field: "listFieldLookup"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+message MixedFixedResponse {
+  repeated Item items = 1;
+  Item item = 2;
+}
+
+service FixedLookupListAndSingleFieldResponseService {
+  rpc Get(GetRequest) returns (MixedFixedResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "mixedFieldLookup"
+        response_field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
