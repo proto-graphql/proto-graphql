@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.ParentReviewService",
+  "objects": [
+    {
+      "name": "ParentReview",
+      "description": "Field added to a type from another subgraph (non-batch).",
+      "message": "translate.testdata.federation.ParentReview",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ParentUser",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {}
+          }
+        },
+        {
+          "name": "reviews",
+          "type": {
+            "name": "ParentReview",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "pageSize",
+              "type": {
+                "name": "Int",
+                "kind": "scalar",
+                "nullable": true
+              },
+              "requestField": 2
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.federation.ParentReviewService/ListReviewsByUser",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
+    }
+  ]
+}

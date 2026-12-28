@@ -1,0 +1,19 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+type Query {
+  bothReview(id: ID!): BothReview
+}
+
+"""A type from another subgraph that is both referenced and extended."""
+type BothReview {
+  id: ID!
+  body: String!
+  userId: String!
+  author: BothUser
+}
+
+type BothUser @key(fields: "id") {
+  id: ID!
+  reviews: [BothReview!]
+}

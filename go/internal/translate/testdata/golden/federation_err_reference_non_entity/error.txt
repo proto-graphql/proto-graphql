@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.ReferenceToAuthor.author_id: reference target type "TargetAuthor" is not a federation entity in this service; add (graphql.object_type).federation.key to the entity message, or point the reference at a type from another subgraph

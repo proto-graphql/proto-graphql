@@ -1,0 +1,2 @@
+translate.testdata.federationerrors.UnionKeyItem: (graphql.object_type).federation.key requires an object type, but this message is translated as a union; remove the federation key or change the message so it becomes an object type
+translate.testdata.federationerrors.UnionKeyItem: federation key field "id" is not a field on translate.testdata.federationerrors.UnionKeyItem; set (graphql.object_type).federation.key to a string or 32/64-bit integer field of the message

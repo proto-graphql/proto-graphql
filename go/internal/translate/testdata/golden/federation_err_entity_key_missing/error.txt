@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.MissingKeyItem: federation key field "missing" is not a field on translate.testdata.federationerrors.MissingKeyItem; set (graphql.object_type).federation.key to a string or 32/64-bit integer field of the message

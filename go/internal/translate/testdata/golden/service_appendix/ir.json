@@ -4,6 +4,7 @@
   "query": [
     {
       "name": "review",
+      "description": "Query.review",
       "type": {
         "name": "Review",
         "kind": "object",
@@ -28,6 +29,7 @@
     },
     {
       "name": "reviewsByUser",
+      "description": "Query.reviewsByUser and User.reviews.",
       "type": {
         "name": "Review",
         "kind": "object",
@@ -64,6 +66,7 @@
   "mutation": [
     {
       "name": "createReview",
+      "description": "Mutation.createReview",
       "type": {
         "name": "CreateReviewResponse",
         "kind": "object"
@@ -134,18 +137,85 @@
           }
         },
         {
-          "name": "authorId",
+          "name": "author",
+          "description": "Reference to the User type owned by the users service.",
+          "type": {
+            "name": "User",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 3,
+              "key": "id"
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/reviews.v1.ReviewService/BatchGetReviews",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    },
+    {
+      "name": "User",
+      "fields": [
+        {
+          "name": "id",
           "type": {
             "name": "ID",
             "kind": "scalar"
           },
           "source": {
-            "protoField": {
-              "number": 3
+            "key": {}
+          }
+        },
+        {
+          "name": "reviews",
+          "description": "Query.reviewsByUser and User.reviews.",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "pageSize",
+              "type": {
+                "name": "Int",
+                "kind": "scalar",
+                "nullable": true
+              },
+              "requestField": 2
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/reviews.v1.ReviewService/ListReviewsByUser",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
             }
           }
         }
-      ]
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
     }
   ],
   "inputs": [

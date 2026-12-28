@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.ItemService",
+  "query": [
+    {
+      "name": "item",
+      "type": {
+        "name": "Item",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.ItemService/GetItem",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Item",
+      "description": "Entity and entity resolver RPC.",
+      "message": "translate.testdata.federation.Item",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.federation.ItemService/BatchGetItems",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1,
+          "maxBatchSize": 100
+        }
+      }
+    }
+  ]
+}
