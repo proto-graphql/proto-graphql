@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +19,7 @@ import (
 )
 
 type recentReviewCall struct {
-	userID int32
+	userID string
 	limit  *int32
 }
 
@@ -404,9 +403,9 @@ func (s *testFederationService) RecentReviewsByUser(ctx context.Context, req *fe
 		return hook(ctx, req)
 	}
 	return &federationv1.RecentReviewsByUserResponse{Reviews: []*federationv1.Review{{
-		Id:       fmt.Sprintf("recent-%d", req.GetUserId()),
+		Id:       "recent-" + req.GetUserId(),
 		Body:     "recent",
-		AuthorId: strconv.Itoa(int(req.GetUserId())),
+		AuthorId: req.GetUserId(),
 	}}}, nil
 }
 
@@ -739,6 +738,30 @@ func TestAutomaticLookupKeyCodec(t *testing.T) {
 		}
 	})
 
+	t.Run("automatic lookup reaches fields carried by multiple bindings", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{
+			userById(id: "u1") {
+				id
+				reviews { id }
+				featuredReview { id }
+				recentReviews { id }
+			}
+		}`, nil, nil)
+		assertJSONData(t, resp, `{
+			"userById": {
+				"id": "u1",
+				"reviews": [{"id": "r2"}, {"id": "r1"}],
+				"featuredReview": {"id": "r2"},
+				"recentReviews": [{"id": "recent-u1"}]
+			}
+		}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
+		}
+	})
+
 	t.Run("String and Int keys preserve values", func(t *testing.T) {
 		svc := newTestFederationService()
 		h := buildFederationHandler(t, svc, nil)
@@ -898,7 +921,7 @@ func TestBatchFieldResolution(t *testing.T) {
 }
 
 func TestNonBatchRPCFieldResolution(t *testing.T) {
-	t.Run("other subgraph parent calls per parent with ID to integer key", func(t *testing.T) {
+	t.Run("other subgraph parent calls per parent with ID key", func(t *testing.T) {
 		svc := newTestFederationService()
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
@@ -914,9 +937,9 @@ func TestNonBatchRPCFieldResolution(t *testing.T) {
 		if len(svc.recentReviewsCalls) != 2 {
 			t.Fatalf("RecentReviewsByUser calls = %+v, want 2", svc.recentReviewsCalls)
 		}
-		ids := []int32{svc.recentReviewsCalls[0].userID, svc.recentReviewsCalls[1].userID}
-		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-		if ids[0] != 42 || ids[1] != 43 {
+		ids := []string{svc.recentReviewsCalls[0].userID, svc.recentReviewsCalls[1].userID}
+		sort.Strings(ids)
+		if fmt.Sprint(ids) != "[42 43]" {
 			t.Fatalf("user_id values = %v, want 42 and 43", ids)
 		}
 		for _, call := range svc.recentReviewsCalls {
@@ -1005,7 +1028,7 @@ func TestNonBatchRPCFieldResolution(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				return nil, connect.NewError(connect.CodeDeadlineExceeded, "calls did not run concurrently")
 			}
-			return &federationv1.RecentReviewsByUserResponse{Reviews: []*federationv1.Review{{Id: fmt.Sprintf("recent-%d", req.GetUserId())}}}, nil
+			return &federationv1.RecentReviewsByUserResponse{Reviews: []*federationv1.Review{{Id: "recent-" + req.GetUserId()}}}, nil
 		}
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{

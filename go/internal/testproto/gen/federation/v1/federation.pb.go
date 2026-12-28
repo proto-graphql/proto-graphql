@@ -1232,7 +1232,7 @@ func (x *BatchGetFeaturedReviewResponse) GetReviews() []*Review {
 
 type RecentReviewsByUserRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        int32                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	Limit         *int32                 `protobuf:"varint,2,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1268,11 +1268,11 @@ func (*RecentReviewsByUserRequest) Descriptor() ([]byte, []int) {
 	return file_federation_v1_federation_proto_rawDescGZIP(), []int{23}
 }
 
-func (x *RecentReviewsByUserRequest) GetUserId() int32 {
+func (x *RecentReviewsByUserRequest) GetUserId() string {
 	if x != nil {
 		return x.UserId
 	}
-	return 0
+	return ""
 }
 
 func (x *RecentReviewsByUserRequest) GetLimit() int32 {
@@ -2387,7 +2387,7 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\x1eBatchGetFeaturedReviewResponse\x12/\n" +
 	"\areviews\x18\x01 \x03(\v2\x15.federation.v1.ReviewR\areviews\"b\n" +
 	"\x1aRecentReviewsByUserRequest\x12\x1f\n" +
-	"\auser_id\x18\x01 \x01(\x05B\x06\u0080\x01\x02 \x01R\x06userId\x12\x19\n" +
+	"\auser_id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x06userId\x12\x19\n" +
 	"\x05limit\x18\x02 \x01(\x05H\x00R\x05limit\x88\x01\x01B\b\n" +
 	"\x06_limit\"N\n" +
 	"\x1bRecentReviewsByUserResponse\x12/\n" +

@@ -146,3 +146,41 @@ message PlainResponse {
 service NoGraphQLOptionsService {
   rpc Plain(PlainRequest) returns (PlainResponse);
 }
+
+
+message MatchingOwnerRequest {
+  string owner_id = 1 [(graphql.field).id = true];
+}
+
+message MatchingEmptyRequest {}
+
+message MatchingValueResponse {
+  string value = 1;
+}
+
+message MatchingHolder {
+  string id = 1;
+  repeated string target_ids = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "MatchingUser", key: "id", name: "targets" } }
+  }];
+}
+
+service MatchingKeyService {
+  rpc GetHolder(MatchingEmptyRequest) returns (MatchingHolder) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "matchingHolder" }]
+    };
+  }
+
+  rpc List(MatchingOwnerRequest) returns (MatchingValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "MatchingUser"
+        field: "value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+}

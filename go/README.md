@@ -626,8 +626,9 @@ The generated type depends on what the service does with it:
 
 The key's GraphQL type comes from the proto field carrying it. All places that
 point to the same external type must agree on the key field name and type, and
-fields carrying the same key must agree on `(graphql.field).id` (and other
-scalar options), or generation fails.
+fields carrying the same key must agree on `(graphql.field).id`, other scalar
+options, and the proto kind of the field (for example, string and int32 cannot
+be mixed even when both map to `ID`), or generation fails.
 
 ### Shareable types
 

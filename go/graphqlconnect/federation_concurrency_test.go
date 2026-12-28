@@ -380,11 +380,11 @@ func TestMaxBatchSizePartialFailures(t *testing.T) {
 func TestNonBatchRPCFieldPartialParentError(t *testing.T) {
 	svc := newTestFederationService()
 	svc.recentReviewsFunc = func(_ context.Context, req *federationv1.RecentReviewsByUserRequest) (*federationv1.RecentReviewsByUserResponse, error) {
-		if req.GetUserId() == 42 {
+		if req.GetUserId() == "42" {
 			return nil, connect.NewError(connect.CodeInvalidArgument, "bad user 42")
 		}
 		return &federationv1.RecentReviewsByUserResponse{Reviews: []*federationv1.Review{{
-			Id: fmt.Sprintf("recent-%d", req.GetUserId()),
+			Id: "recent-" + req.GetUserId(),
 		}}}, nil
 	}
 	h := buildFederationHandler(t, svc, nil)

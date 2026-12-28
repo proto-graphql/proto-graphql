@@ -398,6 +398,20 @@ func describeKeyDecls(decls []keyDecl) string {
 	return strings.Join(parts, "; ")
 }
 
+func describeKeyProtoDecls(decls []keyDecl) string {
+	parts := make([]string, 0, len(decls))
+	for _, d := range decls {
+		field := "<unknown>"
+		kind := "<unknown>"
+		if d.fd != nil {
+			field = string(d.fd.FullName())
+			kind = d.fd.Kind().String()
+		}
+		parts = append(parts, fmt.Sprintf("%s has proto kind %s on %s", d.origin, kind, field))
+	}
+	return strings.Join(parts, "; ")
+}
+
 func sameKeyType(a, b ir.TypeRef) bool {
 	return a.Name == b.Name && a.Kind == b.Kind
 }
@@ -445,6 +459,20 @@ func (t *Translator) finalizeOtherObjects() {
 		}
 		if typeConflict {
 			t.addError(name, "%s: conflicting federation key types for key %q on type %q: %s; make the fields carrying the key map to the same GraphQL type (for example, set (graphql.field).id = true consistently)", name, keyName, name, describeKeyDecls(decls))
+			continue
+		}
+		protoConflict := false
+		if decls[0].fd != nil {
+			baseKind := decls[0].fd.Kind()
+			for _, d := range decls[1:] {
+				if d.fd == nil || d.fd.Kind() != baseKind {
+					protoConflict = true
+					break
+				}
+			}
+		}
+		if protoConflict {
+			t.addError(name, "%s: conflicting proto kinds for key %q on type %q: %s; use matching proto kinds for the fields carrying the key", name, keyName, name, describeKeyProtoDecls(decls))
 			continue
 		}
 		keyType := decls[0].typ

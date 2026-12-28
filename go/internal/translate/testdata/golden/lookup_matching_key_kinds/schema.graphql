@@ -1,0 +1,14 @@
+type Query {
+  matchingHolder: MatchingHolder!
+  matchingUserById(id: ID!): MatchingUser @lookup @internal
+}
+
+type MatchingHolder {
+  id: String!
+  targets: [MatchingUser!]
+}
+
+type MatchingUser @key(fields: "id") {
+  id: ID!
+  value: String!
+}

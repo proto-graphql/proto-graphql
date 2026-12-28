@@ -254,7 +254,7 @@ func TestNamedScalarEncodeNormalizedForOtherSubgraphBinding(t *testing.T) {
 	}}}`)
 	svc.mu.Lock()
 	defer svc.mu.Unlock()
-	if len(svc.recentReviewsCalls) != 1 || svc.recentReviewsCalls[0].userID != 42 {
+	if len(svc.recentReviewsCalls) != 1 || svc.recentReviewsCalls[0].userID != "42" {
 		t.Fatalf("RecentReviewsByUser calls = %+v, want user_id 42", svc.recentReviewsCalls)
 	}
 }

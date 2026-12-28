@@ -144,6 +144,7 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 		"translate.testdata.oneofinputservices.OneofInputService",
 		"translate.testdata.lookuprules.ArchivedItemService",
 		"translate.testdata.lookuprules.EntryService",
+		"translate.testdata.lookuprules.MatchingKeyService",
 		"translate.testdata.lookuprules.MultiParentService",
 		"translate.testdata.lookuprules.NoGraphQLOptionsService",
 		"translate.testdata.lookuprules.WidgetGetService",
