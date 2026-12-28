@@ -2,9 +2,10 @@
 
 ## What this is
 
-This module turns a `connect.Server` service into an Apollo Federation
-subgraph from proto annotations. You write the RPCs and a few options in proto,
-run `buf generate`, and mount the generated subgraph on an HTTP mux. You do not
+This module turns a `connect.Server` service into a subgraph of the
+[GraphQL Federation specification (draft)](https://graphql.github.io/graphql-federation-spec/draft/)
+from proto annotations. You write the RPCs and a few options in proto, run
+`buf generate`, and mount the generated subgraph on an HTTP mux. You do not
 write any GraphQL schema, resolvers, or batch loaders by hand. GraphQL requests
 call your RPCs through `connect.Server`, so interceptors and implementations run
 exactly as they do for Connect requests.
@@ -21,7 +22,7 @@ exactly as they do for Connect requests.
 ### 1. Annotate the proto
 
 Declare the GraphQL fields an RPC resolves with `(graphql.rpc).resolvers`. Only
-RPCs with at least one resolver (or an entity resolver) are exposed.
+RPCs with at least one resolver are exposed.
 
 ```proto
 syntax = "proto3";
@@ -313,8 +314,8 @@ without a field name uses the camelCase RPC name.
 Bind request fields to fields of the parent value with `bindings`. Bound
 request fields disappear from the GraphQL arguments; the remaining request
 fields stay as arguments. The parent field must be backed by a proto field (or
-a federation key on a type from another subgraph), and its proto kind and list
-shape must match the request field.
+the key field of a type defined by another subgraph), and its proto kind and
+list shape must match the request field.
 
 ```proto
 rpc ListReviewsByUser(ListReviewsByUserRequest) returns (ListReviewsByUserResponse) {
@@ -399,10 +400,10 @@ returns `null`, and more than one match for the same key is an error. The
 runtime collects the parent keys at the same field position (including across
 nested lists), deduplicates them, calls the RPC in chunks of at most
 `batch.max_batch_size` keys (`0` means unlimited), and matches results by
-`batch.entity_key` regardless of response order. `batch` applies to entity
-resolution and object-type fields. A `Query` or `Mutation` field on the same RPC
-calls the RPC directly, with normal arguments and return values, so it does not
-use `batch`.
+`batch.entity_key` regardless of response order. `batch` applies to lookup
+fields and object-type fields. A `Query` or `Mutation` field on the same RPC
+without `federation.lookup` calls the RPC directly, with normal arguments and
+return values, so it does not use `batch`.
 
 For a batch field, a zero value of a proto3 field without presence (such as the
 empty string or `0`) is a key and is sent to the RPC; it is not treated as a
@@ -411,8 +412,14 @@ presence (such as an `optional` field) is unset.
 
 ### Entities
 
-Mark an entity with one key field, and make one BatchGet-shaped, non-group RPC
-its resolver with `federation.entity_resolver`:
+Mark an entity with one key field using `(graphql.object_type).federation.key`,
+and declare a lookup field for it on `Query` with a resolver that sets
+`federation: { lookup: true }`. The lookup field is an ordinary `Query` field
+annotated with `@lookup` in the source schema.
+
+A Get-form lookup is an RPC without `batch`. Its request fields become the
+arguments as usual, and `response_field` may select a non-repeated entity field
+of the response (or the whole response message may be the entity):
 
 ```proto
 message Review {
@@ -422,6 +429,44 @@ message Review {
   string body = 2;
 }
 
+message GetReviewRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetReviewResponse {
+  Review review = 1;
+}
+
+service ReviewService {
+  rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "review"
+        response_field: "review"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+```
+
+```graphql
+type Query {
+  review(id: ID!): Review @lookup
+}
+
+type Review @key(fields: "id") {
+  id: ID!
+  body: String!
+}
+```
+
+A BatchGet-form lookup declares `batch`; the resolver has no bindings,
+`batch.group` and `response_field` are not allowed, and other request fields
+are not arguments and must be nullable inputs (or deprecated):
+
+```proto
 message BatchGetReviewsRequest {
   repeated string ids = 1;
 }
@@ -434,31 +479,48 @@ service ReviewService {
   rpc BatchGetReviews(BatchGetReviewsRequest) returns (BatchGetReviewsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "reviews" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{
+        parent: "Query"
+        field: "review"
+        federation: { lookup: true }
+      }]
     };
   }
 }
 ```
 
-```graphql
-type Review @key(fields: "id") {
-  id: ID!
-  body: String!
-}
-```
+The SDL is the same as for the Get form.
 
-The runtime adds `_entities` and `_Entity` to the schema. Rules checked when
-generating and mounting:
+Rules checked when generating and mounting:
 
 - The key is exactly one exposed string or 32/64-bit integer field of the
-  message; repeated fields, oneof members, and composite keys are rejected.
-- An entity resolver must declare `batch`, must not use `group`, must return a
-  message with the entity's key as `batch.entity_key`, and must match the
-  entity's key field. Other request fields must be nullable inputs (or
-  deprecated), because entity resolution only fills `batch.key_field`.
-- Only one RPC per entity may be its entity resolver. A message with a key that
-  this service returns needs an entity resolver.
-- A streaming RPC cannot be an entity resolver.
+  message; repeated fields, oneof members, and composite or multiple keys are
+  rejected.
+- A lookup field is on `Query`, returns a single nullable entity of this
+  service (not a list, union, scalar, `google.protobuf.Empty`, or message
+  without a key), and has exactly one non-null, non-list argument whose name and
+  GraphQL type match the entity's key field. `output_nullability: NON_NULL` on
+  the response field does not make the lookup field non-null.
+- For the Get form, the arguments are built from the request fields; a
+  mismatch is a generation error that names the expected key field and
+  suggests `(graphql.field).name`, `(graphql.field).id`, and
+  `(graphql.field).ignore = true` for other request fields.
+- For the BatchGet form, `batch.entity_field` must be a repeated field of the
+  entity message, `batch.entity_key` must be the entity's key field, and
+  `batch.key_field` must be a repeated string or 32/64-bit integer field whose
+  element type matches the key.
+- An entity has at most one lookup field, and a message with a key that this
+  service returns needs a lookup field.
+- `federation.internal = true` requires `federation.lookup = true` on the same
+  resolver and adds `@internal` to the field. The runtime still serves the field
+  if a client queries it directly.
+- A streaming RPC cannot be a lookup field.
+
+The source schema prints `@key(fields: "id")` on entities, `@lookup` on lookup
+fields, and `@internal` when requested, followed by `@deprecated(...)` when the
+RPC is deprecated. It does not print directive definitions or the
+`FieldSelectionSet` scalar; the composition tool provides the GraphQL
+Federation directives.
 
 ### Types from another subgraph
 
@@ -487,7 +549,7 @@ type Review @key(fields: "id") {
   author: User
 }
 
-type User @key(fields: "id", resolvable: false) {
+type User @key(fields: "id") {
   id: ID!
 }
 ```
@@ -503,13 +565,15 @@ element is not returned as null: list elements are non-null, so it is an
 element error and the list field becomes null (or bubbles up when the list
 itself is non-null). A repeated field produces a list.
 
-If the referenced type has an entity resolver in this service, the reference is
-resolved through that BatchGet RPC. References at the same field position (the
-same parent type and response key) are batched into one call; references from
-different field positions call the RPC separately even when they point at the
-same entity type, and their results are not reused. Otherwise the reference
-value holds only the key, and the router obtains the remaining fields from the
-subgraph that owns the type.
+If the referenced type has a lookup field in this service, the reference is
+resolved through that entity's lookup RPC. A BatchGet-form lookup batches
+references at the same field position (the same parent type and response key)
+into one call; a Get-form lookup calls the RPC once per unique key at each field
+position. References at different field positions call the RPC separately even
+when they point at the same entity type, and their results are not reused. A
+`NOT_FOUND` error from a Get-form lookup is treated as a missing result. A
+reference to a type with no lookup field, or to the automatic lookup of a type
+defined by another subgraph, holds only the key.
 
 You can also add fields to a type from another subgraph by using its GraphQL
 name as `parent`. `bindings` is required in that case and must use a single
@@ -529,19 +593,31 @@ rpc ListReviewsByUser(ListReviewsByUserRequest) returns (ListReviewsByUserRespon
 ```
 
 ```graphql
+type Query {
+  userById(id: ID!): User @lookup @internal
+}
+
 type User @key(fields: "id") {
   id: ID!
   reviews(pageSize: Int): [Review!]
 }
 ```
 
+For a type extended with fields, generation also adds an automatic lookup field
+to `Query`: the lower-cased type name followed by `By` and the upper-cased key
+field name (for example `userById`), with `@lookup @internal`, no description,
+and no RPC. It returns an object holding only the key argument, on which the
+added RPC fields resolve. Automatic lookups are appended after declared `Query`
+fields in type-name order; a name conflict with a declared `Query` field is a
+generation error.
+
 The generated type depends on what the service does with it:
 
 | Service has | Emitted type | Resolution |
 | --- | --- | --- |
-| An entity resolver for the type | Entity with all fields and `@key(fields: "id")` | BatchGet entity resolver RPC |
-| No resolver, but adds fields to it | Key field plus added fields, `@key(fields: "id")` | The key supplied by the router; `_entities` returns the key only |
-| Only a reference to it | Key field only, `@key(fields: "id", resolvable: false)` | Reference field holds the key |
+| A lookup field for it | Entity with all fields and `@key(fields: "id")` | The entity's lookup RPC (Get or BatchGet form) |
+| Adds fields to a type from another subgraph | Key field plus added fields, `@key(fields: "id")`, and the automatic internal lookup on `Query` | The automatic lookup returns the key only; added fields call RPCs |
+| Only a reference to it | Key field only, `@key(fields: "id")`, and no lookup | Reference field holds the key |
 
 The key's GraphQL type comes from the proto field carrying it. All places that
 point to the same external type must agree on the key field name and type, and
@@ -571,8 +647,8 @@ type Money @shareable {
 ```
 
 Shareable is not inferred: types from other subgraphs created by references or
-bindings are not shareable. `@shareable` appears in the schema and `@link`
-imports it only when a type uses it. `federation.shareable` requires an output
+bindings are not shareable. `@shareable` appears in the schema only when a type
+uses it. `federation.shareable` requires an output
 object type: it is a generation error on a message that becomes a `squash_union`,
 an interface, a mapped scalar, or is ignored. A message reached only as an input
 type has no object type, so `shareable` (like `federation.key`) does not apply
@@ -620,13 +696,13 @@ member fields that become union members have no field name, so
 `(graphql.field).name` does not apply there; member fields of a OneOf Input
 Object do have field names and follow the input field naming rules), and
 `(graphql.schema).type_prefix` prefixes type names. Name collisions, invalid
-GraphQL names, reserved names (`Query`, `_Service`, built-in scalars, ...), and
-duplicate fields are generation errors.
+GraphQL names, reserved names (`Query`, `FieldSelectionSet`, built-in scalars,
+...), and duplicate fields are generation errors.
 
 Leading comments on messages, fields, RPCs, enums, enum values, and oneofs
 become the GraphQL description of the generated type or field, including
-behavior words such as `Required.`. Descriptions are returned verbatim by
-`_service { sdl }`, so do not put internal comments on proto declarations you
+behavior words such as `Required.`. Descriptions are preserved verbatim in the
+source schema SDL, so do not put internal comments on proto declarations you
 expose. `deprecated = true` on fields, enum values, and RPCs adds
 `@deprecated(reason: "...")` to the generated field or enum value with a
 generated reason; deprecation on an enclosing message, enum, or file is
@@ -769,9 +845,8 @@ object-field arguments), each oneof becomes one field or argument. Its name
 follows the output union field rule (camelCase of the oneof name), and its type
 is the union type name with `Input` appended: `ParentRequiredChoiceInput` above.
 The OneOf Input Object is marked `@oneOf`, a built-in GraphQL directive that is
-neither declared in the SDL nor added to the federation `@link` imports. An
-argument is named and typed the same way, and a BatchGet-shaped request expands
-its oneof into an argument the same way. OneOf Input Objects have the same type
+not declared in the SDL. An argument is named and typed the same way, and a
+BatchGet-shaped request expands its oneof into an argument the same way. OneOf Input Objects have the same type
 name checks and collision errors as other types.
 
 The fields of a OneOf Input Object are the oneof members exposed in input, named
@@ -834,8 +909,8 @@ enum Status {
 ```
 
 If a binding binds a oneof member, that oneof produces no argument or input
-type. Binding two members of the same oneof is a generation error. An entity
-resolver request cannot take a non-null oneof either: a required oneof counts
+type. Binding two members of the same oneof is a generation error. A BatchGet-form
+lookup request cannot take a non-null oneof either: a required oneof counts
 as a non-null request field and is a generation error just like any other
 non-null request field besides `batch.key_field`.
 
@@ -883,9 +958,9 @@ fields follow the OneOf Input Object member rules above, and a field whose type
 is the message keeps the normal message field nullability rule (single or
 repeated). The squash conditions (exactly one non-synthetic oneof, no fields
 outside it, the oneof not ignored) are checked when the message is used only as
-input too, including a request used only by an entity resolver RPC without
+input too, including a request used only by a BatchGet-form lookup field without
 resolver fields, and an error is reported once even when the message is used in
-both output and input. An entity resolver request cannot be a squash_union
+both output and input. A BatchGet-form lookup request cannot be a squash_union
 message because `batch.key_field` must be repeated outside the oneof. Because the oneof is the whole message, `Input only` on a
 squash_union oneof is an error when the message is used as output, and
 `Output only` is an error when it is used as input; member-level `Input only`
@@ -972,8 +1047,8 @@ when any check fails. Checks include:
 
 - `server` or `sg` is nil; the generated definition cannot be decoded or has an
   unsupported version; IR contains malformed entries.
-- A procedure referenced by a field, batch field, or entity resolver is not
-  registered on the connect server, its `Spec.Schema` is not a
+- The subgraph has no `Query` fields, or a procedure referenced by a field or
+  batch field is not registered on the connect server, its `Spec.Schema` is not a
   `protoreflect.MethodDescriptor`, it is not unary, or its descriptors do not
   match the generated definition (messages, enums, unions, input types, field
   numbers, list shapes, kinds, oneofs, OneOf Input Object membership and
@@ -987,8 +1062,8 @@ when any check fails. Checks include:
   to a proto field whose type cannot produce it (for example `String` on an
   `int64`, judged by the inner type for wrappers).
 - `returnsTrue`/`google.protobuf.Empty`, `input` argument shape, batch field
-  requirements, entity resolver requirements, or a reference field shape is
-  invalid.
+  requirements, lookup field shape and entity/key correspondence, or a
+  reference field shape is invalid.
 
 ### Handling requests
 
@@ -1006,10 +1081,11 @@ one operation runs without `operationName`; multiple operations require it.
 
 Supported GraphQL features include queries and mutations, aliases, named and
 inline fragments, type conditions, `__typename`, `@skip`/`@include`, variables
-with defaults, literals, duplicate field merging, and `_service { sdl }`.
-`_entities` exists only when the subgraph has entities; `_service.sdl` returns
-the printed subgraph SDL without the federation runtime definitions (`_Any`,
-`_Entity`, `_service`, `_entities`).
+with defaults, literals, and duplicate field merging. Lookup fields are ordinary
+`Query` fields; `@internal` does not change execution. The runtime loads the
+GraphQL Federation directive definitions (`@key`, `@shareable`, `@lookup`,
+`@internal`, and `FieldSelectionSet`) internally when parsing the source schema,
+but does not expose them (queries for unknown fields fail validation).
 
 Not supported: introspection (`__schema`, `__type` return an error),
 subscriptions, GET requests, and batched arrays of operations. Validation and
@@ -1044,17 +1120,25 @@ Execution and grouping:
   parent type and response key, including across nested lists) into one call
   per chunk, deduplicating keys; results are matched by key. Non-batch fields
   never group.
-- References group by field position the same way: references at the same
-  parent type and response key are batched into one call per chunk, while
-  references at different field positions call the RPC separately even when
-  they point at the same entity type, and results are not reused across
-  positions.
-- `_entities` groups keys per target entity type, deduplicates them, splits by
-  `max_batch_size`, and runs entity types and chunks concurrently. Results are
-  matched by key. A missing entity becomes `null` (a field error when that
-  position is non-null, for example an element of a repeated reference);
-  grouped batch fields return an empty list for a missing key. More than one
-  result for a single key is a field error.
+- References resolved by a BatchGet-form lookup group by field position the
+  same way: references at the same parent type and response key are batched into
+  one call per chunk, while references at different field positions call the RPC
+  separately even when they point at the same entity type, and results are not
+  reused across positions. References resolved by a Get-form lookup call the
+  RPC once per unique key at each field position. A missing result becomes
+  `null` (a field error when that position is non-null, for example an element
+  of a repeated reference); grouped batch fields return an empty list for a
+  missing key. More than one result for a single key is a field error.
+- A Get-form lookup field calls its RPC once per field selection. A `NOT_FOUND`
+  error from Connect returns `null` for the field without adding an error; other
+  RPC errors follow the error mapping below. A BatchGet-form lookup groups
+  sibling root selections of the same lookup field in one operation, including
+  aliases and fragments and after `@skip`/`@include`, deduplicates keys, splits by
+  `max_batch_size`, runs chunks concurrently, and matches results by key. A
+  missing key returns `null`; more than one result for a key is a field error;
+  an RPC error marks every lookup in that call. The automatic internal lookup of
+  a type from another subgraph calls no RPC and returns an object holding the
+  key.
 
 ### Error mapping
 
@@ -1062,7 +1146,9 @@ When an RPC returns an error:
 
 - A local `*connect.Error` (not marked remote) keeps its message. The GraphQL
   error has `extensions.code` set to the upper-case Connect code name (for
-  example `NOT_FOUND`, `UNAVAILABLE`, `INVALID_ARGUMENT`).
+  example `NOT_FOUND`, `UNAVAILABLE`, `INVALID_ARGUMENT`). `NOT_FOUND` from a
+  Get-form lookup (including a Get-form lookup reference) returns `null` without
+  an error instead.
 - A non-Connect error becomes `UNKNOWN` with message `unknown`; the original
   text is not exposed. Context cancellation and deadline errors map to
   `CANCELED` and `DEADLINE_EXCEEDED` with messages `canceled` and
@@ -1109,7 +1195,7 @@ their own, are not reported. Unless `data` becomes null, errors from separate
 failing positions are reported in response order, with each nulled position
 contributing only its first causal error. Errors are ordered by walking the
 response in selection order (fields in selection order, list elements by
-index; `_entities` in representation order).
+index).
 
 Fields under a position that became null are not resolved and make no RPCs.
 RPCs already in flight for other fields are not stopped, and in a `Mutation`
@@ -1135,7 +1221,8 @@ have no `extensions`.
 
 ## Limitations
 
-- Federation composite keys are not supported (generation error).
+- Federation composite keys and multiple `@key` directives are not supported
+  (generation error).
 - Interfaces are not supported: `(graphql.object_type).interface = true` is a
   generation error, including on request and response messages of a declared
   RPC. Oneof unions and OneOf input objects work, but `interface` does not.
@@ -1144,14 +1231,17 @@ have no `extensions`.
 - Only HTTP `POST` with `application/json` is supported; there is no GET
   support, and batched operation arrays are rejected.
 - Subscriptions are not supported, and streaming RPCs cannot be exposed as
-  GraphQL fields or entity resolvers (generation error).
+  GraphQL fields or lookup fields (generation error).
 - Proto `editions` files are not supported; generation fails.
 - Response headers and trailers from RPC handlers are not propagated to the
   GraphQL response.
 - Connect error details and metadata are not propagated; remote error messages
   are scrubbed (see Error mapping).
-- Federation directives beyond `@key` and `@shareable` (`@requires`,
-  `@provides`, `@external`, `@override`, etc.) are not emitted or supported.
+- Federation directives beyond `@key`, `@shareable`, `@lookup`, and `@internal`
+  (`@is`, `@require`, `@provides`, `@external`, `@override`, `@inaccessible`,
+  `@interfaceObject`) are not emitted or supported.
+- Generating SDL files from the plugin and HTTP endpoints for SDL are not
+  provided; the printed source schema is used by tests and internal tooling.
 - `(graphql.schema).requests_as_inputs` and
   `(graphql.schema).responses_as_payloads` are generation errors, including on
   files holding request or response messages of declared RPCs.
@@ -1188,4 +1278,4 @@ have no `extensions`.
 
 A complete runnable server with GraphQL and Connect on the same HTTP mux is in
 [`examples/reviews`](examples/reviews). It includes the generated code, tests
-for Query/Mutation/entities/SDL, and `curl` queries.
+for Query/Mutation/lookups, and `curl` queries.

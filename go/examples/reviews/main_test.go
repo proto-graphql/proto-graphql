@@ -16,44 +16,6 @@ import (
 	"github.com/proto-graphql/proto-graphql/go/examples/reviews/gen/reviews/v1/reviewsv1connect"
 )
 
-const wantSDL = `extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
-
-type Query {
-  """Query.review"""
-  review(id: ID!): Review
-  """Query.reviewsByUser and User.reviews."""
-  reviewsByUser(userId: ID!, pageSize: Int): [Review!]
-}
-
-type Mutation {
-  """Mutation.createReview"""
-  createReview(input: CreateReviewRequestInput!): CreateReviewResponse!
-}
-
-type CreateReviewResponse {
-  review: Review
-}
-
-type Review @key(fields: "id") {
-  id: ID!
-  body: String!
-  """Reference to the User type owned by the users service."""
-  author: User
-}
-
-type User @key(fields: "id") {
-  id: ID!
-  """Query.reviewsByUser and User.reviews."""
-  reviews(pageSize: Int): [Review!]
-}
-
-input CreateReviewRequestInput {
-  body: String!
-  authorId: ID!
-}
-`
-
 type graphQLResponse struct {
 	Data   map[string]any `json:"data"`
 	Errors []struct {
@@ -97,21 +59,6 @@ func assertJSON(t *testing.T, got any, wantJSON string) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("result mismatch\ngot:  %#v\nwant: %#v", got, want)
-	}
-}
-
-func TestServiceSDL(t *testing.T) {
-	mux, err := newMux()
-	if err != nil {
-		t.Fatalf("newMux: %v", err)
-	}
-	ts := httptest.NewServer(mux)
-	defer ts.Close()
-
-	resp := doGraphQL(t, ts.URL, `{ _service { sdl } }`, nil)
-	got := resp.Data["_service"].(map[string]any)["sdl"].(string)
-	if got != wantSDL {
-		t.Fatalf("SDL mismatch\ngot:\n%s\nwant:\n%s", got, wantSDL)
 	}
 }
 
@@ -160,34 +107,29 @@ func TestReviewQueries(t *testing.T) {
 		}`)
 	})
 
-	t.Run("entities for local and external types", func(t *testing.T) {
-		resp := doGraphQL(t, ts.URL, `query($reps: [_Any!]!) {
-			_entities(representations: $reps) {
-				__typename
-				... on Review { id body author { id } }
-				... on User { id reviews { id } }
-			}
-		}`, map[string]any{
-			"reps": []any{
-				map[string]any{"__typename": "Review", "id": "r1"},
-				map[string]any{"__typename": "User", "id": "u2"},
-			},
-		})
+	t.Run("lookup fields for local and external types", func(t *testing.T) {
+		resp := doGraphQL(t, ts.URL, `{
+			review(id: "r1") { __typename id body author { id } }
+			userById(id: "u2") { __typename id reviews { id } }
+		}`, nil)
 		assertJSON(t, resp.Data, `{
-			"_entities": [
-				{
-					"__typename": "Review",
-					"id": "r1",
-					"body": "Great introduction",
-					"author": {"id": "u1"}
-				},
-				{
-					"__typename": "User",
-					"id": "u2",
-					"reviews": [{"id": "r3"}]
-				}
-			]
+			"review": {
+				"__typename": "Review",
+				"id": "r1",
+				"body": "Great introduction",
+				"author": {"id": "u1"}
+			},
+			"userById": {
+				"__typename": "User",
+				"id": "u2",
+				"reviews": [{"id": "r3"}]
+			}
 		}`)
+	})
+
+	t.Run("missing lookup returns null", func(t *testing.T) {
+		resp := doGraphQL(t, ts.URL, `{ review(id: "missing") { id } }`, nil)
+		assertJSON(t, resp.Data, `{"review": null}`)
 	})
 
 	t.Run("mutation", func(t *testing.T) {

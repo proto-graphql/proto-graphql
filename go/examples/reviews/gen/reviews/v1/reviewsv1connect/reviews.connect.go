@@ -69,9 +69,9 @@ var (
 
 // ReviewServiceClient is a client for the reviews.v1.ReviewService service.
 type ReviewServiceClient interface {
-	// Query.review
+	// Query.review (lookup of the Review entity).
 	GetReview(context.Context, *v1.GetReviewRequest) (*v1.GetReviewResponse, error)
-	// Resolves the Review entity.
+	// Batch loader of reviews by id.
 	BatchGetReviews(context.Context, *v1.BatchGetReviewsRequest) (*v1.BatchGetReviewsResponse, error)
 	// Mutation.createReview
 	CreateReview(context.Context, *v1.CreateReviewRequest) (*v1.CreateReviewResponse, error)
@@ -87,9 +87,9 @@ func NewReviewServiceClient(client *connect.Client) ReviewServiceClient {
 
 // ReviewServiceHandler is an implementation of the reviews.v1.ReviewService service.
 type ReviewServiceHandler interface {
-	// Query.review
+	// Query.review (lookup of the Review entity).
 	GetReview(context.Context, *v1.GetReviewRequest) (*v1.GetReviewResponse, error)
-	// Resolves the Review entity.
+	// Batch loader of reviews by id.
 	BatchGetReviews(context.Context, *v1.BatchGetReviewsRequest) (*v1.BatchGetReviewsResponse, error)
 	// Mutation.createReview
 	CreateReview(context.Context, *v1.CreateReviewRequest) (*v1.CreateReviewResponse, error)

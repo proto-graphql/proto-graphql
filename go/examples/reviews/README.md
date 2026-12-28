@@ -34,30 +34,19 @@ curl -sS http://localhost:8080/graphql/reviews \
 `author` is a reference to the `User` type from another subgraph, and
 `User.reviews` is an RPC field added to that type.
 
-### Service SDL
+### Lookups
 
 ```bash
 curl -sS http://localhost:8080/graphql/reviews \
   -H 'Content-Type: application/json' \
-  --data '{"query":"{ _service { sdl } }"}'
+  --data '{"query":"{ review(id: \"r1\") { __typename id body author { id } } userById(id: \"u2\") { __typename id reviews { id } } }"}'
 ```
 
 ```json
-{"data":{"_service":{"sdl":"extend schema\n  @link(url: \"https://specs.apollo.dev/federation/v2.0\", import: [\"@key\"])\n\ntype Query {\n  \"\"\"Query.review\"\"\"\n  review(id: ID!): Review\n  \"\"\"Query.reviewsByUser and User.reviews.\"\"\"\n  reviewsByUser(userId: ID!, pageSize: Int): [Review!]\n}\n\ntype Mutation {\n  \"\"\"Mutation.createReview\"\"\"\n  createReview(input: CreateReviewRequestInput!): CreateReviewResponse!\n}\n\ntype CreateReviewResponse {\n  review: Review\n}\n\ntype Review @key(fields: \"id\") {\n  id: ID!\n  body: String!\n  \"\"\"Reference to the User type owned by the users service.\"\"\"\n  author: User\n}\n\ntype User @key(fields: \"id\") {\n  id: ID!\n  \"\"\"Query.reviewsByUser and User.reviews.\"\"\"\n  reviews(pageSize: Int): [Review!]\n}\n\ninput CreateReviewRequestInput {\n  body: String!\n  authorId: ID!\n}\n"}}}
+{"data":{"review":{"__typename":"Review","id":"r1","body":"Great introduction","author":{"id":"u1"}},"userById":{"__typename":"User","id":"u2","reviews":[{"id":"r3"}]}}}
 ```
 
-### Entities
-
-```bash
-curl -sS http://localhost:8080/graphql/reviews \
-  -H 'Content-Type: application/json' \
-  --data '{"query":"{ _entities(representations: [{__typename: \"Review\", id: \"r1\"}, {__typename: \"User\", id: \"u2\"}]) { __typename ... on Review { id body author { id } } ... on User { id reviews { id } } } }"}'
-```
-
-```json
-{"data":{"_entities":[{"__typename":"Review","id":"r1","body":"Great introduction","author":{"id":"u1"}},{"__typename":"User","id":"u2","reviews":[{"id":"r3"}]}]}}
-```
-
-`Review` is resolved through `BatchGetReviews`. `User` belongs to another
-subgraph, so this service returns the key only and resolves `User.reviews`
-through `ListReviewsByUser`.
+`review` is the `@lookup` field of the `Review` entity, backed by `GetReview`.
+`userById` is the automatic internal lookup generated because this service adds
+`User.reviews`; it returns the key and resolves `User.reviews` through
+`ListReviewsByUser`. A missing review returns `null` without an error.

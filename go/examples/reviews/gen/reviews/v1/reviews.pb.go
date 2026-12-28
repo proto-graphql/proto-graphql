@@ -485,11 +485,11 @@ const file_reviews_v1_reviews_proto_rawDesc = "" +
 	"_page_size\"I\n" +
 	"\x19ListReviewsByUserResponse\x12,\n" +
 	"\areviews\x18\x01 \x03(\v2\x12.reviews.v1.ReviewR\areviews2\x8a\x04\n" +
-	"\rReviewService\x12g\n" +
-	"\tGetReview\x12\x1c.reviews.v1.GetReviewRequest\x1a\x1d.reviews.v1.GetReviewResponse\"\x1d\u0080\x01\x192\x17\n" +
-	"\x05Query\x12\x06review\"\x06review\x12x\n" +
-	"\x0fBatchGetReviews\x12\".reviews.v1.BatchGetReviewsRequest\x1a#.reviews.v1.BatchGetReviewsResponse\"\x1c\u0080\x01\x18*\x12\n" +
-	"\x03ids\x12\areviews\x1a\x02idR\x02\b\x01\x12c\n" +
+	"\rReviewService\x12k\n" +
+	"\tGetReview\x12\x1c.reviews.v1.GetReviewRequest\x1a\x1d.reviews.v1.GetReviewResponse\"!\u0080\x01\x1d2\x1b\n" +
+	"\x05Query\x12\x06review\"\x06review*\x02\b\x01\x12t\n" +
+	"\x0fBatchGetReviews\x12\".reviews.v1.BatchGetReviewsRequest\x1a#.reviews.v1.BatchGetReviewsResponse\"\x18\u0080\x01\x14*\x12\n" +
+	"\x03ids\x12\areviews\x1a\x02id\x12c\n" +
 	"\fCreateReview\x12\x1f.reviews.v1.CreateReviewRequest\x1a .reviews.v1.CreateReviewResponse\"\x10\u0080\x01\f2\n" +
 	"\n" +
 	"\bMutation\x12\xb0\x01\n" +
