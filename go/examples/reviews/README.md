@@ -4,6 +4,11 @@ A runnable Connect service that is also a GraphQL Federation subgraph. It
 serves `Query`, `Mutation`, a `Review` entity, and a `User` type owned by
 another subgraph.
 
+The generated source schema for this subgraph is in
+`gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql`,
+next to the generated Go code. It is the SDL file the plugin writes for the
+`reviews.v1.ReviewService` service; pass it to your composition tool.
+
 ## Run the server
 
 From the `go` directory:

@@ -151,6 +151,19 @@ next to the generated Go code under a `...graphqlconnect` directory. The
 file must have a Go import path (`go_package` or an `M` mapping) or generation
 fails.
 
+For each service that gets an `XxxSubgraph` variable, the plugin also writes
+one SDL file in the same directory as the Go file, named after the proto
+service's fully-qualified name. For the example above it is
+`gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql`.
+Services without any resolver get neither a Go variable nor an SDL file. The
+file starts with a generated-code comment naming the proto source and the
+service, followed by the subgraph's source schema SDL. Pass this file as the
+source schema to the tool that composes your subgraphs. It uses the federation
+directives `@key`, `@lookup`, `@internal`, and `@shareable` without definitions,
+in the same form as the specification's examples; the composition tool
+provides them. This tool only writes the file: it does not upload the file to a
+registry and does not compose schemas.
+
 ### 3. Mount it on your server
 
 Register the Connect service on the server as usual, mount Connect, then mount
@@ -1008,6 +1021,11 @@ Pass arguments in the plugin's `opt:` field, comma-separated.
   `default_api_level`, etc.) is rejected with
   `unsupported plugin argument "<name>"`. A missing Go import path and an
   invalid `paths` value are reported by `protogen`.
+- The plugin always writes one SDL file per service that gets an `XxxSubgraph`
+  variable, in the same directory as the Go file and named
+  `<fully-qualified service name>.graphql`. There are no plugin arguments to
+  disable the SDL files or change their location. See Getting started for the
+  file's contents.
 
 ## Runtime
 
@@ -1248,8 +1266,9 @@ have no `extensions`.
 - Federation directives beyond `@key`, `@shareable`, `@lookup`, and `@internal`
   (`@is`, `@require`, `@provides`, `@external`, `@override`, `@inaccessible`,
   `@interfaceObject`) are not emitted or supported.
-- Generating SDL files from the plugin and HTTP endpoints for SDL are not
-  provided; the printed source schema is used by tests and internal tooling.
+- The runtime does not expose an HTTP endpoint for SDL. The plugin writes each
+  service's source schema to an SDL file next to the generated Go code; use
+  that file with your composition tool.
 - `(graphql.schema).requests_as_inputs` and
   `(graphql.schema).responses_as_payloads` are generation errors, including on
   files holding request or response messages of declared RPCs.
