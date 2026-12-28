@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "service": "translate.testdata.lookupfixes.FixedBookLookupService",
+  "service": "translate.testdata.lookupfixes.LookupResponseMessageNotEntityService",
   "query": [
     {
       "name": "bookAuthor",
@@ -22,7 +22,7 @@
       "lookup": true,
       "source": {
         "rpc": {
-          "procedure": "/translate.testdata.lookupfixes.FixedBookLookupService/GetItem"
+          "procedure": "/translate.testdata.lookupfixes.LookupResponseMessageNotEntityService/GetItem"
         }
       }
     },
@@ -46,7 +46,7 @@
       "lookup": true,
       "source": {
         "rpc": {
-          "procedure": "/translate.testdata.lookupfixes.FixedBookLookupService/Get"
+          "procedure": "/translate.testdata.lookupfixes.LookupResponseMessageNotEntityService/Get"
         }
       }
     }

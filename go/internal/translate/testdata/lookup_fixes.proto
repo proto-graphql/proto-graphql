@@ -67,7 +67,7 @@ service FixedGetLookupService {
   }
 }
 
-service FixedWrapperLookupService {
+service LookupRenamedResponseFieldService {
   rpc Get(GetRequest) returns (WrapperResponse) {
     option (graphql.rpc) = {
       resolvers: [{
@@ -80,7 +80,7 @@ service FixedWrapperLookupService {
   }
 }
 
-service FixedBookLookupService {
+service LookupResponseMessageNotEntityService {
   rpc GetItem(GetRequest) returns (Item) {
     option (graphql.rpc) = {
       resolvers: [{

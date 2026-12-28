@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "service": "translate.testdata.lookupfixes.FixedWrapperLookupService",
+  "service": "translate.testdata.lookupfixes.LookupRenamedResponseFieldService",
   "query": [
     {
       "name": "wrapped",
@@ -22,7 +22,7 @@
       "lookup": true,
       "source": {
         "rpc": {
-          "procedure": "/translate.testdata.lookupfixes.FixedWrapperLookupService/Get",
+          "procedure": "/translate.testdata.lookupfixes.LookupRenamedResponseFieldService/Get",
           "responseField": 1
         }
       }
