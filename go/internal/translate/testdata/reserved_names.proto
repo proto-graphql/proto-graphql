@@ -17,6 +17,7 @@ message Root {
   MutationType mutation = 5;
   SubscriptionType subscription = 6;
   FieldSelectionSetType field_selection_set = 10;
+  FieldSelectionMapType field_selection_map = 15;
 }
 
 message ScalarName {
@@ -75,6 +76,12 @@ message SubscriptionType {
 
 message FieldSelectionSetType {
   option (graphql.object_type).name = "FieldSelectionSet";
+
+  string body = 1;
+}
+
+message FieldSelectionMapType {
+  option (graphql.object_type).name = "FieldSelectionMap";
 
   string body = 1;
 }

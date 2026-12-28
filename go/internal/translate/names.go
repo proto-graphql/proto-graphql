@@ -22,6 +22,7 @@ var (
 		"Mutation":          "root operation type",
 		"Subscription":      "root operation type",
 		"FieldSelectionSet": "federation reserved name",
+		"FieldSelectionMap": "federation reserved name",
 	}
 )
 
