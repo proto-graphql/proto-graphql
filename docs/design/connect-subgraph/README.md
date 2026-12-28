@@ -292,7 +292,7 @@ RPC のエラーは、GraphQL のエラーになる。何を呼び出し側に�
 - **Get 形の lookup の field**: null を返す。
 - **参照先の entity を、Get 形の lookup の RPC で取るとき**: 参照先が見つからなかったものとして扱う。
 
-ほかの field の RPC と、BatchGet 形の RPC が返した `NOT_FOUND` は、上の表のとおり、エラーになる。
+ほかの field の RPC と、BatchGet 形の RPC が返した `NOT_FOUND` は、上の表のとおり、エラーになる。Get 形の RPC でも、上流の RPC の `NOT_FOUND` をそのまま返した場合は、上の表のとおり `INTERNAL` のエラーになるので、見つからなかったものとして扱わせるには、RPC の実装が自分で `NOT_FOUND` を作って返す（[5 章](#lookup-に使える-rpc-は2-つの形がある)）。
 
 null を許さない field がエラーになると、GraphQL の規則により、null を許す一番近い親まで null が広がる。null になった 1 つの位置について報告するエラーは、原因の最初の 1 件だけである。`data` 全体が null になった場合も、報告するのは 1 件になる。エラーの並び順は、応答の中での位置の順である。
 

@@ -284,7 +284,7 @@
 
 ## 35. RPC のエラーの見せ方を、Connect の HTTP に合わせる
 
-> **追記（2026-12-28）**: Get 形の lookup の `NOT_FOUND` は、48 で例外になった。
+> **追記（2026-12-28）**: runtime が Get 形の RPC で entity を取り出すときの `NOT_FOUND` は、48 で例外になった。Get 形の lookup の field と、Get 形の lookup の RPC で取る参照先の、2 つの場合である。
 
 - 自分で作った Connect のエラーだけ、code と文面を出す。上流の RPC のエラーと、Connect のエラーでないエラーの文面は出さない。エラーの details も載せない。
 - **理由**: Connect で呼んだときに隠れる情報が、GraphQL を経由して出るのを防ぐ。RPC の実装は、GraphQL のためにエラーを書き分けなくてよい。
