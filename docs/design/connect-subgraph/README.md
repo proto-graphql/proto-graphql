@@ -95,7 +95,7 @@ flowchart LR
 
 このツールの責務は、proto から GraphQL Federation 仕様に合った subgraph を作り、そのスキーマを SDL のファイルに出すところまでである。仕様に合った subgraph は、専用の field を持たない、通常の GraphQL のスキーマと directive だけで成り立つ。
 
-使う directive は、次の 4 つだけである。
+GraphQL Federation 仕様の directive のうち、使うのは次の 4 つだけである。
 
 | directive | 意味 |
 |---|---|
@@ -103,6 +103,8 @@ flowchart LR
 | `@lookup` | キーから entity を取り出す field を示す |
 | `@internal` | 合成後のスキーマに出さない field を示す |
 | `@shareable` | 複数の subgraph が定義できる型を示す |
+
+このほかに、GraphQL の仕様に組み込みの directive が 2 つ、SDL のファイルに出る。入力の oneof を表す `@oneOf`（[6 章](#oneof-は出力では-union入力では-oneof-input-object-にする)）と、proto の `deprecated` の指定を表す `@deprecated` である。SDL のファイルに出る directive は、この 6 つで全部である。
 
 gateway は、複数の subgraph を 1 つの GraphQL の API にまとめる側を指す。Router と、スキーマのレジストリを含む。SDL のファイルをレジストリに送ること、composition（複数の subgraph のスキーマを 1 つに合成すること）、合成の結果の検査は、gateway を組む側の話であり、このツールは扱わない。
 
@@ -285,7 +287,12 @@ RPC のエラーは、GraphQL のエラーになる。何を呼び出し側に�
 
 `code` は、エラーの拡張情報（`extensions`）の `code` に入る。値は、Connect の code 名を大文字にしたものである。文面を出さない場合は、code 名だけを文面にする。上流の RPC のエラーでも、リクエスト自体が取り消されたか期限切れなら、`CANCELED` か `DEADLINE_EXCEEDED` にする。Connect のエラーの details は、どの場合も載せない。
 
-例外は、Get 形の lookup の `NOT_FOUND` である。entity が無いという意味なので、エラーにせず、null を返す（[5 章](#lookup-に使える-rpc-は2-つの形がある)）。
+例外は、runtime が Get 形の RPC で entity を取り出すときの `NOT_FOUND` である。entity が無いという意味なので、RPC のエラーにせず、見つからなかったものとして扱う。当てはまるのは、次の 2 つの場合だけである（[5 章](#5-entity-はキーと-lookup-で宣言する)）。
+
+- **Get 形の lookup の field**: null を返す。
+- **参照先の entity を、Get 形の lookup の RPC で取るとき**: 参照先が見つからなかったものとして扱う。
+
+ほかの field の RPC と、BatchGet 形の RPC が返した `NOT_FOUND` は、上の表のとおり、エラーになる。
 
 null を許さない field がエラーになると、GraphQL の規則により、null を許す一番近い親まで null が広がる。null になった 1 つの位置について報告するエラーは、原因の最初の 1 件だけである。`data` 全体が null になった場合も、報告するのは 1 件になる。エラーの並び順は、応答の中での位置の順である。
 
@@ -481,7 +488,7 @@ sequenceDiagram
 - **まとめる範囲**: 1 つの operation の root にある、同じ lookup の選択である。alias 違いと、fragment の中を含む。違う lookup は、別の RPC になる。1 回に載せるキーの上限を宣言した場合は、上限ごとに分かれる。
 - **存在しないキー**: 結果の一覧に無いキーは、エラーにせず、null になる。RPC が `NOT_FOUND` を返した場合は、通常のエラーである。
 - **1 つのキーに 2 件以上の結果**: そのキーの lookup だけをエラーにする。
-- **キーの一覧以外の request の field**: 引数にならず、値も渡らない。
+- **キーの一覧以外の request の field**: ツールは引数に出さず、runtime は値を入れない。RPC の実装には、常に未設定で届く。
 
 ### lookup の規則
 
@@ -490,9 +497,9 @@ sequenceDiagram
 - **戻り値の取り出し**: Get 形では、response の全体か、取り出した field が、entity でなければならない。BatchGet 形では書けない。結果の一覧から、キーで照合したものが戻り値になるからである。
 - **null の可否**: field の型は、常に null を許す。response の field に付けた null の可否の指定は、関係しない。
 - **引数**: ちょうど 1 つで、null を許さない。entity のキーの field と、名前、GraphQL の型、proto の型が一致しなければならない。
-  - Get 形では、引数を request の field から作る。request にほかの field があれば、ignore する。deprecated の field は、null を許す引数になるので、キーを受け取る field には使えない。
+  - Get 形では、引数を request の field から作る。request にキー以外の field があれば、proto を書く人が、その field に `(graphql.field).ignore = true` を付けて、引数に出ないようにする。付けないと、引数が 2 つ以上になるので、コード生成のエラーになる。deprecated の field は、null を許す引数になるので、キーを受け取る field には使えない。
   - BatchGet 形では、引数を entity のキーから作る。合わせる必要があるのは、キーの一覧の要素の proto の型だけである。
-- **BatchGet 形の RPC**: 1 つのキーに 1 件を返すものに限る。結果の側のキーの field は、entity のキーの field でなければならない。キーの一覧以外の request の field は、null を許す入力か、deprecated か、ignore したものに限る。
+- **BatchGet 形の RPC**: 1 つのキーに 1 件を返すものに限る。結果の側のキーの field は、entity のキーの field でなければならない。キーの一覧以外の request の field は、Get 形と違い、ignore を付けなくても引数に出ない。ただし、値が入らないので、proto を書く人が、null を許す入力にするか、deprecated か ignore を付けておく。どれでもない field があると、コード生成のエラーになる。
 - **数**: entity 1 つにつき、lookup は 1 つまでである。
 - **必須の場合**: キーを持つ message を返す service には、その lookup が要る。
 
@@ -534,7 +541,8 @@ type User @key(fields: "id") {
 - 参照にできるのは、string か整数の field だけである。自分のキーの field と、oneof のメンバーは、参照にできない。
 - 参照先がその service の entity なら、runtime が、その lookup の RPC で値を取る。
   - BatchGet 形なら、同じ位置の参照をまとめて 1 回で呼ぶ。Get 形なら、同じ位置の、違うキーごとに 1 回呼ぶ。
-  - Get 形の RPC の `NOT_FOUND` は、見つからなかったものとして扱う。
+  - 参照先が見つからなければ、単一の参照は null になり、`errors` には何も足さない。null を許さない指定の field なら、エラーになる。繰り返しの参照では、上のとおり、要素のエラーになり、list の全体が null になる。
+  - 見つからなかったとみなすのは、BatchGet 形では、結果の一覧にキーが無い場合、Get 形では、RPC が `NOT_FOUND` を返した場合と、response の、取り出す field が未設定の場合である。BatchGet 形の RPC が返した `NOT_FOUND` は、通常のエラーである。
 
 指された型がその service でどう出るかは、ビルド時に決まる。
 
