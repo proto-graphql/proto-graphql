@@ -680,16 +680,16 @@ func (t *Translator) validateLookupArgument(ref string, args []*ir.Argument, tar
 			}
 			deprecated := a.DeprecationReason != ""
 			deprecationRemovalFixes := false
-			if deprecated && request != nil && a.RequestField != 0 {
-				if fd := request.Fields().ByNumber(protoreflect.FieldNumber(a.RequestField)); fd != nil {
-					deprecationRemovalFixes = t.isRequiredField(fd, inputNullability)
-				}
+			deprecationSource := "the request field"
+			if deprecated && requestFD != nil {
+				deprecationRemovalFixes = t.isRequiredField(requestFD, inputNullability)
+				deprecationSource = t.deprecationSourceDescription(requestFD)
 			}
 			switch {
 			case deprecated && deprecationRemovalFixes:
-				t.addError(ref, "%s: lookup argument %q must be non-null with type %s matching key field %q of entity type %q, found %s; remove deprecation from the request field", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args))
+				t.addError(ref, "%s: lookup argument %q must be non-null with type %s matching key field %q of entity type %q, found %s; remove deprecation from %s", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args), deprecationSource)
 			case deprecated:
-				t.addError(ref, "%s: lookup argument %q must be non-null with type %s matching key field %q of entity type %q, found %s; remove deprecation and \"optional\" from the request field, or set (graphql.field).input_nullability = NON_NULL", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args))
+				t.addError(ref, "%s: lookup argument %q must be non-null with type %s matching key field %q of entity type %q, found %s; remove deprecation from %s, then remove \"optional\" from the request field or set (graphql.field).input_nullability = NON_NULL", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args), deprecationSource)
 			default:
 				t.addError(ref, "%s: lookup argument %q must be non-null with type %s matching key field %q of entity type %q, found %s; remove \"optional\" from the request field or set (graphql.field).input_nullability = NON_NULL", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args))
 			}
@@ -698,6 +698,25 @@ func (t *Translator) validateLookupArgument(ref string, args []*ir.Argument, tar
 	}
 	t.addError(ref, "%s: a lookup field must have exactly one argument named %q of type %s matching key field %q of entity type %q, found %s; set (graphql.field).name = %q on the request field, match (graphql.field).id and the proto type to the key field, and set (graphql.field).ignore = true on other request fields", ref, target.keyName, formatTypeRef(target.keyType), target.keyName, target.obj.Name, formatArguments(args), target.keyName)
 	return false
+}
+
+func (t *Translator) deprecationSourceDescription(desc protoreflect.Descriptor) string {
+	switch d := t.deprecationSource(desc).(type) {
+	case protoreflect.FileDescriptor:
+		return fmt.Sprintf("file %q", d.Path())
+	case protoreflect.MessageDescriptor:
+		return "message " + string(d.FullName())
+	case protoreflect.FieldDescriptor:
+		return "field " + string(d.FullName())
+	case protoreflect.EnumDescriptor:
+		return "enum " + string(d.FullName())
+	case protoreflect.EnumValueDescriptor:
+		return "enum value " + string(d.FullName())
+	case protoreflect.OneofDescriptor:
+		return "oneof " + string(d.FullName())
+	default:
+		return "the deprecated declaration"
+	}
 }
 
 func (t *Translator) recordLookupDecl(entityMsg protoreflect.MessageDescriptor, origin string) {

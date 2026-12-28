@@ -1,0 +1,66 @@
+{
+  "version": 2,
+  "service": "translate.testdata.lookupdeprecationfixes.FixedLookupMessageDeprecatedService",
+  "query": [
+    {
+      "name": "messageDeprecatedItem",
+      "type": {
+        "name": "Item",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookupdeprecationfixes.FixedLookupMessageDeprecatedService/Get"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Item",
+      "message": "translate.testdata.lookupdeprecationfixes.Item",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "messageDeprecatedItem"
+    }
+  ]
+}
