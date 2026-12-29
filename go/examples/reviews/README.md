@@ -71,7 +71,7 @@ its contents change:
 - The SDL starts with
   `extend schema @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])`.
 - The declared lookup `review` is a plain `Query` field without `@lookup`.
-- The automatic `userById` lookup is no longer generated. `User` is an extended
+- The automatic `userById` lookup is not generated. `User` is an extended
   type resolved by `_entities` as a key-only object.
 - The runtime adds `Query._service: _Service!` and
   `Query._entities(representations: [_Any!]!): [_Entity]!` (with `scalar _Any`,
