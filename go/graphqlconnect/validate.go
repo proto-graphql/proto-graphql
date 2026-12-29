@@ -1230,6 +1230,9 @@ func (v *mountValidator) checkRootFields() {
 			if f.Internal && !f.Lookup {
 				v.addError("%s: internal requires lookup", ctx)
 			}
+			if !isMutation && v.irDoc.Federation == ir.FederationApollo2 && f.Internal {
+				v.addError("%s: internal lookup fields are not supported in the apollo2 dialect; remove internal", ctx)
+			}
 			if f.Lookup {
 				if isMutation {
 					v.addError("%s: lookup fields must be defined on Query", ctx)

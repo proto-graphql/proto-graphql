@@ -359,3 +359,10 @@ func TestMountReservedRuntimeNames(t *testing.T) {
 		requireMountErrorContains(t, mountFederationIR(t, doc), "query field "+`"_service"`+" is reserved for the Apollo Federation 2 runtime")
 	})
 }
+
+func TestMountApollo2InternalLookupFieldRejected(t *testing.T) {
+	doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+	field := findFieldIn(doc, "query", "product")
+	field.Internal = true
+	requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "internal lookup fields are not supported in the apollo2 dialect")
+}
