@@ -32,10 +32,16 @@ const (
 	// ArchiveServiceGetArchiveFolderProcedure is the procedure name of the ArchiveService's
 	// GetArchiveFolder RPC.
 	ArchiveServiceGetArchiveFolderProcedure = "/catalog.v1.ArchiveService/GetArchiveFolder"
+	// ArchiveServiceListFolderNotesProcedure is the procedure name of the ArchiveService's
+	// ListFolderNotes RPC.
+	ArchiveServiceListFolderNotesProcedure = "/catalog.v1.ArchiveService/ListFolderNotes"
 	// ReferenceServiceGetNoteProcedure is the procedure name of the ReferenceService's GetNote RPC.
 	ReferenceServiceGetNoteProcedure = "/catalog.v1.ReferenceService/GetNote"
 	// ReferenceServiceGetAuthorProcedure is the procedure name of the ReferenceService's GetAuthor RPC.
 	ReferenceServiceGetAuthorProcedure = "/catalog.v1.ReferenceService/GetAuthor"
+	// ReferenceServiceListNoteTagsProcedure is the procedure name of the ReferenceService's
+	// ListNoteTags RPC.
+	ReferenceServiceListNoteTagsProcedure = "/catalog.v1.ReferenceService/ListNoteTags"
 )
 
 var (
@@ -53,12 +59,20 @@ var (
 			Procedure:  ArchiveServiceGetArchiveFolderProcedure,
 		}
 	})
+	archiveServiceListFolderNotesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_catalog_v1_catalog_proto.Services().ByName("ArchiveService").Methods().ByName("ListFolderNotes"),
+			Procedure:  ArchiveServiceListFolderNotesProcedure,
+		}
+	})
 )
 
 // ArchiveServiceClient is a client for the catalog.v1.ArchiveService service.
 type ArchiveServiceClient interface {
 	GetArchiveRecord(context.Context, *v1.GetArchiveRecordRequest) (*v1.ArchiveRecordResponse, error)
 	GetArchiveFolder(context.Context, *v1.GetArchiveFolderRequest) (*v1.ArchiveFolder, error)
+	ListFolderNotes(context.Context, *v1.ListFolderNotesRequest) (*v1.ListFolderNotesResponse, error)
 }
 
 // NewArchiveServiceClient constructs a client for the catalog.v1.ArchiveService service. Multiple
@@ -71,6 +85,7 @@ func NewArchiveServiceClient(client *connect.Client) ArchiveServiceClient {
 type ArchiveServiceHandler interface {
 	GetArchiveRecord(context.Context, *v1.GetArchiveRecordRequest) (*v1.ArchiveRecordResponse, error)
 	GetArchiveFolder(context.Context, *v1.GetArchiveFolderRequest) (*v1.ArchiveFolder, error)
+	ListFolderNotes(context.Context, *v1.ListFolderNotesRequest) (*v1.ListFolderNotesResponse, error)
 }
 
 // RegisterArchiveServiceHandler registers svc as the catalog.v1.ArchiveService implementation on
@@ -80,6 +95,7 @@ func RegisterArchiveServiceHandler(server *connect.Server, svc ArchiveServiceHan
 	server.Register(
 		connect.Method{Spec: archiveServiceGetArchiveRecordSpec(), Handler: adapter.getArchiveRecord},
 		connect.Method{Spec: archiveServiceGetArchiveFolderSpec(), Handler: adapter.getArchiveFolder},
+		connect.Method{Spec: archiveServiceListFolderNotesSpec(), Handler: adapter.listFolderNotes},
 	)
 }
 
@@ -92,6 +108,10 @@ func (UnimplementedArchiveServiceHandler) GetArchiveRecord(context.Context, *v1.
 
 func (UnimplementedArchiveServiceHandler) GetArchiveFolder(context.Context, *v1.GetArchiveFolderRequest) (*v1.ArchiveFolder, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "catalog.v1.ArchiveService.GetArchiveFolder is not implemented")
+}
+
+func (UnimplementedArchiveServiceHandler) ListFolderNotes(context.Context, *v1.ListFolderNotesRequest) (*v1.ListFolderNotesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "catalog.v1.ArchiveService.ListFolderNotes is not implemented")
 }
 
 type archiveServiceClient struct {
@@ -109,6 +129,14 @@ func (c *archiveServiceClient) GetArchiveRecord(ctx context.Context, req *v1.Get
 func (c *archiveServiceClient) GetArchiveFolder(ctx context.Context, req *v1.GetArchiveFolderRequest) (*v1.ArchiveFolder, error) {
 	var res v1.ArchiveFolder
 	if err := c.client.CallUnary(ctx, archiveServiceGetArchiveFolderSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *archiveServiceClient) ListFolderNotes(ctx context.Context, req *v1.ListFolderNotesRequest) (*v1.ListFolderNotesResponse, error) {
+	var res v1.ListFolderNotesResponse
+	if err := c.client.CallUnary(ctx, archiveServiceListFolderNotesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -140,6 +168,18 @@ func (h archiveServiceHandler) getArchiveFolder(ctx context.Context, _ connect.S
 	return stream.Send(res)
 }
 
+func (h archiveServiceHandler) listFolderNotes(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListFolderNotesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListFolderNotes(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
 var (
 	referenceServiceGetNoteSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
@@ -155,12 +195,20 @@ var (
 			Procedure:  ReferenceServiceGetAuthorProcedure,
 		}
 	})
+	referenceServiceListNoteTagsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_catalog_v1_catalog_proto.Services().ByName("ReferenceService").Methods().ByName("ListNoteTags"),
+			Procedure:  ReferenceServiceListNoteTagsProcedure,
+		}
+	})
 )
 
 // ReferenceServiceClient is a client for the catalog.v1.ReferenceService service.
 type ReferenceServiceClient interface {
 	GetNote(context.Context, *v1.GetNoteRequest) (*v1.Note, error)
 	GetAuthor(context.Context, *v1.GetAuthorRequest) (*v1.GetAuthorResponse, error)
+	ListNoteTags(context.Context, *v1.ListNoteTagsRequest) (*v1.ListNoteTagsResponse, error)
 }
 
 // NewReferenceServiceClient constructs a client for the catalog.v1.ReferenceService service.
@@ -173,6 +221,7 @@ func NewReferenceServiceClient(client *connect.Client) ReferenceServiceClient {
 type ReferenceServiceHandler interface {
 	GetNote(context.Context, *v1.GetNoteRequest) (*v1.Note, error)
 	GetAuthor(context.Context, *v1.GetAuthorRequest) (*v1.GetAuthorResponse, error)
+	ListNoteTags(context.Context, *v1.ListNoteTagsRequest) (*v1.ListNoteTagsResponse, error)
 }
 
 // RegisterReferenceServiceHandler registers svc as the catalog.v1.ReferenceService implementation
@@ -182,6 +231,7 @@ func RegisterReferenceServiceHandler(server *connect.Server, svc ReferenceServic
 	server.Register(
 		connect.Method{Spec: referenceServiceGetNoteSpec(), Handler: adapter.getNote},
 		connect.Method{Spec: referenceServiceGetAuthorSpec(), Handler: adapter.getAuthor},
+		connect.Method{Spec: referenceServiceListNoteTagsSpec(), Handler: adapter.listNoteTags},
 	)
 }
 
@@ -194,6 +244,10 @@ func (UnimplementedReferenceServiceHandler) GetNote(context.Context, *v1.GetNote
 
 func (UnimplementedReferenceServiceHandler) GetAuthor(context.Context, *v1.GetAuthorRequest) (*v1.GetAuthorResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "catalog.v1.ReferenceService.GetAuthor is not implemented")
+}
+
+func (UnimplementedReferenceServiceHandler) ListNoteTags(context.Context, *v1.ListNoteTagsRequest) (*v1.ListNoteTagsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "catalog.v1.ReferenceService.ListNoteTags is not implemented")
 }
 
 type referenceServiceClient struct {
@@ -211,6 +265,14 @@ func (c *referenceServiceClient) GetNote(ctx context.Context, req *v1.GetNoteReq
 func (c *referenceServiceClient) GetAuthor(ctx context.Context, req *v1.GetAuthorRequest) (*v1.GetAuthorResponse, error) {
 	var res v1.GetAuthorResponse
 	if err := c.client.CallUnary(ctx, referenceServiceGetAuthorSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *referenceServiceClient) ListNoteTags(ctx context.Context, req *v1.ListNoteTagsRequest) (*v1.ListNoteTagsResponse, error) {
+	var res v1.ListNoteTagsResponse
+	if err := c.client.CallUnary(ctx, referenceServiceListNoteTagsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -236,6 +298,18 @@ func (h referenceServiceHandler) getAuthor(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	res, err := h.svc.GetAuthor(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h referenceServiceHandler) listNoteTags(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListNoteTagsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListNoteTags(ctx, &req)
 	if err != nil {
 		return err
 	}

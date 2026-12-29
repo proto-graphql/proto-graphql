@@ -666,6 +666,9 @@ func (ex *executor) referenceCallsRPC(targetName string) bool {
 	if target == nil {
 		return false
 	}
+	if ex.c.ir.Federation == ir.FederationApollo2 {
+		return target.EntityResolver != nil
+	}
 	lookup := ex.lookupFieldForObject(target)
 	return lookup != nil && lookup.Source.RPC != nil
 }

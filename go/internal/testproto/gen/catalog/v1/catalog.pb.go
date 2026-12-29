@@ -22,6 +22,52 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type Status int32
+
+const (
+	Status_STATUS_UNSPECIFIED Status = 0
+	Status_STATUS_OK          Status = 1
+)
+
+// Enum value maps for Status.
+var (
+	Status_name = map[int32]string{
+		0: "STATUS_UNSPECIFIED",
+		1: "STATUS_OK",
+	}
+	Status_value = map[string]int32{
+		"STATUS_UNSPECIFIED": 0,
+		"STATUS_OK":          1,
+	}
+)
+
+func (x Status) Enum() *Status {
+	p := new(Status)
+	*p = x
+	return p
+}
+
+func (x Status) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Status) Descriptor() protoreflect.EnumDescriptor {
+	return file_catalog_v1_catalog_proto_enumTypes[0].Descriptor()
+}
+
+func (Status) Type() protoreflect.EnumType {
+	return &file_catalog_v1_catalog_proto_enumTypes[0]
+}
+
+func (x Status) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Status.Descriptor instead.
+func (Status) EnumDescriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{0}
+}
+
 type ArchiveRecord struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -163,11 +209,13 @@ func (x *ArchiveRecordResponse) GetRecord() *ArchiveRecord {
 }
 
 type ArchiveFolder struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	RecordId      string                 `protobuf:"bytes,2,opt,name=record_id,json=recordId,proto3" json:"record_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Id               string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	RecordId         string                 `protobuf:"bytes,2,opt,name=record_id,json=recordId,proto3" json:"record_id,omitempty"`
+	RequiredStatus   Status                 `protobuf:"varint,3,opt,name=required_status,json=requiredStatus,proto3,enum=catalog.v1.Status" json:"required_status,omitempty"`
+	RequiredRecordId string                 `protobuf:"bytes,4,opt,name=required_record_id,json=requiredRecordId,proto3" json:"required_record_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ArchiveFolder) Reset() {
@@ -210,6 +258,20 @@ func (x *ArchiveFolder) GetId() string {
 func (x *ArchiveFolder) GetRecordId() string {
 	if x != nil {
 		return x.RecordId
+	}
+	return ""
+}
+
+func (x *ArchiveFolder) GetRequiredStatus() Status {
+	if x != nil {
+		return x.RequiredStatus
+	}
+	return Status_STATUS_UNSPECIFIED
+}
+
+func (x *ArchiveFolder) GetRequiredRecordId() string {
+	if x != nil {
+		return x.RequiredRecordId
 	}
 	return ""
 }
@@ -258,6 +320,94 @@ func (x *GetArchiveFolderRequest) GetId() string {
 	return ""
 }
 
+type ListFolderNotesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FolderId      string                 `protobuf:"bytes,1,opt,name=folder_id,json=folderId,proto3" json:"folder_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFolderNotesRequest) Reset() {
+	*x = ListFolderNotesRequest{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFolderNotesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFolderNotesRequest) ProtoMessage() {}
+
+func (x *ListFolderNotesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFolderNotesRequest.ProtoReflect.Descriptor instead.
+func (*ListFolderNotesRequest) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListFolderNotesRequest) GetFolderId() string {
+	if x != nil {
+		return x.FolderId
+	}
+	return ""
+}
+
+type ListFolderNotesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Notes         []string               `protobuf:"bytes,1,rep,name=notes,proto3" json:"notes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFolderNotesResponse) Reset() {
+	*x = ListFolderNotesResponse{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFolderNotesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFolderNotesResponse) ProtoMessage() {}
+
+func (x *ListFolderNotesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFolderNotesResponse.ProtoReflect.Descriptor instead.
+func (*ListFolderNotesResponse) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ListFolderNotesResponse) GetNotes() []string {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
 type Author struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -268,7 +418,7 @@ type Author struct {
 
 func (x *Author) Reset() {
 	*x = Author{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[5]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -280,7 +430,7 @@ func (x *Author) String() string {
 func (*Author) ProtoMessage() {}
 
 func (x *Author) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[5]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -293,7 +443,7 @@ func (x *Author) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Author.ProtoReflect.Descriptor instead.
 func (*Author) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{5}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Author) GetId() string {
@@ -319,7 +469,7 @@ type GetAuthorRequest struct {
 
 func (x *GetAuthorRequest) Reset() {
 	*x = GetAuthorRequest{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[6]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -331,7 +481,7 @@ func (x *GetAuthorRequest) String() string {
 func (*GetAuthorRequest) ProtoMessage() {}
 
 func (x *GetAuthorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[6]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -344,7 +494,7 @@ func (x *GetAuthorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAuthorRequest.ProtoReflect.Descriptor instead.
 func (*GetAuthorRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{6}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetAuthorRequest) GetId() string {
@@ -363,7 +513,7 @@ type GetAuthorResponse struct {
 
 func (x *GetAuthorResponse) Reset() {
 	*x = GetAuthorResponse{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[7]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -375,7 +525,7 @@ func (x *GetAuthorResponse) String() string {
 func (*GetAuthorResponse) ProtoMessage() {}
 
 func (x *GetAuthorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[7]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -388,7 +538,7 @@ func (x *GetAuthorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAuthorResponse.ProtoReflect.Descriptor instead.
 func (*GetAuthorResponse) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{7}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetAuthorResponse) GetAuthor() *Author {
@@ -399,18 +549,20 @@ func (x *GetAuthorResponse) GetAuthor() *Author {
 }
 
 type Note struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Body          string                 `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
-	GhostId       string                 `protobuf:"bytes,3,opt,name=ghost_id,json=ghostId,proto3" json:"ghost_id,omitempty"`
-	AuthorId      string                 `protobuf:"bytes,4,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Id               string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Body             string                 `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
+	GhostId          string                 `protobuf:"bytes,3,opt,name=ghost_id,json=ghostId,proto3" json:"ghost_id,omitempty"`
+	AuthorId         string                 `protobuf:"bytes,4,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
+	RequiredStatus   Status                 `protobuf:"varint,5,opt,name=required_status,json=requiredStatus,proto3,enum=catalog.v1.Status" json:"required_status,omitempty"`
+	RequiredAuthorId string                 `protobuf:"bytes,6,opt,name=required_author_id,json=requiredAuthorId,proto3" json:"required_author_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Note) Reset() {
 	*x = Note{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[8]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -422,7 +574,7 @@ func (x *Note) String() string {
 func (*Note) ProtoMessage() {}
 
 func (x *Note) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[8]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -435,7 +587,7 @@ func (x *Note) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Note.ProtoReflect.Descriptor instead.
 func (*Note) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{8}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Note) GetId() string {
@@ -466,6 +618,20 @@ func (x *Note) GetAuthorId() string {
 	return ""
 }
 
+func (x *Note) GetRequiredStatus() Status {
+	if x != nil {
+		return x.RequiredStatus
+	}
+	return Status_STATUS_UNSPECIFIED
+}
+
+func (x *Note) GetRequiredAuthorId() string {
+	if x != nil {
+		return x.RequiredAuthorId
+	}
+	return ""
+}
+
 type GetNoteRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -475,7 +641,7 @@ type GetNoteRequest struct {
 
 func (x *GetNoteRequest) Reset() {
 	*x = GetNoteRequest{}
-	mi := &file_catalog_v1_catalog_proto_msgTypes[9]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -487,7 +653,7 @@ func (x *GetNoteRequest) String() string {
 func (*GetNoteRequest) ProtoMessage() {}
 
 func (x *GetNoteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_catalog_v1_catalog_proto_msgTypes[9]
+	mi := &file_catalog_v1_catalog_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -500,7 +666,7 @@ func (x *GetNoteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNoteRequest.ProtoReflect.Descriptor instead.
 func (*GetNoteRequest) Descriptor() ([]byte, []int) {
-	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{9}
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetNoteRequest) GetId() string {
@@ -508,6 +674,94 @@ func (x *GetNoteRequest) GetId() string {
 		return x.Id
 	}
 	return ""
+}
+
+type ListNoteTagsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NoteId        string                 `protobuf:"bytes,1,opt,name=note_id,json=noteId,proto3" json:"note_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNoteTagsRequest) Reset() {
+	*x = ListNoteTagsRequest{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNoteTagsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNoteTagsRequest) ProtoMessage() {}
+
+func (x *ListNoteTagsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNoteTagsRequest.ProtoReflect.Descriptor instead.
+func (*ListNoteTagsRequest) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ListNoteTagsRequest) GetNoteId() string {
+	if x != nil {
+		return x.NoteId
+	}
+	return ""
+}
+
+type ListNoteTagsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tags          []string               `protobuf:"bytes,1,rep,name=tags,proto3" json:"tags,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNoteTagsResponse) Reset() {
+	*x = ListNoteTagsResponse{}
+	mi := &file_catalog_v1_catalog_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNoteTagsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNoteTagsResponse) ProtoMessage() {}
+
+func (x *ListNoteTagsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_catalog_v1_catalog_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNoteTagsResponse.ProtoReflect.Descriptor instead.
+func (*ListNoteTagsResponse) Descriptor() ([]byte, []int) {
+	return file_catalog_v1_catalog_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ListNoteTagsResponse) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
 }
 
 var File_catalog_v1_catalog_proto protoreflect.FileDescriptor
@@ -524,14 +778,22 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x17GetArchiveRecordRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\"J\n" +
 	"\x15ArchiveRecordResponse\x121\n" +
-	"\x06record\x18\x01 \x01(\v2\x19.catalog.v1.ArchiveRecordR\x06record\"d\n" +
+	"\x06record\x18\x01 \x01(\v2\x19.catalog.v1.ArchiveRecordR\x06record\"\x89\x02\n" +
 	"\rArchiveFolder\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12C\n" +
 	"\trecord_id\x18\x02 \x01(\tB&\u0080\x01\" \x01\xa2\x01\x1d\n" +
 	"\x1b\n" +
-	"\rArchiveRecord\x12\x02id\x1a\x06recordR\brecordId\"1\n" +
+	"\rArchiveRecord\x12\x02id\x1a\x06recordR\brecordId\x12C\n" +
+	"\x0frequired_status\x18\x03 \x01(\x0e2\x12.catalog.v1.StatusB\x06\u0080\x01\x02X\x02R\x0erequiredStatus\x12^\n" +
+	"\x12required_record_id\x18\x04 \x01(\tB0\u0080\x01, \x01X\x02\xa2\x01%\n" +
+	"#\n" +
+	"\rArchiveRecord\x12\x02id\x1a\x0erequiredRecordR\x10requiredRecordId\"1\n" +
 	"\x17GetArchiveFolderRequest\x12\x16\n" +
-	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\"@\n" +
+	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\"=\n" +
+	"\x16ListFolderNotesRequest\x12#\n" +
+	"\tfolder_id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\bfolderId\"/\n" +
+	"\x17ListFolderNotesResponse\x12\x14\n" +
+	"\x05notes\x18\x01 \x03(\tR\x05notes\"@\n" +
 	"\x06Author\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name:\n" +
@@ -540,7 +802,7 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x10GetAuthorRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\"?\n" +
 	"\x11GetAuthorResponse\x12*\n" +
-	"\x06author\x18\x01 \x01(\v2\x12.catalog.v1.AuthorR\x06author\"\xa2\x01\n" +
+	"\x06author\x18\x01 \x01(\v2\x12.catalog.v1.AuthorR\x06author\"\xc0\x02\n" +
 	"\x04Note\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\tR\x04body\x128\n" +
@@ -549,19 +811,36 @@ const file_catalog_v1_catalog_proto_rawDesc = "" +
 	"\x05Ghost\x12\x02id\x1a\x05ghostR\aghostId\x12<\n" +
 	"\tauthor_id\x18\x04 \x01(\tB\x1f\u0080\x01\x1b \x01\xa2\x01\x16\n" +
 	"\x14\n" +
-	"\x06Author\x12\x02id\x1a\x06authorR\bauthorId\"(\n" +
+	"\x06Author\x12\x02id\x1a\x06authorR\bauthorId\x12C\n" +
+	"\x0frequired_status\x18\x05 \x01(\x0e2\x12.catalog.v1.StatusB\x06\u0080\x01\x02X\x02R\x0erequiredStatus\x12W\n" +
+	"\x12required_author_id\x18\x06 \x01(\tB)\u0080\x01% \x01X\x02\xa2\x01\x1e\n" +
+	"\x1c\n" +
+	"\x06Author\x12\x02id\x1a\x0erequiredAuthorR\x10requiredAuthorId\"(\n" +
 	"\x0eGetNoteRequest\x12\x16\n" +
-	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id2\x8b\x02\n" +
+	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\"6\n" +
+	"\x13ListNoteTagsRequest\x12\x1f\n" +
+	"\anote_id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x06noteId\"*\n" +
+	"\x14ListNoteTagsResponse\x12\x12\n" +
+	"\x04tags\x18\x01 \x03(\tR\x04tags*/\n" +
+	"\x06Status\x12\x16\n" +
+	"\x12STATUS_UNSPECIFIED\x10\x00\x12\r\n" +
+	"\tSTATUS_OK\x10\x012\x9e\x03\n" +
 	"\x0eArchiveService\x12\x86\x01\n" +
 	"\x10GetArchiveRecord\x12#.catalog.v1.GetArchiveRecordRequest\x1a!.catalog.v1.ArchiveRecordResponse\"*\u0080\x01&2$\n" +
 	"\x05Query\x12\rarchiveRecord\"\x06record*\x04\b\x01\x10\x01\x12p\n" +
 	"\x10GetArchiveFolder\x12#.catalog.v1.GetArchiveFolderRequest\x1a\x19.catalog.v1.ArchiveFolder\"\x1c\u0080\x01\x182\x16\n" +
-	"\x05Query\x12\rarchiveFolder2\xcd\x01\n" +
+	"\x05Query\x12\rarchiveFolder\x12\x90\x01\n" +
+	"\x0fListFolderNotes\x12\".catalog.v1.ListFolderNotesRequest\x1a#.catalog.v1.ListFolderNotesResponse\"4\u0080\x0102.\n" +
+	"\rArchiveFolder\x12\x05notes\x1a\x0f\n" +
+	"\tfolder_id\x12\x02id\"\x05notes2\xc9\x02\n" +
 	"\x10ReferenceService\x12L\n" +
 	"\aGetNote\x12\x1a.catalog.v1.GetNoteRequest\x1a\x10.catalog.v1.Note\"\x13\u0080\x01\x0f2\r\n" +
 	"\x05Query\x12\x04note\x12k\n" +
 	"\tGetAuthor\x12\x1c.catalog.v1.GetAuthorRequest\x1a\x1d.catalog.v1.GetAuthorResponse\"!\u0080\x01\x1d2\x1b\n" +
-	"\x05Query\x12\x06author\"\x06author*\x02\b\x01BWZUgithub.com/proto-graphql/proto-graphql/go/internal/testproto/gen/catalog/v1;catalogv1b\x06proto3"
+	"\x05Query\x12\x06author\"\x06author*\x02\b\x01\x12z\n" +
+	"\fListNoteTags\x12\x1f.catalog.v1.ListNoteTagsRequest\x1a .catalog.v1.ListNoteTagsResponse\"'\u0080\x01#2!\n" +
+	"\x04Note\x12\x04tags\x1a\r\n" +
+	"\anote_id\x12\x02id\"\x04tagsBWZUgithub.com/proto-graphql/proto-graphql/go/internal/testproto/gen/catalog/v1;catalogv1b\x06proto3"
 
 var (
 	file_catalog_v1_catalog_proto_rawDescOnce sync.Once
@@ -575,35 +854,47 @@ func file_catalog_v1_catalog_proto_rawDescGZIP() []byte {
 	return file_catalog_v1_catalog_proto_rawDescData
 }
 
-var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_catalog_v1_catalog_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_catalog_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_catalog_v1_catalog_proto_goTypes = []any{
-	(*ArchiveRecord)(nil),           // 0: catalog.v1.ArchiveRecord
-	(*GetArchiveRecordRequest)(nil), // 1: catalog.v1.GetArchiveRecordRequest
-	(*ArchiveRecordResponse)(nil),   // 2: catalog.v1.ArchiveRecordResponse
-	(*ArchiveFolder)(nil),           // 3: catalog.v1.ArchiveFolder
-	(*GetArchiveFolderRequest)(nil), // 4: catalog.v1.GetArchiveFolderRequest
-	(*Author)(nil),                  // 5: catalog.v1.Author
-	(*GetAuthorRequest)(nil),        // 6: catalog.v1.GetAuthorRequest
-	(*GetAuthorResponse)(nil),       // 7: catalog.v1.GetAuthorResponse
-	(*Note)(nil),                    // 8: catalog.v1.Note
-	(*GetNoteRequest)(nil),          // 9: catalog.v1.GetNoteRequest
+	(Status)(0),                     // 0: catalog.v1.Status
+	(*ArchiveRecord)(nil),           // 1: catalog.v1.ArchiveRecord
+	(*GetArchiveRecordRequest)(nil), // 2: catalog.v1.GetArchiveRecordRequest
+	(*ArchiveRecordResponse)(nil),   // 3: catalog.v1.ArchiveRecordResponse
+	(*ArchiveFolder)(nil),           // 4: catalog.v1.ArchiveFolder
+	(*GetArchiveFolderRequest)(nil), // 5: catalog.v1.GetArchiveFolderRequest
+	(*ListFolderNotesRequest)(nil),  // 6: catalog.v1.ListFolderNotesRequest
+	(*ListFolderNotesResponse)(nil), // 7: catalog.v1.ListFolderNotesResponse
+	(*Author)(nil),                  // 8: catalog.v1.Author
+	(*GetAuthorRequest)(nil),        // 9: catalog.v1.GetAuthorRequest
+	(*GetAuthorResponse)(nil),       // 10: catalog.v1.GetAuthorResponse
+	(*Note)(nil),                    // 11: catalog.v1.Note
+	(*GetNoteRequest)(nil),          // 12: catalog.v1.GetNoteRequest
+	(*ListNoteTagsRequest)(nil),     // 13: catalog.v1.ListNoteTagsRequest
+	(*ListNoteTagsResponse)(nil),    // 14: catalog.v1.ListNoteTagsResponse
 }
 var file_catalog_v1_catalog_proto_depIdxs = []int32{
-	0, // 0: catalog.v1.ArchiveRecordResponse.record:type_name -> catalog.v1.ArchiveRecord
-	5, // 1: catalog.v1.GetAuthorResponse.author:type_name -> catalog.v1.Author
-	1, // 2: catalog.v1.ArchiveService.GetArchiveRecord:input_type -> catalog.v1.GetArchiveRecordRequest
-	4, // 3: catalog.v1.ArchiveService.GetArchiveFolder:input_type -> catalog.v1.GetArchiveFolderRequest
-	9, // 4: catalog.v1.ReferenceService.GetNote:input_type -> catalog.v1.GetNoteRequest
-	6, // 5: catalog.v1.ReferenceService.GetAuthor:input_type -> catalog.v1.GetAuthorRequest
-	2, // 6: catalog.v1.ArchiveService.GetArchiveRecord:output_type -> catalog.v1.ArchiveRecordResponse
-	3, // 7: catalog.v1.ArchiveService.GetArchiveFolder:output_type -> catalog.v1.ArchiveFolder
-	8, // 8: catalog.v1.ReferenceService.GetNote:output_type -> catalog.v1.Note
-	7, // 9: catalog.v1.ReferenceService.GetAuthor:output_type -> catalog.v1.GetAuthorResponse
-	6, // [6:10] is the sub-list for method output_type
-	2, // [2:6] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1,  // 0: catalog.v1.ArchiveRecordResponse.record:type_name -> catalog.v1.ArchiveRecord
+	0,  // 1: catalog.v1.ArchiveFolder.required_status:type_name -> catalog.v1.Status
+	8,  // 2: catalog.v1.GetAuthorResponse.author:type_name -> catalog.v1.Author
+	0,  // 3: catalog.v1.Note.required_status:type_name -> catalog.v1.Status
+	2,  // 4: catalog.v1.ArchiveService.GetArchiveRecord:input_type -> catalog.v1.GetArchiveRecordRequest
+	5,  // 5: catalog.v1.ArchiveService.GetArchiveFolder:input_type -> catalog.v1.GetArchiveFolderRequest
+	6,  // 6: catalog.v1.ArchiveService.ListFolderNotes:input_type -> catalog.v1.ListFolderNotesRequest
+	12, // 7: catalog.v1.ReferenceService.GetNote:input_type -> catalog.v1.GetNoteRequest
+	9,  // 8: catalog.v1.ReferenceService.GetAuthor:input_type -> catalog.v1.GetAuthorRequest
+	13, // 9: catalog.v1.ReferenceService.ListNoteTags:input_type -> catalog.v1.ListNoteTagsRequest
+	3,  // 10: catalog.v1.ArchiveService.GetArchiveRecord:output_type -> catalog.v1.ArchiveRecordResponse
+	4,  // 11: catalog.v1.ArchiveService.GetArchiveFolder:output_type -> catalog.v1.ArchiveFolder
+	7,  // 12: catalog.v1.ArchiveService.ListFolderNotes:output_type -> catalog.v1.ListFolderNotesResponse
+	11, // 13: catalog.v1.ReferenceService.GetNote:output_type -> catalog.v1.Note
+	10, // 14: catalog.v1.ReferenceService.GetAuthor:output_type -> catalog.v1.GetAuthorResponse
+	14, // 15: catalog.v1.ReferenceService.ListNoteTags:output_type -> catalog.v1.ListNoteTagsResponse
+	10, // [10:16] is the sub-list for method output_type
+	4,  // [4:10] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_catalog_v1_catalog_proto_init() }
@@ -616,13 +907,14 @@ func file_catalog_v1_catalog_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_catalog_v1_catalog_proto_rawDesc), len(file_catalog_v1_catalog_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   10,
+			NumEnums:      1,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
 		GoTypes:           file_catalog_v1_catalog_proto_goTypes,
 		DependencyIndexes: file_catalog_v1_catalog_proto_depIdxs,
+		EnumInfos:         file_catalog_v1_catalog_proto_enumTypes,
 		MessageInfos:      file_catalog_v1_catalog_proto_msgTypes,
 	}.Build()
 	File_catalog_v1_catalog_proto = out.File

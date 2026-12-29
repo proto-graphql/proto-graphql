@@ -6,6 +6,11 @@ import "graphql/schema.proto";
 
 option go_package = "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/catalog/v1;catalogv1";
 
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_OK = 1;
+}
+
 message ArchiveRecord {
   option (graphql.object_type).federation = {
     key: ["id"]
@@ -50,6 +55,24 @@ service ArchiveService {
       ]
     };
   }
+
+  rpc ListFolderNotes(ListFolderNotesRequest) returns (ListFolderNotesResponse) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "ArchiveFolder"
+          field: "notes"
+          response_field: "notes"
+          bindings: [
+            {
+              request_field: "folder_id"
+              parent_field: "id"
+            }
+          ]
+        }
+      ]
+    };
+  }
 }
 message ArchiveFolder {
   string id = 1;
@@ -63,10 +86,30 @@ message ArchiveFolder {
       }
     }
   }];
+  Status required_status = 3 [(graphql.field) = {output_nullability: NON_NULL}];
+  string required_record_id = 4 [(graphql.field) = {
+    id: true
+    output_nullability: NON_NULL
+    federation: {
+      reference: {
+        type: "ArchiveRecord"
+        key: "id"
+        name: "requiredRecord"
+      }
+    }
+  }];
 }
 
 message GetArchiveFolderRequest {
   string id = 1 [(graphql.field).id = true];
+}
+
+message ListFolderNotesRequest {
+  string folder_id = 1 [(graphql.field).id = true];
+}
+
+message ListFolderNotesResponse {
+  repeated string notes = 1;
 }
 
 message Author {
@@ -109,10 +152,30 @@ message Note {
       }
     }
   }];
+  Status required_status = 5 [(graphql.field) = {output_nullability: NON_NULL}];
+  string required_author_id = 6 [(graphql.field) = {
+    id: true
+    output_nullability: NON_NULL
+    federation: {
+      reference: {
+        type: "Author"
+        key: "id"
+        name: "requiredAuthor"
+      }
+    }
+  }];
 }
 
 message GetNoteRequest {
   string id = 1 [(graphql.field).id = true];
+}
+
+message ListNoteTagsRequest {
+  string note_id = 1 [(graphql.field).id = true];
+}
+
+message ListNoteTagsResponse {
+  repeated string tags = 1;
 }
 
 service ReferenceService {
@@ -135,6 +198,24 @@ service ReferenceService {
           field: "author"
           response_field: "author"
           federation: {lookup: true}
+        }
+      ]
+    };
+  }
+
+  rpc ListNoteTags(ListNoteTagsRequest) returns (ListNoteTagsResponse) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Note"
+          field: "tags"
+          response_field: "tags"
+          bindings: [
+            {
+              request_field: "note_id"
+              parent_field: "id"
+            }
+          ]
         }
       ]
     };

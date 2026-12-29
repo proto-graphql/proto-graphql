@@ -93,6 +93,51 @@ var ArchiveServiceSubgraph = graphqlconnect.NewSubgraph(`{
               "key": "id"
             }
           }
+        },
+        {
+          "name": "requiredStatus",
+          "type": {
+            "name": "Status",
+            "kind": "enum"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "requiredRecord",
+          "type": {
+            "name": "ArchiveRecord",
+            "kind": "object"
+          },
+          "source": {
+            "reference": {
+              "number": 4,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "notes",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "list": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/catalog.v1.ArchiveService/ListFolderNotes",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
         }
       ]
     },
@@ -129,6 +174,19 @@ var ArchiveServiceSubgraph = graphqlconnect.NewSubgraph(`{
         "id"
       ],
       "lookup": "archiveRecord"
+    }
+  ],
+  "enums": [
+    {
+      "name": "Status",
+      "enum": "catalog.v1.Status",
+      "values": [
+        {
+          "name": "OK",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
     }
   ]
 }`)
@@ -298,8 +356,66 @@ var ReferenceServiceSubgraph = graphqlconnect.NewSubgraph(`{
               "key": "id"
             }
           }
+        },
+        {
+          "name": "requiredStatus",
+          "type": {
+            "name": "Status",
+            "kind": "enum"
+          },
+          "source": {
+            "protoField": {
+              "number": 5
+            }
+          }
+        },
+        {
+          "name": "requiredAuthor",
+          "type": {
+            "name": "Author",
+            "kind": "object"
+          },
+          "source": {
+            "reference": {
+              "number": 6,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "tags",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "list": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/catalog.v1.ReferenceService/ListNoteTags",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
         }
       ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "Status",
+      "enum": "catalog.v1.Status",
+      "values": [
+        {
+          "name": "OK",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
     }
   ]
 }`)

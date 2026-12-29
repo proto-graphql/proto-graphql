@@ -594,18 +594,47 @@ func TestApollo2EntitiesRepresentationErrors(t *testing.T) {
 type testArchiveService struct {
 	mu      sync.Mutex
 	records map[string]*catalogv1.ArchiveRecord
+	folders map[string]*catalogv1.ArchiveFolder
 	calls   []string
+
+	folderCalls          []string
+	folderNotesCalls     []string
+	getArchiveRecordFunc func(context.Context, *catalogv1.GetArchiveRecordRequest) (*catalogv1.ArchiveRecordResponse, error)
+	listFolderNotesFunc  func(context.Context, *catalogv1.ListFolderNotesRequest) (*catalogv1.ListFolderNotesResponse, error)
 }
 
-func (s *testArchiveService) GetArchiveRecord(_ context.Context, req *catalogv1.GetArchiveRecordRequest) (*catalogv1.ArchiveRecordResponse, error) {
+func (s *testArchiveService) GetArchiveRecord(ctx context.Context, req *catalogv1.GetArchiveRecordRequest) (*catalogv1.ArchiveRecordResponse, error) {
+	s.mu.Lock()
+	s.calls = append(s.calls, req.GetId())
+	hook := s.getArchiveRecordFunc
+	s.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, req)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.calls = append(s.calls, req.GetId())
 	return &catalogv1.ArchiveRecordResponse{Record: s.records[req.GetId()]}, nil
 }
 
 func (s *testArchiveService) GetArchiveFolder(_ context.Context, req *catalogv1.GetArchiveFolderRequest) (*catalogv1.ArchiveFolder, error) {
-	return &catalogv1.ArchiveFolder{Id: req.GetId(), RecordId: "a1"}, nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.folderCalls = append(s.folderCalls, req.GetId())
+	if f := s.folders[req.GetId()]; f != nil {
+		return f, nil
+	}
+	return &catalogv1.ArchiveFolder{Id: req.GetId(), RecordId: "a1", RequiredStatus: catalogv1.Status_STATUS_OK, RequiredRecordId: "a1"}, nil
+}
+
+func (s *testArchiveService) ListFolderNotes(ctx context.Context, req *catalogv1.ListFolderNotesRequest) (*catalogv1.ListFolderNotesResponse, error) {
+	s.mu.Lock()
+	s.folderNotesCalls = append(s.folderNotesCalls, req.GetFolderId())
+	hook := s.listFolderNotesFunc
+	s.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, req)
+	}
+	return &catalogv1.ListFolderNotesResponse{Notes: []string{"note-" + req.GetFolderId()}}, nil
 }
 
 func TestApollo2InternalLookupEntity(t *testing.T) {
@@ -673,18 +702,54 @@ func TestApollo2InternalLookupEntityReference(t *testing.T) {
 type testReferenceService struct {
 	mu      sync.Mutex
 	authors map[string]*catalogv1.Author
+	notes   map[string]*catalogv1.Note
 	calls   []string
+
+	noteCalls        []string
+	tagCalls         []string
+	getAuthorFunc    func(context.Context, *catalogv1.GetAuthorRequest) (*catalogv1.GetAuthorResponse, error)
+	listNoteTagsFunc func(context.Context, *catalogv1.ListNoteTagsRequest) (*catalogv1.ListNoteTagsResponse, error)
 }
 
 func (s *testReferenceService) GetNote(_ context.Context, req *catalogv1.GetNoteRequest) (*catalogv1.Note, error) {
-	return &catalogv1.Note{Id: req.GetId(), Body: "body", GhostId: "g1", AuthorId: "a1"}, nil
-}
-
-func (s *testReferenceService) GetAuthor(_ context.Context, req *catalogv1.GetAuthorRequest) (*catalogv1.GetAuthorResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.noteCalls = append(s.noteCalls, req.GetId())
+	if n := s.notes[req.GetId()]; n != nil {
+		return n, nil
+	}
+	return &catalogv1.Note{
+		Id:               req.GetId(),
+		Body:             "body",
+		GhostId:          "g1",
+		AuthorId:         "a1",
+		RequiredStatus:   catalogv1.Status_STATUS_OK,
+		RequiredAuthorId: "a1",
+	}, nil
+}
+
+func (s *testReferenceService) GetAuthor(ctx context.Context, req *catalogv1.GetAuthorRequest) (*catalogv1.GetAuthorResponse, error) {
+	s.mu.Lock()
 	s.calls = append(s.calls, req.GetId())
+	hook := s.getAuthorFunc
+	s.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, req)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return &catalogv1.GetAuthorResponse{Author: s.authors[req.GetId()]}, nil
+}
+
+func (s *testReferenceService) ListNoteTags(ctx context.Context, req *catalogv1.ListNoteTagsRequest) (*catalogv1.ListNoteTagsResponse, error) {
+	s.mu.Lock()
+	s.tagCalls = append(s.tagCalls, req.GetNoteId())
+	hook := s.listNoteTagsFunc
+	s.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, req)
+	}
+	return &catalogv1.ListNoteTagsResponse{Tags: []string{"tag-" + req.GetNoteId()}}, nil
 }
 
 func TestApollo2ReferenceOnlyTypeIsNotEntity(t *testing.T) {

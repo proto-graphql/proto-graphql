@@ -26,4 +26,11 @@ type Note {
   body: String!
   ghost: Ghost
   author: Author
+  requiredStatus: Status!
+  requiredAuthor: Author!
+  tags: [String!]!
+}
+
+enum Status {
+  OK
 }

@@ -14,9 +14,16 @@ type Query {
 type ArchiveFolder {
   id: String!
   record: ArchiveRecord
+  requiredStatus: Status!
+  requiredRecord: ArchiveRecord!
+  notes: [String!]!
 }
 
 type ArchiveRecord @key(fields: "id") {
   id: ID!
   title: String!
+}
+
+enum Status {
+  OK
 }
