@@ -9,12 +9,18 @@ write any GraphQL schema, resolvers, or batch loaders by hand. GraphQL requests
 call your RPCs through `connect.Server`, so interceptors and implementations run
 exactly as they do for Connect requests.
 
-The plugin argument `federation` is required. Its only accepted value is
-`federation=apollo2`, which emits an Apollo Federation 2 subgraph that follows
-the Apollo Federation subgraph protocol (`_service` and `_entities`). Making the
-argument required keeps the output format explicit in the build configuration:
-adding another format later will not change the meaning of existing
-configurations.
+The plugin argument `federation` is required and selects one of two dialects:
+
+- `federation=apollo2` emits an Apollo Federation 2 subgraph that follows the
+  Apollo Federation subgraph protocol (`_service` and `_entities`).
+- `federation=graphql` emits a subgraph of the
+  [GraphQL Federation specification (draft)](https://graphql.github.io/graphql-federation-spec/draft/).
+  This dialect is experimental: the specification is a draft, so its output and
+  behavior can change without notice as the specification changes.
+
+One plugin run generates one dialect. Making the argument required keeps the
+output format explicit in the build configuration: adding another format later
+will not change the meaning of existing configurations.
 
 ## Prerequisites
 
@@ -136,8 +142,10 @@ plugins:
     opt: paths=source_relative,federation=apollo2
 ```
 
-The `federation` argument is required, and `apollo2` is currently the only
-accepted value. Omitting it, passing an unknown or empty value, or passing two
+The `federation` argument is required. Use `federation=apollo2` for the Apollo
+Federation 2 subgraph protocol or `federation=graphql` (experimental) for the
+GraphQL Federation specification (draft; its output and behavior can change
+without notice). Omitting it, passing an unknown or empty value, or passing two
 different values fails generation without writing any file.
 
 The repository's example uses a version-pinned template that runs the plugins
@@ -167,14 +175,16 @@ fully-qualified name. For the example above it is
 `gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql`.
 Services without any resolver get no Go variable and no SDL file. The file
 starts with a generated-code comment naming the proto source, the service, and
-the federation dialect, followed by the subgraph's source schema SDL. Its
-contents are the same subgraph SDL that `_service { sdl }` returns. Pass this
-file as the source schema to the tool that composes your subgraphs. This tool
-only writes the file: it does not upload the file to a registry and does not
-compose schemas. Output paths are compared case-insensitively in every
-environment, because case-insensitive filesystems treat paths that differ only
-in case as the same file. Generation fails if two outputs of the plugin (Go
-files and SDL files) have the same path or paths that differ only in case.
+the federation dialect, followed by the subgraph's source schema SDL. In the
+`apollo2` dialect its contents are the same subgraph SDL that `_service { sdl }`
+returns; the `graphql` dialect has no runtime SDL endpoint, so the file is the
+SDL source schema. Pass this file as the source schema to the tool that composes
+your subgraphs. This tool only writes the file: it does not upload the file to
+a registry and does not compose schemas. Output paths are compared
+case-insensitively in every environment, because case-insensitive filesystems
+treat paths that differ only in case as the same file. Generation fails if two
+outputs of the plugin (Go files and SDL files) have the same path or paths that
+differ only in case.
 
 ### 3. Mount it on your server
 
@@ -249,6 +259,53 @@ The runtime adds `Query._service: _Service!`,
 `Query._entities(representations: [_Any!]!): [_Entity]!`, `scalar _Any`,
 `union _Entity`, and `type _Service` to the schema it serves. They are not part
 of the source schema SDL.
+
+#### Choosing a dialect
+
+The `federation` argument is required and has no default. Choose
+`federation=apollo2` when your gateway and composition tools implement the
+Apollo Federation subgraph protocol. Choose `federation=graphql` when you want
+to try the GraphQL Federation specification (draft) with tools that implement
+it; remember that the `graphql` dialect is experimental and may change without
+notice.
+
+#### GraphQL Federation dialect (`federation=graphql`, experimental)
+
+`federation=graphql` emits a subgraph of the
+[GraphQL Federation specification (draft)](https://graphql.github.io/graphql-federation-spec/draft/).
+The specification is a draft, so this dialect is experimental: its output and
+behavior can change without notice as the specification changes. Checks and
+errors are the same as in `federation=apollo2`; only the SDL and the runtime
+surface differ.
+
+| Construct | `federation=apollo2` | `federation=graphql` (experimental) |
+| --- | --- | --- |
+| SDL header | `extend schema @link(url: "https://specs.apollo.dev/federation/v2.0", import: [...])`; imports only the `@key` and `@shareable` it uses | Nothing |
+| Declared lookup (`internal` not set) | `review(id: ID!): Review` (an ordinary `Query` field) | `review(id: ID!): Review @lookup` |
+| `internal: true` lookup | Omitted from `Query` (in the SDL and the runtime schema); the entity is resolved only through `_entities` | `review(id: ID!): Review @lookup @internal`; remains a `Query` field in the runtime schema |
+| Automatic lookup for a type from another subgraph with added fields | Not generated; `_entities` returns the type as a key-only object | `userById(id: ID!): User @lookup @internal`; returns an object holding only the key argument |
+| Type from another subgraph, reference only | `type User @key(fields: "id", resolvable: false) { id: ID! }` | `type User @key(fields: "id") { id: ID! }` |
+| Runtime-only fields | `Query._service: _Service!`, `Query._entities(representations: [_Any!]!): [_Entity]!`, `scalar _Any`, `union _Entity`, and `type _Service` are added by the runtime; they are not part of `sdl.Print` or the SDL file | None; `_service` and `_entities` are not defined and fail query validation |
+
+The automatic lookup name is `<lowerCamelTypeName>By<UpperCamelKeyName>` (for
+example `userById`): the lower-cased type name followed by `By` and the
+upper-cased key field name. In the `graphql` dialect automatic lookups have
+`@lookup @internal`, no description, and no RPC, are appended after declared
+`Query` fields in type-name order, and conflict with a declared `Query` field
+name or another automatic lookup name (generation error).
+
+The SDL file uses the specification's directives (`@key`, `@lookup`,
+`@internal`, `@shareable`) without definitions, in the same form as the
+specification's examples. Tools that implement the specification carry these
+definitions themselves. If the tool you use requires definitions in the
+document, add the definitions that tool requires, including each directive and
+the scalar types of its arguments (for example, the type of `@key`'s `fields`
+argument), to a copy of the file before passing it to composition. Do not edit
+the generated file itself, because regenerating it overwrites the file.
+
+The `graphql` dialect does not support the specification's other directives
+(`@is`, `@require`, `@provides`, `@external`, `@override`, `@inaccessible`,
+`@interfaceObject`), and does not support variable batching.
 
 ### Query and Mutation fields
 
@@ -357,11 +414,14 @@ allowed when `parent` is `Query` or `Mutation`; `ignore: true` on
 without a field name uses the camelCase RPC name.
 
 A service with at least one resolver must produce at least one `Query` field;
-otherwise generation fails with an error. An internal lookup and the automatic
-lookup checked for a type from another subgraph with added fields count as
-`Query` fields for this check, even when they are not emitted as `Query` fields.
-A service with no resolvers (no GraphQL options, only `batch` declarations, or
-only ignored RPCs) generates nothing and is not an error.
+otherwise generation fails with an error. The check is the same in both
+dialects: an internal lookup and the automatic lookup of a type from another
+subgraph with added fields count as `Query` fields for this check even in
+`federation=apollo2`, where they are not emitted, because `federation=graphql`
+emits them on `Query` (with `@lookup @internal`) and the accepted protos must
+not depend on the chosen dialect. A service with no resolvers (no GraphQL
+options, only `batch` declarations, or only ignored RPCs) generates nothing and
+is not an error.
 
 ### Fields on object types
 
@@ -469,9 +529,11 @@ presence (such as an `optional` field) is unset.
 Mark an entity with one key field using `(graphql.object_type).federation.key`,
 and declare a lookup for it with a resolver on `Query` that sets
 `federation: { lookup: true }`. A lookup declares the entry point that extracts
-the entity by its key. In the emitted schema a declared lookup is an ordinary
+the entity by its key. In `federation=apollo2` a declared lookup is an ordinary
 `Query` field, and `_entities` also resolves the entity through the declared
-lookup RPC (see Federation).
+lookup RPC. In `federation=graphql` (experimental) the lookup field is printed
+with `@lookup` and the entity is resolved through that lookup field (see
+Federation).
 
 A Get-form lookup is an RPC without `batch`. Its request fields become the
 arguments as usual, and `response_field` may select a non-repeated entity field
@@ -545,8 +607,10 @@ service ReviewService {
 }
 ```
 
-For a BatchGet-form lookup, the declared lookup is a plain `Query` field and
-`_entities` resolves the entity through the batch RPC.
+In `federation=apollo2` a BatchGet-form lookup is a plain `Query` field and
+`_entities` resolves the entity through the batch RPC. In `federation=graphql`
+it is printed with `@lookup` the same way as the Get form, and the entity is
+resolved through that lookup field.
 
 Rules checked when generating and mounting:
 
@@ -570,15 +634,18 @@ Rules checked when generating and mounting:
 - An entity has at most one lookup field, and a message with a key that this
   service returns needs a lookup field.
 - `federation.internal = true` requires `federation.lookup = true` on the same
-  resolver. An internal lookup is omitted from `Query` and resolved only
-  through `_entities`.
+  resolver. In `federation=apollo2` an internal lookup is omitted from `Query`
+  and resolved only through `_entities`; in `federation=graphql` it remains a
+  `Query` field and is printed with `@lookup @internal`.
 - A streaming RPC cannot be a lookup field.
 
-The source schema SDL starts with the `@link` declaration and prints `@key`
-(with `resolvable: false` on reference-only types from another subgraph) and
-`@shareable` on types. `@deprecated(...)` is printed on deprecated fields,
-arguments, and enum values. It does not print directive definitions; the
-composition tool provides the Apollo Federation 2 directives.
+In `federation=apollo2` the source schema SDL starts with the `@link`
+declaration and prints `@key` (with `resolvable: false` on reference-only types
+from another subgraph) and `@shareable` on types. In `federation=graphql` it
+starts without a header and prints `@lookup` and `@internal` on lookup fields.
+`@deprecated(...)` is printed on deprecated fields, arguments, and enum values.
+It does not print directive definitions; the composition tool provides the
+federation directives.
 
 ### Types from another subgraph
 
@@ -623,14 +690,15 @@ element is not returned as null: list elements are non-null, so it is an
 element error and the list field becomes null (or bubbles up when the list
 itself is non-null). A repeated field produces a list.
 
-If the referenced type is an entity of this service, the reference is resolved
-through that entity's lookup RPC. A BatchGet-form lookup batches references at
-the same field position (the same parent type and response key) into one call;
-a Get-form lookup calls the RPC once per unique key at each field position.
-References at different field positions call the RPC separately even when they
-point at the same entity type, and their results are not reused. A `NOT_FOUND`
-error from a Get-form lookup is treated as a missing result. A reference to a
-type defined by another subgraph holds only the key.
+If the referenced type has a lookup field in this service, the reference is
+resolved through that entity's lookup RPC. A BatchGet-form lookup batches
+references at the same field position (the same parent type and response key)
+into one call; a Get-form lookup calls the RPC once per unique key at each field
+position. References at different field positions call the RPC separately even
+when they point at the same entity type, and their results are not reused. A
+`NOT_FOUND` error from a Get-form lookup is treated as a missing result. A
+reference to a type with no lookup field, or to the automatic lookup of a type
+defined by another subgraph, holds only the key.
 
 You can also add fields to a type from another subgraph by using its GraphQL
 name as `parent`. `bindings` is required in that case and must use a single
@@ -656,26 +724,31 @@ type User @key(fields: "id") {
 }
 ```
 
-The automatic lookup name (`<lowerCamelTypeName>By<UpperCamelKeyName>`, for
-example `userById`) is reserved for a type extended with fields. The automatic
-lookup is not emitted as a `Query` field; `_entities` returns the extended type
-as a key-only object whose added RPC fields resolve from the key. A declared
-`Query` field or another automatic lookup with that name is a generation error.
-An internal lookup field name is also checked against declared `Query` field
-names, automatic lookup names, and other internal lookup field names, even
-though the field is not emitted on `Query`.
+For a type extended with fields, the automatic lookup name
+(`<lowerCamelTypeName>By<UpperCamelKeyName>`, for example `userById`) is
+reserved in both dialects. In `federation=apollo2` the automatic lookup is not
+emitted as a `Query` field; `_entities` returns the extended type as a key-only
+object whose added RPC fields resolve from the key. In `federation=graphql`
+(experimental) it is emitted on `Query` as `userById(id: ID!): User @lookup
+@internal` and returns an object holding only the key, on which the added RPC
+fields resolve. Because the `graphql` dialect puts a field with that name on
+`Query`, a declared `Query` field or another automatic lookup with that name is
+a generation error in both dialects. An internal lookup field name is also
+checked against declared `Query` field names, automatic lookup names, and other
+internal lookup field names, because the `graphql` dialect emits internal
+lookups on `Query` as well.
 
 The generated type depends on what the service does with it:
 
 | Service has | Emitted type | Resolution |
 | --- | --- | --- |
 | A lookup for it | Entity with all fields and `@key(fields: "id")` | The entity's lookup RPC (Get or BatchGet form) |
-| Adds fields to a type from another subgraph | Key field plus added fields and `@key(fields: "id")` | The key-only value from `_entities`; added fields call RPCs |
-| Only a reference to it | Key field only, `@key(fields: "id")` (`resolvable: false`), and no lookup | Reference field holds the key |
+| Adds fields to a type from another subgraph | Key field plus added fields, `@key(fields: "id")`, and (in `graphql`) the automatic internal lookup on `Query` | The key-only value (from the automatic lookup in `graphql`, or `_entities` in `apollo2`); added fields call RPCs |
+| Only a reference to it | Key field only, `@key(fields: "id")` (`resolvable: false` in `apollo2`), and no lookup | Reference field holds the key |
 
-An extended type from another subgraph is an `_Entity` member and is returned as
-a key-only object by `_entities`; a reference-only type is excluded from
-`_Entity`.
+In `apollo2` an extended type from another subgraph is an `_Entity` member and is
+returned as a key-only object by `_entities`; a reference-only type is excluded
+from `_Entity`.
 
 The key's GraphQL type comes from the proto field carrying it. All places that
 point to the same external type must agree on the key field name and type, and
@@ -756,11 +829,16 @@ member fields that become union members have no field name, so
 Object do have field names and follow the input field naming rules), and
 `(graphql.schema).type_prefix` prefixes type names. Name collisions, invalid
 GraphQL names, reserved type names (`Query`, `Mutation`, `Subscription`,
-built-in scalars, names used by federation specifications such as
-`FieldSelectionSet` and `FieldSelectionMap`, and the runtime names `_Any`,
-`_Entity`, `_Service`, `federation__FieldSet`, `link__Import`, `link__Purpose`),
-reserved `Query` field names (`_service`, `_entities`), and duplicate fields are
-generation errors. Using `_service` or `_entities` as a
+built-in scalars, `FieldSelectionSet`, `FieldSelectionMap`, and the runtime
+names `_Any`, `_Entity`, `_Service`, `federation__FieldSet`, `link__Import`,
+`link__Purpose`), reserved `Query` field names (`_service`, `_entities`), and
+duplicate fields are generation errors. The runtime names (`_Any`, `_Entity`,
+`_Service`, `_service`, `_entities`, `federation__FieldSet`, `link__Import`,
+`link__Purpose`) are reserved in both `federation=apollo2` and
+`federation=graphql` so the same proto produces the same result in either
+dialect; in particular, the `graphql` dialect declares no runtime fields, but
+reserves `_service` and `_entities` so a proto cannot use names that the
+`apollo2` dialect adds to `Query`. Using `_service` or `_entities` as a
 `Mutation` field or an object field is allowed.
 
 Leading comments on messages, fields, RPCs, enums, enum values, and oneofs
@@ -1044,11 +1122,13 @@ and their comments.
 
 Pass arguments in the plugin's `opt:` field, comma-separated.
 
-- `federation=apollo2` selects the Apollo Federation 2 subgraph output. The
-  argument is required and applies to every service in the run;
-  `apollo2` is currently the only accepted value. Omitting it, an empty value,
-  an unknown value, or two different values is an error; repeating the same
-  value is allowed.
+- `federation=apollo2` or `federation=graphql` selects the federation dialect:
+  `apollo2` emits an Apollo Federation 2 subgraph and `graphql` (experimental,
+  following the GraphQL Federation specification draft, so its output and
+  behavior can change without notice) emits the GraphQL Federation
+  specification subgraph. The argument is required and applies to every service
+  in the run. Omitting it, an empty value, an unknown value, or two different
+  values is an error; repeating the same value is allowed.
 - `scalar=<proto type>=<GraphQL scalar>` overrides the scalar mapping for a
   proto scalar name (`int64`, `bytes`, ...) or a message full name containing a
   dot (`google.type.Date`, `example.v1.Money`). The GraphQL scalar name must be
@@ -1161,16 +1241,21 @@ one operation runs without `operationName`; multiple operations require it.
 
 Supported GraphQL features include queries and mutations, aliases, named and
 inline fragments, type conditions, `__typename`, `@skip`/`@include`, variables
-with defaults, literals, and duplicate field merging. Declared lookup fields are
-ordinary `Query` fields. The runtime loads the Apollo Federation 2 directive
-definitions (`@link`, `@key`, `@shareable`, and `federation__FieldSet`)
-internally when parsing the source schema, but does not expose them (queries for
-unknown fields fail validation).
+with defaults, literals, and duplicate field merging. In the `apollo2` dialect
+declared lookup fields are ordinary `Query` fields, and the runtime loads the
+Apollo Federation 2 directive definitions (`@link`, `@key`, `@shareable`, and
+`federation__FieldSet`) internally when parsing the source schema, but does not
+expose them (queries for unknown fields fail validation). In the `graphql`
+dialect (experimental) lookup fields are ordinary `Query` fields and `@internal`
+does not change execution; the runtime loads the GraphQL Federation directive
+definitions (`@key`, `@shareable`, `@lookup`, `@internal`, and
+`FieldSelectionSet`) internally without exposing them, and `_service` and
+`_entities` are not defined, so querying them is a validation error.
 
-#### Federation runtime
+#### Apollo Federation 2 runtime (`apollo2` dialect)
 
-The runtime adds these fields and types to the schema it serves, without
-including them in `sdl.Print` or `_service.sdl`:
+In the `apollo2` dialect the runtime adds these fields and types to the schema
+it serves, without including them in `sdl.Print` or the SDL file:
 
 - `Query._service: _Service!`; `_Service.sdl` returns the same string as
   `sdl.Print` for the IR (the source schema, starting with `extend schema @link`).
@@ -1243,9 +1328,10 @@ Execution and grouping:
   aliases and fragments and after `@skip`/`@include`, deduplicates keys, splits by
   `max_batch_size`, runs chunks concurrently, and matches results by key. A
   missing key returns `null`; more than one result for a key is a field error;
-  an RPC error marks every lookup in that call. A type from another subgraph
-  with added fields is resolved through `_entities`, not through a `Query`
-  lookup field.
+  an RPC error marks every lookup in that call. In the `graphql` dialect the
+  automatic internal lookup of a type from another subgraph calls no RPC and
+  returns an object holding the key; `apollo2` does not generate that lookup
+  field and resolves the type through `_entities` instead.
 
 ### Error mapping
 
@@ -1254,8 +1340,8 @@ When an RPC returns an error:
 - A local `*connect.Error` (not marked remote) keeps its message. The GraphQL
   error has `extensions.code` set to the upper-case Connect code name (for
   example `NOT_FOUND`, `UNAVAILABLE`, `INVALID_ARGUMENT`). `NOT_FOUND` from a
-  Get-form lookup (including a Get-form lookup reference and an `_entities`
-  Get-form resolution) returns `null` without an error instead.
+  Get-form lookup (including a Get-form lookup reference and an `apollo2`
+  `_entities` Get-form resolution) returns `null` without an error instead.
 - A non-Connect error becomes `UNKNOWN` with message `unknown`; the original
   text is not exposed. Context cancellation and deadline errors map to
   `CANCELED` and `DEADLINE_EXCEEDED` with messages `canceled` and
@@ -1344,10 +1430,18 @@ have no `extensions`.
   GraphQL response.
 - Connect error details and metadata are not propagated; remote error messages
   are scrubbed (see Error mapping).
-- Federation directives beyond `@key` and `@shareable` are not emitted or
-  supported. The emitted schema contains only `@link`, `@key`, and
-  `@shareable`; `@external`, `@requires`, `@provides`, `@override`,
-  `@inaccessible`, `@tag`, and Federation 1 are not supported.
+- Federation directives beyond `@key` and `@shareable` (and, in the `graphql`
+  dialect, `@lookup` and `@internal`) are not emitted or supported. The `apollo2`
+  dialect emits only `@link`, `@key`, and `@shareable`; it does not support
+  `@external`, `@requires`, `@provides`, `@override`, `@inaccessible`, `@tag`,
+  Federation 1, or the GraphQL Federation `@lookup`/`@internal` directives. The
+  `graphql` dialect emits `@key`, `@shareable`, `@lookup`, and `@internal` and
+  does not support `@is`, `@require`, `@provides`, `@external`, `@override`,
+  `@inaccessible`, `@interfaceObject`, or variable batching.
+- In the `graphql` dialect the runtime does not expose an HTTP endpoint for SDL.
+  The plugin writes each service's source schema to an SDL file next to the
+  generated Go code; use that file with your composition tool. In `apollo2`
+  `Query._service.sdl` also returns the same SDL at runtime.
 - `(graphql.schema).requests_as_inputs` and
   `(graphql.schema).responses_as_payloads` are generation errors, including on
   files holding request or response messages of declared RPCs.
@@ -1385,4 +1479,5 @@ have no `extensions`.
 A complete runnable server with GraphQL and Connect on the same HTTP mux is in
 [`examples/reviews`](examples/reviews). It generates with `federation=apollo2`
 and includes the generated code, tests for Query/Mutation/lookups and
-`_entities`, and `curl` queries.
+`_entities`, and `curl` queries. Its README describes what changes when you
+generate the same proto with `federation=graphql` (experimental).

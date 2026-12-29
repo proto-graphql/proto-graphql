@@ -1070,6 +1070,9 @@ type GraphqlRpcResolver struct {
 	// ```
 	//
 	// With the plugin argument `federation=apollo2`, an internal lookup is not a Query field.
+	// With `federation=graphql` (experimental, following the draft GraphQL Federation
+	// specification), a lookup is printed as a Query field with `@lookup` and an
+	// internal lookup is printed with `@lookup @internal`.
 	Federation *GraphqlRpcResolverFederationOptions `protobuf:"bytes,5,opt,name=federation,proto3" json:"federation,omitempty"`
 }
 
@@ -1150,7 +1153,8 @@ type GraphqlRpcResolverFederationOptions struct {
 	// Declares the field as a lookup of the entity it returns. The field is
 	// declared on `Query`, takes exactly one argument whose name, GraphQL type,
 	// and proto kind match the entity's key field, and returns the entity as a
-	// nullable value.
+	// nullable value. With `federation=graphql` (experimental), the field is
+	// printed with `@lookup`.
 	//
 	// ```proto
 	//
@@ -1181,7 +1185,8 @@ type GraphqlRpcResolverFederationOptions struct {
 	// Hides the lookup field from the schema the gateway exposes. Requires
 	// `lookup = true`. With the plugin argument `federation=apollo2`, the field
 	// is not exposed as a Query field; the entity is resolved through federation
-	// entity resolution.
+	// entity resolution. With `federation=graphql` (experimental), the field
+	// stays on Query and is printed with `@lookup @internal`.
 	//
 	// ```proto
 	//
