@@ -2,6 +2,7 @@
 #
 # Source: items/v1/items.proto
 # Service: items.v1.ItemService
+# Federation: graphql
 
 type Query {
   """Query.item"""

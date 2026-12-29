@@ -2,6 +2,7 @@
 #
 # Source: legacy/v1/legacy.proto
 # Service: legacy.v1.ItemService
+# Federation: graphql
 
 type Query {
   """Query.item"""

@@ -2,6 +2,7 @@
 #
 # Source: federation/v1/federation.proto
 # Service: federation.v1.FederationService
+# Federation: graphql
 
 type Query {
   review(id: ID!): Review @lookup

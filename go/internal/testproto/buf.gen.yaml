@@ -11,4 +11,7 @@ plugins:
     opt: paths=source_relative
   - local: ["go", "run", "-C", "go", "./cmd/protoc-gen-graphqlconnect"]
     out: go/internal/testproto/gen
-    opt: paths=source_relative
+    opt: paths=source_relative,federation=graphql
+  - local: ["go", "run", "-C", "go", "./cmd/protoc-gen-graphqlconnect"]
+    out: go/internal/testproto/genapollo2
+    opt: paths=source_relative,federation=apollo2

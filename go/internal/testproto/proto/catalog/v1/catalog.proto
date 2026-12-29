@@ -1,0 +1,142 @@
+syntax = "proto3";
+
+package catalog.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/catalog/v1;catalogv1";
+
+message ArchiveRecord {
+  option (graphql.object_type).federation = {
+    key: ["id"]
+  };
+
+  string id = 1 [(graphql.field).id = true];
+  string title = 2;
+}
+
+message GetArchiveRecordRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message ArchiveRecordResponse {
+  ArchiveRecord record = 1;
+}
+
+service ArchiveService {
+  rpc GetArchiveRecord(GetArchiveRecordRequest) returns (ArchiveRecordResponse) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "archiveRecord"
+          response_field: "record"
+          federation: {
+            lookup: true
+            internal: true
+          }
+        }
+      ]
+    };
+  }
+
+  rpc GetArchiveFolder(GetArchiveFolderRequest) returns (ArchiveFolder) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "archiveFolder"
+        }
+      ]
+    };
+  }
+}
+message ArchiveFolder {
+  string id = 1;
+  string record_id = 2 [(graphql.field) = {
+    id: true
+    federation: {
+      reference: {
+        type: "ArchiveRecord"
+        key: "id"
+        name: "record"
+      }
+    }
+  }];
+}
+
+message GetArchiveFolderRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message Author {
+  option (graphql.object_type).federation = {
+    key: ["id"]
+  };
+
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetAuthorRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetAuthorResponse {
+  Author author = 1;
+}
+
+message Note {
+  string id = 1;
+  string body = 2;
+  string ghost_id = 3 [(graphql.field) = {
+    id: true
+    federation: {
+      reference: {
+        type: "Ghost"
+        key: "id"
+        name: "ghost"
+      }
+    }
+  }];
+  string author_id = 4 [(graphql.field) = {
+    id: true
+    federation: {
+      reference: {
+        type: "Author"
+        key: "id"
+        name: "author"
+      }
+    }
+  }];
+}
+
+message GetNoteRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+service ReferenceService {
+  rpc GetNote(GetNoteRequest) returns (Note) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "note"
+        }
+      ]
+    };
+  }
+
+  rpc GetAuthor(GetAuthorRequest) returns (GetAuthorResponse) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "author"
+          response_field: "author"
+          federation: {lookup: true}
+        }
+      ]
+    };
+  }
+}
