@@ -1055,7 +1055,11 @@ type GraphqlRpcResolver struct {
 	// RPC: the field then returns the entities matched by key.
 	ResponseField string `protobuf:"bytes,4,opt,name=response_field,json=responseField,proto3" json:"response_field,omitempty"`
 	// GraphQL Federation settings for the field. A lookup field declares an
-	// entity of this service; see GraphqlRpcResolverFederationOptions.
+	// entity of this service; see GraphqlRpcResolverFederationOptions. The plugin
+	// argument `federation` selects the output dialect: `graphql` prints
+	// `@lookup` and `@internal`, while `apollo2` prints a declared lookup as an
+	// ordinary Query field and omits `internal` lookups from Query (the entity is
+	// resolved through `_entities`).
 	//
 	// ```proto
 	//
@@ -1071,6 +1075,8 @@ type GraphqlRpcResolver struct {
 	//
 	// ```
 	//
+	// With `federation=graphql`:
+	//
 	// ```graphql
 	//
 	//	type Query {
@@ -1078,6 +1084,8 @@ type GraphqlRpcResolver struct {
 	//	}
 	//
 	// ```
+	//
+	// With `federation=apollo2`, the internal lookup is not a Query field.
 	Federation *GraphqlRpcResolverFederationOptions `protobuf:"bytes,5,opt,name=federation,proto3" json:"federation,omitempty"`
 }
 
@@ -1156,10 +1164,12 @@ type GraphqlRpcResolverFederationOptions struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// Marks the field as a lookup of the entity it returns and emits `@lookup`.
-	// The field is declared on `Query`, takes exactly one argument whose name,
-	// GraphQL type, and proto kind match the entity's key field, and returns the
-	// entity as a nullable value.
+	// Marks the field as a lookup of the entity it returns. The field is
+	// declared on `Query`, takes exactly one argument whose name, GraphQL type,
+	// and proto kind match the entity's key field, and returns the entity as a
+	// nullable value. With `federation=graphql` it is printed as `@lookup`; with
+	// `federation=apollo2` it is printed as an ordinary Query field and the
+	// entity is resolved through `_entities`.
 	//
 	// ```proto
 	//
@@ -1179,6 +1189,8 @@ type GraphqlRpcResolverFederationOptions struct {
 	//
 	// ```
 	//
+	// With `federation=graphql`:
+	//
 	// ```graphql
 	//
 	//	type Query {
@@ -1186,9 +1198,22 @@ type GraphqlRpcResolverFederationOptions struct {
 	//	}
 	//
 	// ```
+	//
+	// With `federation=apollo2`:
+	//
+	// ```graphql
+	//
+	//	type Query {
+	//	  review(id: ID!): Review
+	//	}
+	//
+	// ```
 	Lookup bool `protobuf:"varint,1,opt,name=lookup,proto3" json:"lookup,omitempty"`
-	// Hides the lookup field from the composite schema and emits `@internal`.
-	// Requires `lookup = true`.
+	// Hides the lookup field from the composite schema. Requires
+	// `lookup = true`. With `federation=graphql` the field stays on Query and is
+	// printed as `@internal`. With `federation=apollo2` the field is omitted from
+	// Query and from the runtime schema, and the entity is resolved only through
+	// `_entities`.
 	//
 	// ```proto
 	//
@@ -1204,6 +1229,8 @@ type GraphqlRpcResolverFederationOptions struct {
 	//
 	// ```
 	//
+	// With `federation=graphql`:
+	//
 	// ```graphql
 	//
 	//	type Query {
@@ -1211,6 +1238,8 @@ type GraphqlRpcResolverFederationOptions struct {
 	//	}
 	//
 	// ```
+	//
+	// With `federation=apollo2`, `review` is not a Query field.
 	Internal bool `protobuf:"varint,2,opt,name=internal,proto3" json:"internal,omitempty"`
 }
 

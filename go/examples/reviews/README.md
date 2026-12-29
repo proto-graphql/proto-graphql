@@ -7,7 +7,9 @@ another subgraph.
 The generated source schema for this subgraph is in
 `gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql`,
 next to the generated Go code. It is the SDL file the plugin writes for the
-`reviews.v1.ReviewService` service; pass it to your composition tool.
+`reviews.v1.ReviewService` service; pass it to your composition tool. The
+example's `buf.gen.yaml` passes `federation=graphql` to
+`protoc-gen-graphqlconnect`.
 
 ## Run the server
 
@@ -55,3 +57,32 @@ curl -sS http://localhost:8080/graphql/reviews \
 `userById` is the automatic internal lookup generated because this service adds
 `User.reviews`; it returns the key and resolves `User.reviews` through
 `ListReviewsByUser`. A missing review returns `null` without an error.
+
+## Using Apollo Federation 2 with `federation=apollo2`
+
+`federation` is required. To emit the same proto as an Apollo Federation 2
+subgraph instead, change the plugin `opt:` in this directory's `buf.gen.yaml`
+from `federation=graphql` to `federation=apollo2` and regenerate (`make
+generate-go` from the repository root, or `buf generate` for this example).
+The generated Go code keeps the same `ReviewServiceSubgraph` variable and the
+SDL file keeps the same path, but its header says `# Federation: apollo2` and
+its contents change:
+
+- The SDL starts with
+  `extend schema @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])`.
+- The declared lookup `review` is a plain `Query` field without `@lookup`.
+- The automatic `userById` lookup is no longer generated. `User` is an extended
+  type resolved by `_entities` as a key-only object.
+- The runtime adds `Query._service: _Service!` and
+  `Query._entities(representations: [_Any!]!): [_Entity]!` (with `scalar _Any`,
+  `union _Entity`, and `type _Service`). They are not part of the SDL file.
+  `_service { sdl }` returns the same SDL as the generated file, and `_entities`
+  resolves `Review` through `GetReview` and `User` as a key-only object. The
+  GraphQL queries above that use `review`, `author`, and `User.reviews` keep
+  working; replace the `userById` query with `_entities`:
+
+```bash
+curl -sS http://localhost:8080/graphql/reviews \
+  -H 'Content-Type: application/json' \
+  --data '{"query":"{ _entities(representations: [{__typename: \"User\", id: \"u2\"}]) { ... on User { __typename id reviews { id } } } }"}'
+```
