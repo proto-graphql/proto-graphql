@@ -48,7 +48,11 @@ type Object struct {
 	Fields      []*Field `json:"fields,omitempty"`
 	Key         []string `json:"key,omitempty"` // GraphQL field names of the entity key; empty if not an entity
 	// Lookup is the GraphQL name of the Query field that looks up this entity.
-	// It is empty when this service has no lookup field for the entity.
+	// In the graphql dialect it is set for every lookup, including internal and
+	// automatic lookups. In the apollo2 dialect it is empty for internal and
+	// automatic lookups, which are not Query fields and resolve through
+	// _entities. It is empty when this service has no lookup field for the
+	// entity.
 	Lookup    string `json:"lookup,omitempty"`
 	Shareable bool   `json:"shareable,omitempty"`
 	// Resolvable marks a keyed type that _entities resolves in the apollo2

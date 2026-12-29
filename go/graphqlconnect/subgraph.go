@@ -13,10 +13,18 @@
 //		graphqlconnect.WithScalar("DateTime", graphqlconnect.DateTimeISO8601),
 //	)
 //
-// The subgraph follows the GraphQL Federation specification. It exposes
-// lookup fields on Query as ordinary fields, resolves reference fields through
-// the entity's lookup field or as key-only values for types from other
-// subgraphs, and executes fields added to types from other subgraphs.
+// The subgraph follows the federation dialect selected in the embedded
+// definition. With the apollo2 dialect it follows the Apollo Federation 2
+// subgraph protocol: it adds the runtime `_service` field and, when the service
+// has entities, `_entities`; exposes declared lookup fields on Query as
+// ordinary fields; and resolves reference fields through the entity's resolver
+// or as key-only values for types from other subgraphs. With the experimental
+// graphql dialect it follows the draft GraphQL Federation specification: it
+// exposes no `_service` or `_entities` fields, marks lookup fields with
+// `@lookup` (and `@internal` for internal lookups) on Query, and resolves
+// reference fields through the target entity's lookup field or as key-only
+// values. In both dialects it executes fields added to types from other
+// subgraphs.
 package graphqlconnect
 
 // Subgraph is the translated definition of one GraphQL subgraph, as embedded
