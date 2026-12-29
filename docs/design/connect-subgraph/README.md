@@ -6,7 +6,7 @@
 - **問い**: connect-go v2 の service を、GraphQL の実装を手で書かずに GraphQL Federation の subgraph にするには、proto に何を書き、ツールはどう動くのか。
 - **結論**: proto にアノテーションを書いてコード生成を回し、Go の server に 1 行足すと、proto の service 1 つが 1 つの subgraph になり、RPC の実装と interceptor はそのまま使われる。subgraph を合成に渡すための SDL のファイルも、同じコード生成で出る。
 - **頼みたいこと**: オプションの形と規則に異論があれば、この文書の PR にコメントしてほしい。
-- **基準の仕様**: Federation の決まりは、GraphQL Foundation の [GraphQL Federation 仕様](https://graphql.github.io/graphql-federation-spec/draft/)（draft）に従う。draft なので、仕様の変更に合わせて、この設計も変わりうる。
+- **subgraph の方式**: 同じ proto から、2 つの方式の subgraph を出せる。GraphQL Foundation の [GraphQL Federation 仕様](https://graphql.github.io/graphql-federation-spec/draft/)（draft）の方式と、Apollo Federation 2 の subgraph の決まりの方式である。この文書は、GraphQL Federation 仕様の方式で説明し、Apollo の方式との違いは [5 章](#方式による違い) にまとめる。仕様は draft なので、仕様の変更に合わせて、この設計も変わりうる。
 - **前提**: 対象は connect-go v2 で、connect-go v1 では動かない。着地済みの experimental な RPC 用オプションの一部を置き換える。オプションの変更と Go 版の実装は、この文書とは別の PR にある。
 
 採らなかった案とその理由は、[判断の経緯](./decision-log.md) に分けてある。インストールや設定の手順は、この文書では扱わない。使い方の文書は、Go の module の README にある。
@@ -32,7 +32,7 @@ service ReviewService {
 }
 ```
 
-**2. `buf generate` を回す。** Go 製の plugin が、service ごとに、subgraph の内容を埋め込んだ Go のファイルと、subgraph のスキーマを書いた SDL のファイル（`.graphql`）を出す。
+**2. `buf generate` を回す。** Go 製の plugin が、service ごとに、subgraph の内容を埋め込んだ Go のファイルと、subgraph のスキーマを書いた SDL のファイル（`.graphql`）を出す。plugin の引数 `federation` で、subgraph の方式を必ず指定する。GraphQL Federation 仕様の方式は `federation=graphql`、Apollo Federation 2 の方式は `federation=apollo2` である（[2 章](#出力の方式は2-つから選ぶ)）。
 
 **3. Go の server に、mount の 1 行を足す。** mount は、HTTP の path に、GraphQL を受ける handler を登録することを指す。
 
@@ -41,7 +41,7 @@ err := graphqlconnect.Mount(mux, "/graphql/reviews", server,
     reviewsv1graphqlconnect.ReviewServiceSubgraph)
 ```
 
-これで、次の field を持つ subgraph が、同じ Go のプロセスの中で動く。
+これで、次の field を持つ subgraph が、同じ Go のプロセスの中で動く。`federation=graphql` を指定した場合の例である。
 
 ```graphql
 type Query {
@@ -93,18 +93,7 @@ flowchart LR
 
 ### 責務の境界
 
-このツールの責務は、proto から GraphQL Federation 仕様に合った subgraph を作り、そのスキーマを SDL のファイルに出すところまでである。仕様に合った subgraph は、専用の field を持たない、通常の GraphQL のスキーマと directive だけで成り立つ。
-
-GraphQL Federation 仕様の directive のうち、使うのは次の 4 つだけである。
-
-| directive | 意味 |
-|---|---|
-| `@key` | entity のキーを示す |
-| `@lookup` | キーから entity を取り出す field を示す |
-| `@internal` | 合成後のスキーマに出さない field を示す |
-| `@shareable` | 複数の subgraph が定義できる型を示す |
-
-このほかに、GraphQL の仕様に組み込みの directive が 2 つ、SDL のファイルに出る。入力の oneof を表す `@oneOf`（[6 章](#oneof-は出力では-union入力では-oneof-input-object-にする)）と、proto の `deprecated` の指定を表す `@deprecated` である。SDL のファイルに出る directive は、この 6 つで全部である。
+このツールの責務は、proto から、選んだ方式の決まりに合った subgraph を作り、そのスキーマを SDL のファイルに出すところまでである。
 
 gateway は、複数の subgraph を 1 つの GraphQL の API にまとめる側を指す。Router と、スキーマのレジストリを含む。SDL のファイルをレジストリに送ること、composition（複数の subgraph のスキーマを 1 つに合成すること）、合成の結果の検査は、gateway を組む側の話であり、このツールは扱わない。
 
@@ -113,7 +102,7 @@ flowchart LR
   subgraph tool["このツールの範囲"]
     direction LR
     a["proto"] --> s["SDL の<br/>ファイル"]
-    a --> b["subgraph<br/>（仕様に合う）"]
+    a --> b["subgraph<br/>（選んだ方式）"]
   end
   subgraph gw["gateway を組む側の範囲"]
     direction LR
@@ -126,10 +115,54 @@ flowchart LR
 
 *図 2: 責務の境界。ツールは、subgraph と、そのスキーマの SDL のファイルを作るところまでを受け持つ。ファイルを集めて登録し、合成するのは、gateway を組む側である。*
 
+### 出力の方式は、2 つから選ぶ
+
+どちらの方式を選ぶかは、スキーマの内容ではなく、subgraph をどの gateway にぶら下げるかで決まる。
+
+| 引数 | 出す subgraph | 選ぶ場合 |
+|---|---|---|
+| `federation=graphql` | GraphQL Federation 仕様の方式 | gateway と合成の道具が、仕様を扱う |
+| `federation=apollo2` | Apollo Federation 2 の方式 | Apollo Federation の決まりだけを扱う |
+
+- **GraphQL Federation 仕様の方式**: subgraph は、専用の field を持たない、通常の GraphQL のスキーマと directive だけで成り立つ。特定のベンダーの決まりではなく、中立の標準に合わせる方式である。
+- **Apollo Federation 2 の方式**: 広く使われている gateway の部品には、Apollo Federation の subgraph の決まりしか扱わないものがある（[付録 B](#付録-b-確かめた事実)）。そのような gateway にぶら下げるための方式である。gateway を呼び出し側とする専用の field（`_service`、`_entities`）を、runtime が足す。
+
+方式の指定は必須で、既定は無い。指定が無ければ、選び方を案内するエラーになる。既定を置くと、その方式を扱わない gateway に渡したときに、合成の段階で初めて誤りが分かるからである。
+
+proto のオプションと、変換の検査とエラーは、方式によらず同じである。gateway の側が仕様に対応したときに、proto を直さず、引数を変えて生成し直すだけで、方式を切り替えられる。
+
+```mermaid
+flowchart LR
+  arg["plugin の引数<br/>federation"] --> plugin["plugin"]
+  proto["proto"] --> plugin
+  plugin --> ir["変換結果<br/>（方式を含む）"]
+  plugin --> sdl["SDL の<br/>ファイル"]
+  ir --> rt["runtime の<br/>スキーマ"]
+  sdl -.-|"同じ方式"| rt
+```
+
+*図 3: 方式の決まり方。引数で指定した方式が、変換結果に入る。runtime は、変換結果に書かれた方式に従うので、SDL のファイルと runtime のスキーマは、必ず同じ方式になる。*
+
+### SDL に出る directive
+
+GraphQL Federation 仕様の方式で、仕様の directive のうち使うのは、次の 4 つだけである。
+
+| directive | 意味 |
+|---|---|
+| `@key` | entity のキーを示す |
+| `@lookup` | キーから entity を取り出す field を示す |
+| `@internal` | 合成後のスキーマに出さない field を示す |
+| `@shareable` | 複数の subgraph が定義できる型を示す |
+
+Apollo Federation 2 の方式では、`@link`、`@key`、`@shareable` の 3 つだけを使う。`@link` は、スキーマの先頭で、Federation 2.0 の決まりを使うことを宣言する。
+
+どちらの方式でも、このほかに、GraphQL の仕様に組み込みの directive が 2 つ出る。入力の oneof を表す `@oneOf`（[6 章](#oneof-は出力では-union入力では-oneof-input-object-にする)）と、proto の `deprecated` の指定を表す `@deprecated` である。SDL のファイルに出る directive は、これで全部である。
+
 ### 設計の原則
 
 - **手書きの口を作らない。** GraphQL での見え方は、proto の定義とアノテーションだけで決まる。アノテーションで表せない field は、RPC を足してアノテーションで表す。
 - **暗黙的な挙動を置かない。** 宣言が足りないときに、名前やほかの宣言から補うことはせず、エラーにする。省略できる項目とその既定値は、[8 章](#8-オプションの一覧) に書いたものに限る。例外は、他の subgraph の型に field を足したときの lookup で、その宣言から一意に決まるので、ツールが自動で足す（[5 章](#field-を足す型には自動の-lookup-が付く)）。
+- **方式を変えても、proto は変えない。** proto のオプション、検査、エラーは、方式によらず同じにする。片方の方式でだけ通る proto は、もう片方でも同じエラーにする。
 - **変換の規則は JS 版に合わせる。** JS 版は [proto-graphql-js](https://github.com/proto-graphql/proto-graphql-js) を指す。JS 版と違う点は、[6 章](#6-型の変換は-js-版の規則に合わせる) に挙げるものに限る。同じ proto から Go 版と JS 版が同じ結果を出すことを確かめるテストの期待値は、仕様としてこの repo に置く。
 - **subgraph は Go の server と同じプロセスに置く。** 別のプロセスを足さない。
 
@@ -149,7 +182,7 @@ flowchart LR
   router --> ep2
 ```
 
-*図 3: service と subgraph の対応。1 つのプロセスの中に、service ごとの endpoint ができる。endpoint は runtime が受け、その service の RPC を呼ぶ。*
+*図 4: service と subgraph の対応。1 つのプロセスの中に、service ごとの endpoint ができる。endpoint は runtime が受け、その service の RPC を呼ぶ。*
 
 この単位にすると、subgraph の範囲が、service のファイルとそれが import するファイルで閉じる。plugin は、proto から決まる型と field のすべてを、ビルド時に組み立てられる。
 
@@ -164,12 +197,13 @@ flowchart LR
 | GraphQL の型名、field 名 | 変換結果 |
 | nullability、description | 変換結果 |
 | field と RPC の対応 | 変換結果 |
+| subgraph の方式 | 変換結果 |
 | proto の field の型と番号 | Go の descriptor |
 | oneof の構成 | Go の descriptor |
 
 変換結果に載せるのは、コメントとルールを解決した結果だけである。proto の構造は、runtime が Go に登録された descriptor から読む。
 
-変換結果の形式は JSON で、生成された Go のファイルに文字列として埋め込む。変換結果は形式のバージョンを持ち、runtime は mount のときに、自分が扱えるバージョンかを照合する。
+変換結果の形式は JSON で、生成された Go のファイルに文字列として埋め込む。変換結果は形式のバージョンを持ち、runtime は mount のときに、自分が扱えるバージョンかを照合する。subgraph の方式も変換結果に入る。runtime の側に、方式を選ぶ option は無い。
 
 plugin と runtime、生成物の名前は次のとおり。
 
@@ -181,16 +215,16 @@ plugin と runtime、生成物の名前は次のとおり。
 | 生成物の変数 | `<Service の名前>Subgraph` |
 | SDL のファイル | `<service の完全修飾名>.graphql` |
 
-plugin が変数と SDL のファイルを出すのは、GraphQL の宣言がある service だけである。変換の誤りが複数あれば、plugin は、対象のすべての service の分をまとめて報告する。
+plugin が変数と SDL のファイルを出すのは、GraphQL の宣言がある service だけである。1 回の実行で出す方式は 1 つで、対象のすべての service に効く。変換の誤りが複数あれば、plugin は、対象のすべての service の分をまとめて報告する。
 
 ビルド時の手順が要る理由は、変換ルールが proto のコメントを使うからである。コメントは、nullability、入力と出力の出し分け、GraphQL の description を決める。一方、Go のコード生成は、Go に埋め込む descriptor からコメントを落とす。実行時に descriptor を読むだけでは、変換ルールを再現できない。
 
 plugin が、import したファイルにある型まで組み立てられる理由は、protoc が、import したファイルのコメントも plugin に渡すからである。
 
-SDL のファイルは、変換結果と同じ内容から作り、生成された Go のファイルと同じディレクトリに置く。中身は、生成元の proto と service の名前を書いたコメントと、subgraph のスキーマである。
+SDL のファイルは、変換結果と同じ内容から作り、生成された Go のファイルと同じディレクトリに置く。中身は、生成元の proto、service の名前、方式を書いたコメントと、subgraph のスキーマである。
 
 - **使い方**: subgraph を合成する道具に渡す。スキーマはコード生成の時点で確定するので、server を起動せずに取り出せる。
-- **directive の定義は含めない**: `@key` や `@lookup` は、仕様の例と同じく、定義なしで使う。仕様を実装した合成の道具は、定義を自分で持つ。文書の中に定義を求める道具を使う場合（[付録 B](#付録-b-確かめた事実)）は、合成を行う側（gateway を組む側）が、その道具が求める directive の定義と、directive の引数の型の scalar の定義を、ファイルのコピーに足す。このツールの責務はファイルを出すところまでなので、ツールは定義を足さない。生成されたファイルそのものは、生成し直すと上書きされるので、書き換えない。
+- **directive の定義は含めない**: どちらの方式でも、Federation の directive を、定義なしで使う。GraphQL Federation 仕様の例も、同じ形である。仕様を実装した合成の道具は、定義を自分で持つ。文書の中に定義を求める道具を使う場合（[付録 B](#付録-b-確かめた事実)）は、合成を行う側（gateway を組む側）が、その道具が求める directive の定義と、directive の引数の型の scalar の定義を、ファイルのコピーに足す。このツールの責務はファイルを出すところまでなので、ツールは定義を足さない。生成されたファイルそのものは、生成し直すと上書きされるので、書き換えない。
 - **変えられない点**: 出力を止める引数と、場所を変える引数は無い。
 
 plugin は、ファイルを書き出す前に、1 回の実行で出す Go のファイルと SDL のファイルのパスを、すべて比べる。同じパスが 2 つ以上あれば、エラーにして、ファイルを 1 つも出さない。片方が、もう片方を黙って上書きするのを防ぐためである。
@@ -200,11 +234,11 @@ plugin は、ファイルを書き出す前に、1 回の実行で出す Go の�
 - 同じ `go_package` の 2 つの proto のファイルが、同じファイル名を持つ（`paths` の既定の `import` の場合）。Go のファイルが、同じパスになる。
 - 同じ proto の package に、`service FooBar` と `service Foobar` がある。SDL のファイルのパスが、大文字と小文字だけの違いになる。
 
-GraphQL のスキーマには、`Query` の型が要る。GraphQL の宣言があるのに、`Query` の field が 1 つも無い service は、コード生成のエラーになる。自動の lookup（[5 章](#field-を足す型には自動の-lookup-が付く)）も、`Query` の field に数える。
+GraphQL のスキーマには、`Query` の型が要る。GraphQL の宣言があるのに、`Query` の field が 1 つも無い service は、コード生成のエラーになる。自動の lookup（[5 章](#field-を足す型には自動の-lookup-が付く)）も、`Query` の field に数える。このエラーは、方式によらない。
 
 ### 実行時: runtime が RPC を Connect の server 経由で呼ぶ
 
-Go の runtime ライブラリを、service ごとに、path を明示して mount する。runtime は変換結果から GraphQL のスキーマを組み、リクエストを実行する。
+Go の runtime ライブラリを、service ごとに、path を明示して mount する。runtime は変換結果から GraphQL のスキーマを組み、リクエストを実行する。変換結果の方式が `apollo2` のときだけ、専用の field（`_service`、`_entities`）を足す（[5 章](#方式による違い)）。
 
 ```mermaid
 sequenceDiagram
@@ -225,7 +259,7 @@ sequenceDiagram
   G-->>R: GraphQL の結果
 ```
 
-*図 4: リクエストの流れ。runtime は、クエリの構文と型、変数の値を検査してから RPC を呼ぶ。RPC は Connect の server を通るので、server に登録した interceptor（server の全体で共通）がそのまま動く。*
+*図 5: リクエストの流れ。runtime は、クエリの構文と型、変数の値を検査してから RPC を呼ぶ。RPC は Connect の server を通るので、server に登録した interceptor（server の全体で共通）がそのまま動く。*
 
 - **RPC の呼び方**: runtime は、Connect の server が持つ「手続きを名前で呼ぶ」入口を使う。登録済みの interceptor と RPC の実装が、Connect で呼ばれたときと同じに動く。同じ構造の先行例は、REST を Connect の server に足す Connect 公式のライブラリ（vanguard v2）である。
 - **ヘッダ**: GraphQL の HTTP リクエストのヘッダは、RPC の呼び出しのリクエストヘッダとして interceptor に渡す。認証の interceptor が、そのまま働く。interceptor からは、protocol が `graphql` の呼び出しとして見える。RPC の実装が書いた response のヘッダと trailer は、GraphQL の応答に載せない。1 つの GraphQL のリクエストが、複数の RPC を呼びうるからである。
@@ -268,7 +302,7 @@ custom scalar の値が正しい書式かどうかは、実行のときに分か
 
 - **Query と型の field**: 同じ階層にある field の RPC は、並行に呼ぶ。
 - **Mutation の root の field**: 書かれた順に 1 つずつ実行する。1 つの field の、下の階層まで終えてから、次の field に進む。
-- **まとめて呼ぶ単位**: 型の field と参照では、同じ階層の、同じ field の位置である。list が入れ子になっていても、その位置にある親をまたいで集める。BatchGet 形の lookup では、operation の root にある、同じ lookup の選択のすべてである（[5 章](#lookup-に使える-rpc-は2-つの形がある)）。どちらも、同じキーは 1 つにまとめる。
+- **まとめて呼ぶ単位**: 型の field と参照では、同じ階層の、同じ field の位置である。list が入れ子になっていても、その位置にある親をまたいで集める。BatchGet 形の lookup では、operation の root にある、同じ lookup の選択のすべてである（[5 章](#lookup-に使える-rpc-は2-つの形がある)）。`apollo2` の `_entities` では、1 つの `_entities` に渡された、同じ型のキーのすべてである。どれも、同じキーは 1 つにまとめる。
 - **キーの上限**: 1 回の RPC に載せるキーの上限を宣言すると、上限ごとに分けて、並行に呼ぶ。
 - **結果の使い回し**: 上の単位を超えては、しない。同じ RPC を使う field がクエリの 2 か所にあれば、それぞれの位置で呼ぶ。
 - **決まった結果**: 同じクエリに RPC が同じ結果を返すなら、応答、エラー、呼ばれる RPC は、実行のたびに同じになる。並行に呼んだ RPC が終わる順には依らない。
@@ -287,10 +321,11 @@ RPC のエラーは、GraphQL のエラーになる。何を呼び出し側に�
 
 `code` は、エラーの拡張情報（`extensions`）の `code` に入る。値は、Connect の code 名を大文字にしたものである。文面を出さない場合は、code 名だけを文面にする。上流の RPC のエラーでも、リクエスト自体が取り消されたか期限切れなら、`CANCELED` か `DEADLINE_EXCEEDED` にする。Connect のエラーの details は、どの場合も載せない。
 
-例外は、runtime が Get 形の RPC で entity を取り出すときの `NOT_FOUND` である。entity が無いという意味なので、RPC のエラーにせず、見つからなかったものとして扱う。当てはまるのは、次の 2 つの場合だけである（[5 章](#5-entity-はキーと-lookup-で宣言する)）。
+例外は、runtime が Get 形の RPC で entity を取り出すときの `NOT_FOUND` である。entity が無いという意味なので、RPC のエラーにせず、見つからなかったものとして扱う。当てはまるのは、次の 3 つの場合だけである（[5 章](#5-entity-はキーと-lookup-で宣言する)）。
 
 - **Get 形の lookup の field**: null を返す。
 - **参照先の entity を、Get 形の lookup の RPC で取るとき**: 参照先が見つからなかったものとして扱う。
+- **`apollo2` の `_entities` を、Get 形の lookup の RPC で解決するとき**: その位置に null を返す。
 
 ほかの field の RPC と、BatchGet 形の RPC が返した `NOT_FOUND` は、上の表のとおり、エラーになる。Get 形の RPC でも、上流の RPC の `NOT_FOUND` をそのまま返した場合は、上の表のとおり `INTERNAL` のエラーになるので、見つからなかったものとして扱わせるには、RPC の実装が自分で `NOT_FOUND` を作って返す（[5 章](#lookup-に使える-rpc-は2-つの形がある)）。
 
@@ -323,7 +358,7 @@ flowchart LR
   res -->|"取り出す"| ret
 ```
 
-*図 5: 宣言が結ぶもの。宣言 1 件は、親の型と field 名の組で、field を 1 つ作る。その field の引数と戻り値が、RPC の request と response に対応する。request は「親の field の値」と「引数」で埋まり、戻り値は response から取り出す。*
+*図 6: 宣言が結ぶもの。宣言 1 件は、親の型と field 名の組で、field を 1 つ作る。その field の引数と戻り値が、RPC の request と response に対応する。request は「親の field の値」と「引数」で埋まり、戻り値は response から取り出す。*
 
 宣言 1 件は、5 つの項目を持つ。オプションの名前は [8 章](#8-オプションの一覧) にある。
 
@@ -394,9 +429,11 @@ type User @key(fields: "id") {
 }
 ```
 
-Query の側では、request の field がすべて引数になる。型の側では、利用者の ID は親から渡るので、引数から消える。`User` は他の subgraph の型なので、`userById` は、ツールが自動で足した lookup である（[5 章](#field-を足す型には自動の-lookup-が付く)）。
+Query の側では、request の field がすべて引数になる。型の側では、利用者の ID は親から渡るので、引数から消える。`User` は他の subgraph の型なので、`userById` は、ツールが自動で足した lookup である（[5 章](#field-を足す型には自動の-lookup-が付く)）。`apollo2` の方式では、`userById` は出ない（[5 章](#方式による違い)）。
 
 ## 5. entity は、キーと lookup で宣言する
+
+この章は、GraphQL Federation 仕様の方式で説明する。proto の書き方と規則は、Apollo Federation 2 の方式でも同じである。できる SDL と、gateway が entity に入る口の違いは、[この章の後ろの節](#方式による違い) にまとめる。
 
 ### entity の宣言
 
@@ -438,7 +475,7 @@ type Review @key(fields: "id") {
 }
 ```
 
-lookup は、通常の `Query` の field でもある。API の利用者も、ほかの field と同じように問い合わせられる。利用者に見せたくない lookup には、「合成後のスキーマに出さない」という指定（`@internal`）を付ける。runtime は `@internal` を特別扱いしないので、subgraph に直接問い合わせれば、値が返る。
+lookup は、通常の `Query` の field でもある。API の利用者も、ほかの field と同じように問い合わせられる。利用者に見せたくない lookup には、「合成後のスキーマに出さない」という指定（`@internal`）を付ける。runtime は `@internal` を特別扱いしないので、subgraph に直接問い合わせれば、値が返る。`apollo2` の方式では、この lookup は `Query` に出ず、直接問い合わせることもできない。
 
 ### lookup に使える RPC は、2 つの形がある
 
@@ -475,7 +512,7 @@ sequenceDiagram
   G-->>R: 3 件（無いものは null）
 ```
 
-*図 6: BatchGet 形の lookup。Router が、1 つの operation の root に、同じ lookup を alias を変えて 3 つ並べた場合。RPC は 1 回で、結果は順序に頼らず、キーで照合する。Get 形の lookup なら、RPC は 3 回になり、並行に呼ぶ。*
+*図 7: BatchGet 形の lookup。Router が、1 つの operation の root に、同じ lookup を alias を変えて 3 つ並べた場合。RPC は 1 回で、結果は順序に頼らず、キーで照合する。Get 形の lookup なら、RPC は 3 回になり、並行に呼ぶ。*
 
 **Get 形の実行の規則**
 
@@ -559,7 +596,7 @@ flowchart TD
   q2 -->|"参照だけ"| c
 ```
 
-*図 7: 指された型の出し方。その service の entity か、field を足しているかで決まる。参照と field の追加の両方がある型は、「キーと足した field」になる。*
+*図 8: 指された型の出し方。その service の entity か、field を足しているかで決まる。参照と field の追加の両方がある型は、「キーと足した field」になる。lookup は、`graphql` の方式の場合である。*
 
 | service の状況 | 型の出し方 | lookup |
 |---|---|---|
@@ -592,6 +629,45 @@ type User @key(fields: "id") {
 - **公開の範囲**: `@internal` が付くので、合成後のスキーマには出ない。
 - **順序**: 宣言した `Query` の field の後に、型名の順で並ぶ。
 - **名前の衝突**: 同じ名前の `Query` の field を宣言していると、エラーになる。
+
+### 方式による違い
+
+方式で変わるのは、SDL の形と、runtime が専用の field を足すかどうかだけである。
+
+| 項目 | `graphql` | `apollo2` |
+|---|---|---|
+| SDL の先頭 | 無し | `extend schema @link(...)` |
+| 宣言した lookup | `@lookup` の付いた `Query` の field | 通常の `Query` の field |
+| `internal` の lookup | `@lookup @internal` の `Query` の field | 出さない |
+| 自動の lookup | `@lookup @internal` の `Query` の field | 出さない |
+| 参照するだけの型 | `@key(fields: "id")` | `@key(fields: "id", resolvable: false)` |
+| runtime の専用の field | 無し | `_service`、`_entities` |
+
+entity と、field を足した他の subgraph の型の `@key`、共有の型の `@shareable` は、どちらの方式でも同じ形で出る。
+
+`apollo2` の SDL の先頭は、次の形になる。`import` には、その subgraph が実際に使う directive（`@key`、`@shareable`）だけを書く。どちらも使わなければ、`import` を省く。
+
+```graphql
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+```
+
+`apollo2` では、gateway は `@lookup` の field ではなく、`_entities` で entity に入る。runtime が足す field は、次の 2 つである。`_service`・`_entities` と、そのための型（`_Any`、`_Entity`、`_Service`）は、runtime のスキーマにだけあり、SDL のファイルには書かない。
+
+- **`_service { sdl }`**: SDL のファイルの、先頭のコメントを除いたものと、同じスキーマを返す。
+- **`_entities(representations: ...)`**: 型名とキーの組（representation）の一覧を受け取り、同じ順で entity を返す。対象の型が 1 つも無い subgraph には、足さない。
+
+`_entities` の対象の型と、解決のしかたは、次のとおり。
+
+- **その service の entity**: lookup に宣言した RPC で解決する。`internal` の lookup も、`Query` には出ないが、ここで使う。
+  - BatchGet 形では、同じ型のキーをまとめて 1 回で呼ぶ。上限を宣言した場合は、上限ごとに分かれる。結果に無いキーは、null になる。
+  - Get 形では、違うキーごとに 1 回呼ぶ。RPC が `NOT_FOUND` を返した場合と、response の、取り出す field が未設定の場合は、null になる。
+- **field を足した他の subgraph の型**: RPC を呼ばず、キーだけを持つ object を返す。キーの値は、キーを運ぶ proto の field の型で、scalar の変換を通す。
+- **参照するだけの型**: 対象にならない。
+
+型名やキーの欠落、未知の型、変換できないキー、1 つのキーに 2 件以上の結果があれば、その位置だけを null にして、エラーを付ける。ほかの位置は解決する。RPC がエラーを返した場合は、その RPC で解決するはずだった位置が、すべてエラーになる。
+
+lookup がすべて `internal` か自動のもので、ほかに `Query` の field を宣言していない service では、`apollo2` の SDL に `Query` の型が出ない。`Query` の field が無いというエラー（[3 章](#ビルド時-plugin-が変換結果を-go-に埋め込みsdl-のファイルを出す)）にはならない。検査は、方式による違いを付ける前に行うからである。
 
 ### 共有の型は、明示したときだけ共有できる
 
@@ -777,7 +853,7 @@ subgraph のスキーマに `@oneOf` が入るので、gateway の側（composit
 
 ### proto のコメントは、GraphQL の description として公開される
 
-message、field、RPC、enum、oneof の前に書いたコメントは、そのまま GraphQL の description になる。description は SDL のファイルに書かれ、合成後のスキーマにも引き継がれうる。公開する型と RPC の proto に、内部向けのコメントを書かないように注意する。
+message、field、RPC、enum、oneof の前に書いたコメントは、そのまま GraphQL の description になる。description は SDL のファイルに書かれ、合成後のスキーマにも引き継がれうる。`apollo2` の方式では、endpoint の `_service { sdl }` でも読める。公開する型と RPC の proto に、内部向けのコメントを書かないように注意する。
 
 ## 7. 誤りは、ほぼすべてコード生成の時点で分かる
 
@@ -791,7 +867,7 @@ flowchart LR
   m -.- mn["登録の漏れ<br/>server との食い違い"]
 ```
 
-*図 8: 誤りを検出する場所。設計上の誤りはコード生成で止まる。起動時に残るのは、登録の漏れと、変換結果が server や runtime と食い違う誤りだけである。リクエストの実行で起きるのは、クエリの誤り、RPC のエラー、値が型の範囲を超えた場合のように、リクエストとデータに依るものだけである。*
+*図 9: 誤りを検出する場所。設計上の誤りはコード生成で止まる。起動時に残るのは、登録の漏れと、変換結果が server や runtime と食い違う誤りだけである。リクエストの実行で起きるのは、クエリの誤り、RPC のエラー、値が型の範囲を超えた場合のように、リクエストとデータに依るものだけである。*
 
 **コード生成で分かる誤り（オプション 1 つを見れば分かるもの）**
 
@@ -813,12 +889,13 @@ flowchart LR
 - lookup でない宣言に、「合成後のスキーマに出さない」という指定がある
 - `squash_union` の message が、oneof 1 つだけの形でない、または oneof の外に field がある
 - 入力に出る oneof のメンバーに、null を許さない指定がある
+- plugin の引数 `federation` が無い、値が空か未知である、または、違う値を 2 回指定している
 - 使えないオプションの指定（[8 章](#8-オプションの一覧)）、使えない proto の形（[9 章](#9-扱わないものとまだ決まっていないもの)）、plugin の引数の誤り
 
 **コード生成で分かる誤り（service 1 つ分の subgraph を組み立てて分かるもの）**
 
 - 別の message、enum、oneof から作る型が、同じ GraphQL の型名になる
-- GraphQL の名前として正しくない、または予約された名前（`Query`、`FieldSelectionSet`、組み込みの scalar など）と同じになる
+- GraphQL の名前として正しくない、または予約された名前（[8 章](#予約された名前)）と同じになる
 - 同じ親の型に、同じ名前の field が 2 つできる。引数、入力の型の field、enum の値の名前も同じである
 - GraphQL の宣言があるのに、`Query` の field が 1 つも無い
 - キーを持つ message が出力の型として出るのに、lookup が無い、または 2 つ以上ある
@@ -841,7 +918,7 @@ flowchart LR
 **mount で分かる誤り**
 
 - 変換結果が使う RPC が、server に登録されていない
-- 変換結果の形式のバージョンを、runtime が扱えない
+- 変換結果の形式のバージョンか方式を、runtime が扱えない
 - 変換結果の内容（message、field、型、oneof、lookup など）が、server に登録された descriptor と食い違う。proto の変更の後に、片方だけを生成し直した場合などに起きる
 - subgraph が使っている scalar の値の変換が、登録されていない
 - 値の変換の登録の誤り（組み込みの scalar への登録、同じ scalar の 2 重の登録など）
@@ -905,8 +982,8 @@ mount は、誤りが 1 つでもあれば失敗し、endpoint を登録しな�
 +}
 
 +message GraphqlRpcResolverFederationOptions {
-+  bool lookup = 1;            // field を entity の lookup にする（@lookup）
-+  bool internal = 2;          // 合成後のスキーマに出さない（@internal）。lookup が要る
++  bool lookup = 1;            // field を entity の lookup にする
++  bool internal = 2;          // 合成後のスキーマに出さない。lookup が要る
 +}
 
 -enum GraphqlOperation { ... }
@@ -949,6 +1026,8 @@ mount は、誤りが 1 つでもあれば失敗し、endpoint を登録しな�
 | `resolvers.federation.internal` | 合成後のスキーマに出す |
 | 参照の field の nullability | null を許す |
 
+plugin の引数の `federation` には、既定値が無い。
+
 `resolvers.bindings` を省略できるのは、親の型が Query・Mutation・その service の型のときである。その service に無い型を親の型にする宣言と、BatchGet 形の RPC を型の field にする宣言では、省略できない。
 
 ### 使えないオプションと、効果の無いオプション
@@ -986,14 +1065,33 @@ mount は、誤りが 1 つでもあれば失敗し、endpoint を登録しな�
 
 | 引数 | 意味 |
 |---|---|
+| `federation=graphql`、`federation=apollo2` | subgraph の方式（必須） |
 | `scalar=<proto の型>=<GraphQL の型>` | scalar の対応を上書きする（JS 版と同じ） |
 | `shareable=<message の完全修飾名>` | 共有できる型にする |
 | `paths`・`module`・`M` | Go の plugin の標準の引数 |
 
 `shareable` は、proto を編集できない message のためにある。`scalar` で proto の scalar の対応を変えても、wrapper の型の対応は変わらない。wrapper の型は、message の完全修飾名で別に指定する。これ以外の引数は、エラーにする。SDL のファイルを出さない引数や、場所を変える引数は無い。
 
+`federation` は、1 回の実行の対象のすべての service に効く。同じ値を 2 回指定してもよいが、違う値を指定するとエラーになる。`federation` の誤りがあると、ファイルを 1 つも出さない。
+
+### 予約された名前
+
+次の名前は、どちらの方式でも、proto から作る型と field に使えない。方式を切り替えたときに、proto を直す必要が出ないようにするためである。
+
+| 種類 | 名前 |
+|---|---|
+| GraphQL の型 | `Query`、`Mutation`、`Subscription`、組み込みの scalar |
+| 仕様の型 | `FieldSelectionSet`、`FieldSelectionMap` |
+| runtime が使う型 | `_Any`、`_Entity`、`_Service`、`federation__FieldSet`、`link__Import`、`link__Purpose` |
+| `Query` の field | `_service`、`_entities` |
+
+- 検査するのは、実際に SDL に出る名前だけである。例えば、入力だけに使う message `Query` は、`QueryInput` という名前になるので、使える。
+- `_service` と `_entities` は、`Mutation` の field や、型の field の名前には使える。
+- `scalar=` で対応づける先には、runtime が使う型の名前と `FieldSelectionSet` は使えない。組み込みの scalar には、対応づけられる。
+
 ### 導入と移行の注意
 
+- 方式を切り替えるには、`federation` の値を変えて、生成し直す。proto と、Go の server の mount のコードは、変えなくてよい。生成物のパスは方式によらず同じなので、両方の方式を出すときは、出力先を分けて 2 回実行する。
 - 利用者がこの設計のオプションを使うには、新しいオプションを含む版の `graphql/schema.proto` が、Buf Schema Registry に公開されている必要がある。
 - 置き換える `operation`・`name`・`expose_field` は、experimental として着地済みである。JS 版の main には、これらを使うコードは無い。使っているのは未マージの PR（[proto-graphql-js#541](https://github.com/proto-graphql/proto-graphql-js/pull/541)）で、その PR は作り直しになる。この repo の外に利用者がいるかは、確かめていない。
 - `batch.key_field` と `batch.entity_field` は、今の定義では、該当する field が 1 つだけなら省略でき、ツールが推論する。この推論をやめる。JS 版のマージ済みの plugin（protoc-gen-dataloader）はこの推論を実装しているので、その振る舞いも変えることになる。
@@ -1007,12 +1105,14 @@ mount は、誤りが 1 つでもあれば失敗し、endpoint を登録しな�
 - SDL のファイルをレジストリに送ること、composition、合成の結果の検査
 - 複合キー、1 つの entity に複数のキーを持たせる形
 - lookup を持たない service が、entity を返す形
-- 仕様のそのほかの directive（`@is`、`@require`、`@provides`、`@external`、`@override`、`@inaccessible`、`@interfaceObject`）
+- 1 つの subgraph で、2 つの方式を同時に出すこと
+- GraphQL Federation 仕様のそのほかの directive（`@is`、`@require`、`@provides`、`@external`、`@override`、`@inaccessible`、`@interfaceObject`）
+- Apollo Federation 2 のそのほかの directive（`@external`、`@requires`、`@provides`、`@override`、`@inaccessible`、`@tag` など）と、Apollo Federation 1
 
 *GraphQL と HTTP*
 
 - Subscription と、streaming の RPC
-- introspection（`__schema`、`__type`）と、SDL を返す endpoint。スキーマは SDL のファイルで読む
+- introspection（`__schema`、`__type`）。スキーマは SDL のファイルで読む。`apollo2` の方式では、`_service { sdl }` でも読める
 - GET のリクエスト、複数の操作を配列にまとめたリクエスト、1 つの操作に変数の組を複数付けるリクエスト（variable batching）
 - Connect のエラーの details と、response のヘッダの伝播
 
@@ -1123,13 +1223,14 @@ service ReviewService {
 }
 ```
 
-コード生成は、この service の SDL のファイルとして、次の `reviews.v1.ReviewService.graphql` を出す。
+コード生成は、この service の SDL のファイルとして、`reviews.v1.ReviewService.graphql` を出す。`federation=graphql` を指定した場合は、次のとおり。
 
 ```graphql
 # Code generated by protoc-gen-graphqlconnect. DO NOT EDIT.
 #
 # Source: reviews/v1/reviews.proto
 # Service: reviews.v1.ReviewService
+# Federation: graphql
 
 type Query {
   """Query.review (lookup of the Review entity)."""
@@ -1169,6 +1270,55 @@ input CreateReviewRequestInput {
 
 `review` は、`Review` の、Get 形の lookup である。`User` は、users の service が持つ型である。この subgraph では、キーと、足した field だけを持つ。`userById` は、その `User` に入るために、ツールが自動で足した lookup である。RPC と field のコメントは、description として出ている。
 
+同じ proto で、`federation=apollo2` を指定した場合は、次のとおり。
+
+```graphql
+# Code generated by protoc-gen-graphqlconnect. DO NOT EDIT.
+#
+# Source: reviews/v1/reviews.proto
+# Service: reviews.v1.ReviewService
+# Federation: apollo2
+
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+type Query {
+  """Query.review (lookup of the Review entity)."""
+  review(id: ID!): Review
+  """Query.reviewsByUser and User.reviews."""
+  reviewsByUser(userId: ID!, pageSize: Int): [Review!]
+}
+
+type Mutation {
+  """Mutation.createReview"""
+  createReview(input: CreateReviewRequestInput!): CreateReviewResponse!
+}
+
+type CreateReviewResponse {
+  review: Review
+}
+
+type Review @key(fields: "id") {
+  id: ID!
+  body: String!
+  """Reference to the User type owned by the users service."""
+  author: User
+}
+
+type User @key(fields: "id") {
+  id: ID!
+  """Query.reviewsByUser and User.reviews."""
+  reviews(pageSize: Int): [Review!]
+}
+
+input CreateReviewRequestInput {
+  body: String!
+  authorId: ID!
+}
+```
+
+違うのは、先頭の `@link` の宣言があることと、`review` に `@lookup` が付かないこと、`userById` が無いことである。gateway は、`Review` にも `User` にも、runtime が足す `_entities` で入る。`Review` は GetReview で解決し、`User` はキーだけを返す。
+
 `User` のキーの型が `ID` になるのは、値を渡す 2 つの field（`author_id` と `user_id`）の両方に、ID の指定があるからである。片方だけに指定があると、キーの型が食い違い、コード生成のエラーになる。
 
 ## 付録 B. 確かめた事実
@@ -1194,7 +1344,9 @@ input CreateReviewRequestInput {
 
 仕様に関する行は、2026-12-28 の時点の draft で確かめた。
 
-付録 A の subgraph が gateway で動くことも、同じ時点で確かめた。付録 A の SDL のファイルと、別に用意した users の subgraph（`user(id: ID!): User @lookup` を持つ）を、`@graphql-mesh/fusion-composition` 0.12.11 で合成し、Hive Gateway 3.5.0（`@graphql-tools/federation` 6.0.19）で実行した。
+**`federation=graphql` の subgraph と gateway**
+
+付録 A の subgraph が gateway で動くことを、2026-12-28 に確かめ、2026-12-29 の時点でも、同じ gateway で動くことを確かめた。付録 A の `graphql` の SDL のファイルと、別に用意した users の subgraph（`user(id: ID!): User @lookup` を持つ）を、`@graphql-mesh/fusion-composition` 0.12.11 で合成し、Hive Gateway 3.5.0（`@graphql-tools/federation` 6.0.19）で実行した。
 
 - `review` から `author { name }`、`user` から `reviews` と、その往復のように、subgraph をまたぐクエリが通った。
 - 存在しない ID の lookup は、null になった。
@@ -1205,6 +1357,22 @@ input CreateReviewRequestInput {
 
 - SDL に `@internal` の定義（`directive @internal on OBJECT | FIELD_DEFINITION`）が無いと、「Unknown directive」のエラーになる。このツールは定義を足さないので、この版で合成するときは、合成を行う側（gateway を組む側）が、SDL のファイルのコピーに、この定義を足す。`@key` と `@lookup` は、定義が無くても通る。
 - 仕様どおりの `@key` の定義（`fields: FieldSelectionSet!`）を SDL に書くと、拒まれる。
+
+**Apollo Federation の決まりだけを扱う部品**
+
+次の事実は、2026-12-29 の時点で確かめた。
+
+- `@graphql-tools/federation` の `getStitchedSchemaFromSupergraphSdl` を直接使うと（4.4.12 と 6.0.19）、entity の解決で `_entities` を呼び、`@lookup` の field は使わない。`@lookup` を扱う処理は、その上に載る層（Hive Gateway が使うもの）にある。
+- `@theguild/federation-composition`（0.25.0 と 0.27.3）は、`@lookup` と `@internal` を、「Unknown directive」のエラーで拒む。
+
+**`federation=apollo2` の subgraph と gateway**
+
+付録 A の `apollo2` の subgraph と、Apollo の決まりで書いた別の subgraph を、`@theguild/federation-composition` 0.25.0 で合成し、`@graphql-tools/federation` 4.4.12 を直接使って実行した。2026-12-29 の時点の結果である。
+
+- 合成のエラーは無かった。
+- subgraph をまたぐ query と mutation が通った。
+- gateway は、付録 A の subgraph の `_entities` に、representation を送った。
+- 存在しないキーは、null になった。
 
 ## 付録 C. 判断の経緯
 
