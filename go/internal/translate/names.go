@@ -14,19 +14,22 @@ var (
 	// reservedTypeNames lists GraphQL type names that a generated type cannot
 	// use. The category is included in the error message.
 	reservedTypeNames = map[string]string{
-		"Int":               "built-in scalar",
-		"Float":             "built-in scalar",
-		"String":            "built-in scalar",
-		"Boolean":           "built-in scalar",
-		"ID":                "built-in scalar",
-		"Query":             "root operation type",
-		"Mutation":          "root operation type",
-		"Subscription":      "root operation type",
-		"FieldSelectionSet": "federation reserved name",
-		"FieldSelectionMap": "federation reserved name",
-		"_Any":              "name used by the Apollo Federation 2 runtime",
-		"_Entity":           "name used by the Apollo Federation 2 runtime",
-		"_Service":          "name used by the Apollo Federation 2 runtime",
+		"Int":                  "built-in scalar",
+		"Float":                "built-in scalar",
+		"String":               "built-in scalar",
+		"Boolean":              "built-in scalar",
+		"ID":                   "built-in scalar",
+		"Query":                "root operation type",
+		"Mutation":             "root operation type",
+		"Subscription":         "root operation type",
+		"FieldSelectionSet":    "federation reserved name",
+		"FieldSelectionMap":    "federation reserved name",
+		"_Any":                 "name used by the Apollo Federation 2 runtime",
+		"_Entity":              "name used by the Apollo Federation 2 runtime",
+		"_Service":             "name used by the Apollo Federation 2 runtime",
+		"federation__FieldSet": "name used by the Apollo Federation 2 runtime",
+		"link__Import":         "name used by the Apollo Federation 2 runtime",
+		"link__Purpose":        "name used by the Apollo Federation 2 runtime",
 	}
 
 	// reservedQueryFields lists Query field names used by the Apollo

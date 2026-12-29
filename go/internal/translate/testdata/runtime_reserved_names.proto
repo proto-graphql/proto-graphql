@@ -22,6 +22,24 @@ message ServiceType {
   string body = 1;
 }
 
+message FederationFieldSetType {
+  option (graphql.object_type).name = "federation__FieldSet";
+
+  string body = 1;
+}
+
+message LinkImportType {
+  option (graphql.object_type).name = "link__Import";
+
+  string body = 1;
+}
+
+message LinkPurposeType {
+  option (graphql.object_type).name = "link__Purpose";
+
+  string body = 1;
+}
+
 message ReservedRequest {
   string id = 1 [(graphql.field).id = true];
 }
@@ -30,6 +48,9 @@ message ReservedResponse {
   AnyType any = 1;
   EntityType entity = 2;
   ServiceType service = 3;
+  FederationFieldSetType field_set = 4;
+  LinkImportType link_import = 5;
+  LinkPurposeType link_purpose = 6;
 }
 
 service ReservedService {

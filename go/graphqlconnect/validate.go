@@ -911,9 +911,13 @@ func (v *mountValidator) checkEntityResolver(o *ir.Object, md protoreflect.Messa
 }
 
 var apollo2RuntimeTypeNames = map[string]bool{
-	"_Any":     true,
-	"_Entity":  true,
-	"_Service": true,
+	"FieldSelectionSet":    true,
+	"federation__FieldSet": true,
+	"link__Import":         true,
+	"link__Purpose":        true,
+	"_Any":                 true,
+	"_Entity":              true,
+	"_Service":             true,
 }
 
 var apollo2RuntimeQueryFields = map[string]bool{

@@ -49,17 +49,10 @@ func entityObjects(irDoc *ir.Subgraph) []*ir.Object {
 	return out
 }
 
-// buildSchema builds the runtime schema and returns the printed source SDL
-// exposed by `_service { sdl }` in the apollo2 dialect.
-func buildSchema(irDoc *ir.Subgraph) (*ast.Schema, string, error) {
-	printed := sdl.Print(irDoc)
+// schemaSource returns the full schema source parsed by the runtime for irDoc.
+func schemaSource(irDoc *ir.Subgraph, printed string) string {
 	if irDoc.Federation != ir.FederationApollo2 {
-		source := federationSchemaDefinitions + "\n" + printed
-		schema, err := gqlparser.LoadSchema(&ast.Source{Name: "subgraph.graphql", Input: source})
-		if err != nil {
-			return nil, "", fmt.Errorf("build GraphQL schema: %w", err)
-		}
-		return schema, printed, nil
+		return federationSchemaDefinitions + "\n" + printed
 	}
 	defs := apollo2SchemaDefinitions
 	queryFields := []string{"_service: _Service!"}
@@ -78,9 +71,16 @@ func buildSchema(irDoc *ir.Subgraph) (*ast.Schema, string, error) {
 	} else {
 		queryExt = "extend type Query {\n  " + strings.Join(queryFields, "\n  ") + "\n}"
 	}
-	source := defs + "\n" + printed + "\n" +
+	return defs + "\n" + printed + "\n" +
 		queryExt + "\n" +
 		"type _Service {\n  sdl: String!\n}\n"
+}
+
+// buildSchema builds the runtime schema and returns the printed source SDL
+// exposed by `_service { sdl }` in the apollo2 dialect.
+func buildSchema(irDoc *ir.Subgraph) (*ast.Schema, string, error) {
+	printed := sdl.Print(irDoc)
+	source := schemaSource(irDoc, printed)
 	schema, err := gqlparser.LoadSchema(&ast.Source{Name: "subgraph.graphql", Input: source})
 	if err != nil {
 		return nil, "", fmt.Errorf("build GraphQL schema: %w", err)
