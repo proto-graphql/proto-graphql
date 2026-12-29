@@ -149,6 +149,7 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 	v.checkEnums()
 	v.checkUnions()
 	v.checkRootFields()
+	v.checkReservedRuntimeNames()
 	if len(irDoc.Query) == 0 && irDoc.Federation != ir.FederationApollo2 {
 		v.addError("subgraph has no Query fields; declare at least one Query field")
 	}
@@ -886,6 +887,45 @@ func (v *mountValidator) checkEntityResolver(o *ir.Object, md protoreflect.Messa
 	}
 	rpc := &ir.RPCSource{Procedure: er.Procedure, ResponseField: er.ResponseField}
 	v.checkResponseField(rctx, rpc, method.Output(), ir.TypeRef{Name: o.Name, Kind: ir.KindObject, Nullable: true})
+}
+
+var apollo2RuntimeTypeNames = map[string]bool{
+	"_Any":     true,
+	"_Entity":  true,
+	"_Service": true,
+}
+
+var apollo2RuntimeQueryFields = map[string]bool{
+	"_service":  true,
+	"_entities": true,
+}
+
+func (v *mountValidator) checkReservedRuntimeNames() {
+	addType := func(name, kind string) {
+		if apollo2RuntimeTypeNames[name] {
+			v.addError("%s type name %q is reserved for the Apollo Federation 2 runtime; rename the type", kind, name)
+		}
+	}
+	for _, o := range v.irDoc.Objects {
+		addType(o.Name, "object")
+	}
+	for _, in := range v.irDoc.Inputs {
+		addType(in.Name, "input")
+	}
+	for _, e := range v.irDoc.Enums {
+		addType(e.Name, "enum")
+	}
+	for _, u := range v.irDoc.Unions {
+		addType(u.Name, "union")
+	}
+	for _, sc := range v.irDoc.Scalars {
+		addType(sc, "scalar")
+	}
+	for _, f := range v.irDoc.Query {
+		if apollo2RuntimeQueryFields[f.Name] {
+			v.addError("query field %q is reserved for the Apollo Federation 2 runtime; rename the field", f.Name)
+		}
+	}
 }
 
 func (v *mountValidator) checkInputs() {

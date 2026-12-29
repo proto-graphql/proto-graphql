@@ -37,9 +37,9 @@ scalar FieldSelectionSet
 
 const apollo2SchemaValidationBase = `
 directive @link(url: String!, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
-directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
+directive @key(fields: federation__FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
 directive @shareable repeatable on OBJECT | FIELD_DEFINITION
-scalar FieldSet
+scalar federation__FieldSet
 scalar link__Import
 enum link__Purpose { SECURITY EXECUTION }
 `
@@ -831,6 +831,10 @@ func TestServiceGolden(t *testing.T) {
 		{name: "lookup_ignored_request", service: "translate.testdata.ignoredfielderrors.LookupIgnoredRequestService", wantErr: true},
 		{name: "lookup_ignored_response", service: "translate.testdata.ignoredfielderrors.LookupIgnoredResponseService", wantErr: true},
 		{name: "lookup_ignored_field", service: "translate.testdata.ignoredfielderrors.LookupIgnoredFieldService", wantErr: true},
+		{name: "field_set_type_graphql", service: "translate.testdata.fieldsettype.FieldSetService", opts: translate.Options{Federation: ir.FederationGraphQL}},
+		{name: "field_set_type_apollo2", service: "translate.testdata.fieldsettype.FieldSetService", opts: translate.Options{Federation: ir.FederationApollo2}},
+		{name: "runtime_reserved_names_graphql", service: "translate.testdata.runtimereserved.ReservedService", opts: translate.Options{Federation: ir.FederationGraphQL}, wantErr: true},
+		{name: "runtime_reserved_names_apollo2", service: "translate.testdata.runtimereserved.ReservedService", opts: translate.Options{Federation: ir.FederationApollo2}, wantErr: true},
 		{name: "apollo2_query_service", service: svcPkg + "QueryService", opts: translate.Options{Federation: ir.FederationApollo2}},
 		{name: "apollo2_lookup_get", service: "translate.testdata.lookuprules.WidgetGetService", opts: translate.Options{Federation: ir.FederationApollo2}},
 		{name: "apollo2_lookup_batch", service: "translate.testdata.lookuprules.EntryService", opts: translate.Options{Federation: ir.FederationApollo2}},

@@ -282,6 +282,9 @@ func (t *Translator) validateJobNames(j *resolverJob) {
 	if reason := invalidGraphQLNameReason(name); reason != "" {
 		t.addError(ref, "%s: GraphQL field name %q %s; set (graphql.rpc).resolvers.field or rename the RPC", ref, name, reason)
 	}
+	if parent == "Query" && reservedQueryFields[name] {
+		t.addError(ref, "%s: GraphQL field name %q is reserved for the Apollo Federation 2 runtime; set (graphql.rpc).resolvers.field to a different name", ref, name)
+	}
 	if fed := r.GetFederation(); fed.GetInternal() && !fed.GetLookup() {
 		t.addError(ref, "%s: (graphql.rpc).resolvers.federation.internal requires federation.lookup = true on the same resolver; set federation.lookup = true or remove federation.internal", ref)
 	}

@@ -1090,7 +1090,7 @@ func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, c
 		}
 		return tr, results
 	}
-	if typeName == "_Service" {
+	if ex.c.ir.Federation == ir.FederationApollo2 && typeName == "_Service" {
 		tr := ex.fieldTypeRef(astField)
 		for i, p := range parents {
 			path := appendPath(p.path, cf.responseKey)

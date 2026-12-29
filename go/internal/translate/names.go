@@ -23,6 +23,17 @@ var (
 		"Subscription":      "root operation type",
 		"FieldSelectionSet": "federation reserved name",
 		"FieldSelectionMap": "federation reserved name",
+		"_Any":              "name used by the Apollo Federation 2 runtime",
+		"_Entity":           "name used by the Apollo Federation 2 runtime",
+		"_Service":          "name used by the Apollo Federation 2 runtime",
+	}
+
+	// reservedQueryFields lists Query field names used by the Apollo
+	// Federation 2 runtime. They are reserved in both dialects so translation
+	// results stay identical across dialects.
+	reservedQueryFields = map[string]bool{
+		"_service":  true,
+		"_entities": true,
 	}
 )
 

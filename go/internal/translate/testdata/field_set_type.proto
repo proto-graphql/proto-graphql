@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package translate.testdata.fieldsettype;
+
+import "graphql/schema.proto";
+
+message FieldSet {
+  string body = 1;
+}
+
+message GetFieldSetRequest {}
+
+service FieldSetService {
+  rpc GetFieldSet(GetFieldSetRequest) returns (FieldSet) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "fieldSet"
+        }
+      ]
+    };
+  }
+}

@@ -26,9 +26,9 @@ scalar FieldSelectionSet
 // runtime federation types the apollo2 dialect serves.
 const apollo2SchemaDefinitions = `
 directive @link(url: String!, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
-directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
+directive @key(fields: federation__FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
 directive @shareable repeatable on OBJECT | FIELD_DEFINITION
-scalar FieldSet
+scalar federation__FieldSet
 scalar link__Import
 enum link__Purpose { SECURITY EXECUTION }
 `
