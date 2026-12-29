@@ -216,8 +216,7 @@ type GraphqlObjectTypeOptions struct {
 	// ```
 	Name string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
 	// EXPERIMENTAL: this option is under active development and may change without notice.
-	// GraphQL Federation settings for the object type.
-	// See https://graphql.github.io/graphql-federation-spec/draft/.
+	// Federation entity settings for the object type.
 	Federation *GraphqlObjectTypeFederationOptions `protobuf:"bytes,5,opt,name=federation,proto3" json:"federation,omitempty"`
 }
 
@@ -475,8 +474,7 @@ type GraphqlFieldOptions struct {
 	// Indicates the nullability of the partial input for a given field.
 	PartialInputNullability Nullability `protobuf:"varint,13,opt,name=partial_input_nullability,json=partialInputNullability,proto3,enum=graphql.Nullability" json:"partial_input_nullability,omitempty"`
 	// EXPERIMENTAL: this option is under active development and may change without notice.
-	// GraphQL Federation settings for the field.
-	// See https://graphql.github.io/graphql-federation-spec/draft/.
+	// Federation entity settings for the field.
 	Federation *GraphqlFieldFederationOptions `protobuf:"bytes,20,opt,name=federation,proto3" json:"federation,omitempty"`
 }
 
@@ -1054,7 +1052,7 @@ type GraphqlRpcResolver struct {
 	// `batch`, or when the resolver declares a `federation.lookup` on a batch
 	// RPC: the field then returns the entities matched by key.
 	ResponseField string `protobuf:"bytes,4,opt,name=response_field,json=responseField,proto3" json:"response_field,omitempty"`
-	// GraphQL Federation settings for the field. A lookup field declares an
+	// Federation entity settings for the field. A lookup field declares an
 	// entity of this service; see GraphqlRpcResolverFederationOptions.
 	//
 	// ```proto
@@ -1071,7 +1069,7 @@ type GraphqlRpcResolver struct {
 	//
 	// ```
 	//
-	// An internal lookup is not a Query field.
+	// In the apollo2 dialect, an internal lookup is not a Query field.
 	Federation *GraphqlRpcResolverFederationOptions `protobuf:"bytes,5,opt,name=federation,proto3" json:"federation,omitempty"`
 }
 
@@ -1143,8 +1141,7 @@ func (x *GraphqlRpcResolver) GetFederation() *GraphqlRpcResolverFederationOption
 }
 
 // EXPERIMENTAL: this option is under active development and may change without notice.
-// GraphQL Federation settings for one GraphQL field resolved by the RPC.
-// See https://graphql.github.io/graphql-federation-spec/draft/.
+// Federation entity settings for one GraphQL field resolved by the RPC.
 type GraphqlRpcResolverFederationOptions struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -1182,8 +1179,8 @@ type GraphqlRpcResolverFederationOptions struct {
 	// ```
 	Lookup bool `protobuf:"varint,1,opt,name=lookup,proto3" json:"lookup,omitempty"`
 	// Hides the lookup field from the composite schema. Requires
-	// `lookup = true`. The field is not exposed as a Query field; the entity is
-	// resolved through federation entity resolution.
+	// `lookup = true`. In the apollo2 dialect, the field is not exposed as a
+	// Query field; the entity is resolved through federation entity resolution.
 	//
 	// ```proto
 	//

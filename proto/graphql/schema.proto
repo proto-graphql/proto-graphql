@@ -70,8 +70,7 @@ message GraphqlObjectTypeOptions {
   string name = 4;
 
   // EXPERIMENTAL: this option is under active development and may change without notice.
-  // GraphQL Federation settings for the object type.
-  // See https://graphql.github.io/graphql-federation-spec/draft/.
+  // Federation entity settings for the object type.
   GraphqlObjectTypeFederationOptions federation = 5;
 }
 
@@ -159,8 +158,7 @@ message GraphqlFieldOptions {
   Nullability partial_input_nullability = 13;
 
   // EXPERIMENTAL: this option is under active development and may change without notice.
-  // GraphQL Federation settings for the field.
-  // See https://graphql.github.io/graphql-federation-spec/draft/.
+  // Federation entity settings for the field.
   GraphqlFieldFederationOptions federation = 20;
 }
 
@@ -357,7 +355,7 @@ message GraphqlRpcResolver {
   // `batch`, or when the resolver declares a `federation.lookup` on a batch
   // RPC: the field then returns the entities matched by key.
   string response_field = 4;
-  // GraphQL Federation settings for the field. A lookup field declares an
+  // Federation entity settings for the field. A lookup field declares an
   // entity of this service; see GraphqlRpcResolverFederationOptions.
   //
   // ```proto
@@ -372,13 +370,12 @@ message GraphqlRpcResolver {
   // }
   // ```
   //
-  // An internal lookup is not a Query field.
+  // In the apollo2 dialect, an internal lookup is not a Query field.
   GraphqlRpcResolverFederationOptions federation = 5;
 }
 
 // EXPERIMENTAL: this option is under active development and may change without notice.
-// GraphQL Federation settings for one GraphQL field resolved by the RPC.
-// See https://graphql.github.io/graphql-federation-spec/draft/.
+// Federation entity settings for one GraphQL field resolved by the RPC.
 message GraphqlRpcResolverFederationOptions {
   // Declares the field as a lookup of the entity it returns. The field is
   // declared on `Query`, takes exactly one argument whose name, GraphQL type,
@@ -407,8 +404,8 @@ message GraphqlRpcResolverFederationOptions {
   // ```
   bool lookup = 1;
   // Hides the lookup field from the composite schema. Requires
-  // `lookup = true`. The field is not exposed as a Query field; the entity is
-  // resolved through federation entity resolution.
+  // `lookup = true`. In the apollo2 dialect, the field is not exposed as a
+  // Query field; the entity is resolved through federation entity resolution.
   //
   // ```proto
   // rpc GetReview(GetReviewRequest) returns (Review) {

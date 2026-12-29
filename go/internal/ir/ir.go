@@ -40,8 +40,11 @@ type Object struct {
 	Message     string   `json:"message,omitempty"` // proto full name; empty for a type defined by another subgraph
 	Fields      []*Field `json:"fields,omitempty"`
 	Key         []string `json:"key,omitempty"` // GraphQL field names of the entity key; empty if not an entity
-	// Lookup is the GraphQL name of the Query field that looks up this entity.
-	// It is empty when this service has no lookup field for the entity.
+	// Lookup is the GraphQL name of the Query field of the declared lookup for
+	// this entity. It links the entity to that Query field so mount validation
+	// can check that the Query field and the entity resolution metadata agree.
+	// It is empty when the entity has no lookup field, when the lookup is
+	// internal, or when the type is defined by another subgraph.
 	Lookup    string `json:"lookup,omitempty"`
 	Shareable bool   `json:"shareable,omitempty"`
 	// Resolvable marks a keyed type that _entities resolves. It is set for
@@ -62,7 +65,9 @@ type Field struct {
 	Type              TypeRef     `json:"type"`
 	Args              []*Argument `json:"args,omitempty"`
 	// Lookup marks a Query field that looks up the entity it returns. The
-	// entity is resolved through Object.EntityResolver.
+	// runtime treats a NOT_FOUND error from a Get-form lookup as null and groups
+	// sibling selections of a BatchGet-form lookup into one call. The entity is
+	// resolved through Object.EntityResolver.
 	Lookup bool        `json:"lookup,omitempty"`
 	Source FieldSource `json:"source"`
 }
