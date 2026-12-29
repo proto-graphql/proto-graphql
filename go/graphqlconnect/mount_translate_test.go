@@ -69,18 +69,18 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 	sort.Slice(services, func(i, j int) bool {
 		return services[i].FullName() < services[j].FullName()
 	})
-	converted := 0
-	convertedNames := map[string]bool{}
+	dialects := []string{ir.FederationApollo2, ir.FederationGraphQL}
+	convertedNames := map[string]map[string]bool{}
+	for _, dialect := range dialects {
+		convertedNames[dialect] = map[string]bool{}
+	}
 	for _, svc := range services {
-		for _, dialect := range []string{ir.FederationGraphQL, ir.FederationApollo2} {
+		for _, dialect := range dialects {
 			doc, err := translate.Service(svc, translate.Options{Federation: dialect})
 			if err != nil {
 				continue
 			}
-			if dialect == ir.FederationGraphQL {
-				converted++
-				convertedNames[string(svc.FullName())] = true
-			}
+			convertedNames[dialect][string(svc.FullName())] = true
 			if len(doc.Query) == 0 && len(doc.Mutation) == 0 && len(doc.Objects) == 0 {
 				continue
 			}
@@ -183,20 +183,22 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 	for _, name := range wantNames {
 		wantSet[name] = true
 	}
-	var missing, unexpected []string
-	for _, name := range wantNames {
-		if !convertedNames[name] {
-			missing = append(missing, name)
+	for _, dialect := range dialects {
+		var missing, unexpected []string
+		for _, name := range wantNames {
+			if !convertedNames[dialect][name] {
+				missing = append(missing, name)
+			}
 		}
-	}
-	for name := range convertedNames {
-		if !wantSet[name] {
-			unexpected = append(unexpected, name)
+		for name := range convertedNames[dialect] {
+			if !wantSet[name] {
+				unexpected = append(unexpected, name)
+			}
 		}
-	}
-	sort.Strings(unexpected)
-	if len(missing) > 0 || len(unexpected) > 0 {
-		t.Fatalf("converted testdata services mismatch: missing=%v unexpected=%v", missing, unexpected)
+		sort.Strings(unexpected)
+		if len(missing) > 0 || len(unexpected) > 0 {
+			t.Fatalf("%s converted testdata services mismatch: missing=%v unexpected=%v", dialect, missing, unexpected)
+		}
 	}
 }
 
