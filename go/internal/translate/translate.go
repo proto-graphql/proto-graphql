@@ -350,12 +350,6 @@ func (t *Translator) addCollisionErrors() {
 	}
 }
 
-func (t *Translator) addReservedTypeNameError(name, protoFull string) {
-	if category, ok := reservedTypeNames[name]; ok {
-		t.addError(protoFull, "%s: GraphQL type name %q collides with a %s; set (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type, to avoid the collision", protoFull, name, category)
-	}
-}
-
 func (t *Translator) addNameValidationErrors() {
 	names := make([]string, 0, len(t.owners))
 	for name := range t.owners {
@@ -869,7 +863,6 @@ func (t *Translator) addInputMessage(m protoreflect.MessageDescriptor) {
 		t.addSquashInputMessage(m)
 		return
 	}
-	t.addReservedTypeNameError(t.gqlTypeName(m), full)
 	name := t.inputTypeName(m)
 	t.registerType(name, "input", full, full)
 
@@ -935,7 +928,6 @@ func (t *Translator) addInputMessage(m protoreflect.MessageDescriptor) {
 
 func (t *Translator) addSquashInputMessage(m protoreflect.MessageDescriptor) {
 	full := string(m.FullName())
-	t.addReservedTypeNameError(t.gqlTypeName(m), full)
 	name := t.inputTypeName(m)
 	t.registerType(name, "input", full, full)
 	in := &ir.Input{
@@ -977,7 +969,6 @@ func (t *Translator) addOneofInputType(od protoreflect.OneofDescriptor, parent p
 	if !t.oneofHasInputMembers(od) {
 		return nil
 	}
-	t.addReservedTypeNameError(t.gqlTypeName(od), fullName)
 	name := t.gqlTypeName(od) + "Input"
 	t.registerType(name, "input", key, fullName)
 	in := &ir.Input{

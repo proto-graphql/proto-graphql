@@ -177,6 +177,7 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 		"translate.testdata.oneofinputservices.SquashRequestBindingService",
 		"translate.testdata.fieldsettype.FieldSetService",
 		"translate.testdata.reservedfields.FieldsService",
+		"translate.testdata.inputreservedbase.InputNamesService",
 	}
 	wantSet := map[string]bool{}
 	for _, name := range wantNames {

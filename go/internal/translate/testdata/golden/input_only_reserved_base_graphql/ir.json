@@ -1,0 +1,173 @@
+{
+  "version": 3,
+  "service": "translate.testdata.inputreservedbase.InputNamesService",
+  "federation": "graphql",
+  "query": [
+    {
+      "name": "getResult",
+      "type": {
+        "name": "Result",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "filter",
+          "type": {
+            "name": "InputFilterInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.inputreservedbase.InputNamesService/GetResult"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Result",
+      "message": "translate.testdata.inputreservedbase.Result",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "IDInput",
+      "message": "translate.testdata.inputreservedbase.ID",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "InputFilterInput",
+      "message": "translate.testdata.inputreservedbase.InputFilter",
+      "fields": [
+        {
+          "name": "query",
+          "type": {
+            "name": "QueryInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "mutation",
+          "type": {
+            "name": "MutationInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "id",
+          "type": {
+            "name": "IDInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 3
+        },
+        {
+          "name": "entity",
+          "type": {
+            "name": "_EntityInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 4
+        },
+        {
+          "name": "any",
+          "type": {
+            "name": "_AnyInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 5
+        }
+      ]
+    },
+    {
+      "name": "MutationInput",
+      "message": "translate.testdata.inputreservedbase.Mutation",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "QueryInput",
+      "message": "translate.testdata.inputreservedbase.Query",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "_AnyInput",
+      "message": "translate.testdata.inputreservedbase._Any",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "_EntityInput",
+      "message": "translate.testdata.inputreservedbase._Entity",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+translate.testdata.inputreservedbase.ID: GraphQL type name "ID" collides with a built-in scalar; set (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type, to avoid the collision
+translate.testdata.inputreservedbase.Mutation: GraphQL type name "Mutation" collides with a root operation type; set (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type, to avoid the collision
+translate.testdata.inputreservedbase.Query: GraphQL type name "Query" collides with a root operation type; set (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type, to avoid the collision
+translate.testdata.inputreservedbase._Any: GraphQL type name "_Any" collides with a name used by the runtime; set (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type, to avoid the collision
+translate.testdata.inputreservedbase._Entity: GraphQL type name "_Entity" collides with a name used by the runtime; set (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type, to avoid the collision

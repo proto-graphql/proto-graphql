@@ -1,0 +1,35 @@
+type Query {
+  getResult(filter: InputFilterInput): Result!
+}
+
+type Result {
+  value: String!
+}
+
+input IDInput {
+  text: String!
+}
+
+input InputFilterInput {
+  query: QueryInput
+  mutation: MutationInput
+  id: IDInput
+  entity: _EntityInput
+  any: _AnyInput
+}
+
+input MutationInput {
+  text: String!
+}
+
+input QueryInput {
+  text: String!
+}
+
+input _AnyInput {
+  text: String!
+}
+
+input _EntityInput {
+  text: String!
+}

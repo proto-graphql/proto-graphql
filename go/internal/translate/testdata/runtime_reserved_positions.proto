@@ -29,16 +29,6 @@ message RefHolder {
   }];
 }
 
-message InputBad {
-  option (graphql.object_type).name = "_Entity";
-
-  string value = 1;
-}
-
-message DoInputRequest {
-  InputBad input = 1;
-}
-
 message SimpleRequest {
   string id = 1 [(graphql.field).id = true];
 }
@@ -65,17 +55,6 @@ service PositionsService {
         {
           parent: "Query"
           field: "refHolder"
-        }
-      ]
-    };
-  }
-
-  rpc DoInput(DoInputRequest) returns (SimpleResponse) {
-    option (graphql.rpc) = {
-      resolvers: [
-        {
-          parent: "Query"
-          field: "doInput"
         }
       ]
     };
