@@ -9,7 +9,7 @@ write any GraphQL schema, resolvers, or batch loaders by hand. GraphQL requests
 call your RPCs through `connect.Server`, so interceptors and implementations run
 exactly as they do for Connect requests.
 
-The plugin argument `federation` is required and selects one of two dialects:
+The plugin argument `federation` selects one of two dialects:
 
 - `federation=apollo2` emits an Apollo Federation 2 subgraph that follows the
   Apollo Federation subgraph protocol (`_service` and `_entities`).
@@ -18,9 +18,8 @@ The plugin argument `federation` is required and selects one of two dialects:
   This dialect is experimental: the specification is a draft, so its output and
   behavior can change without notice as the specification changes.
 
-One plugin run generates one dialect. Making the argument required keeps the
-output format explicit in the build configuration: adding another format later
-will not change the meaning of existing configurations.
+One plugin run generates one dialect. See [Choosing a dialect](#choosing-a-dialect)
+for when to use each.
 
 ## Prerequisites
 
@@ -142,11 +141,9 @@ plugins:
     opt: paths=source_relative,federation=apollo2
 ```
 
-The `federation` argument is required. Use `federation=apollo2` for the Apollo
-Federation 2 subgraph protocol or `federation=graphql` (experimental) for the
-GraphQL Federation specification (draft; its output and behavior can change
-without notice). Omitting it, passing an unknown or empty value, or passing two
-different values fails generation without writing any file.
+The example passes `federation=apollo2`. The `federation` argument selects the
+dialect emitted; see [Plugin arguments](#plugin-arguments) for its accepted
+values and [Choosing a dialect](#choosing-a-dialect) for which dialect to use.
 
 The repository's example uses a version-pinned template that runs the plugins
 with `go run` and writes under `go/examples/reviews/gen`; it is only a
@@ -262,12 +259,12 @@ of the source schema SDL.
 
 #### Choosing a dialect
 
-The `federation` argument is required and has no default. Choose
-`federation=apollo2` when your gateway and composition tools implement the
-Apollo Federation subgraph protocol. Choose `federation=graphql` when you want
-to try the GraphQL Federation specification (draft) with tools that implement
-it; remember that the `graphql` dialect is experimental and may change without
-notice.
+Choose `federation=apollo2` when your gateway and composition tools implement
+the Apollo Federation subgraph protocol. Choose `federation=graphql` when you
+want to try the GraphQL Federation specification (draft) with tools that
+implement it; see [GraphQL Federation dialect](#graphql-federation-dialect-federationgraphql-experimental)
+for its description. See [Plugin arguments](#plugin-arguments) for the argument
+rules and accepted values.
 
 #### GraphQL Federation dialect (`federation=graphql`, experimental)
 
@@ -642,7 +639,8 @@ Rules checked when generating and mounting:
 In `federation=apollo2` the source schema SDL starts with the `@link`
 declaration and prints `@key` (with `resolvable: false` on reference-only types
 from another subgraph) and `@shareable` on types. In `federation=graphql` it
-starts without a header and prints `@lookup` and `@internal` on lookup fields.
+starts without a header and prints `@key` on entities, `@shareable` on
+shareable types, and `@lookup` and `@internal` on lookup fields.
 `@deprecated(...)` is printed on deprecated fields, arguments, and enum values.
 It does not print directive definitions; the composition tool provides the
 federation directives.
@@ -1123,12 +1121,12 @@ and their comments.
 Pass arguments in the plugin's `opt:` field, comma-separated.
 
 - `federation=apollo2` or `federation=graphql` selects the federation dialect:
-  `apollo2` emits an Apollo Federation 2 subgraph and `graphql` (experimental,
-  following the GraphQL Federation specification draft, so its output and
-  behavior can change without notice) emits the GraphQL Federation
-  specification subgraph. The argument is required and applies to every service
-  in the run. Omitting it, an empty value, an unknown value, or two different
-  values is an error; repeating the same value is allowed.
+  `apollo2` emits an Apollo Federation 2 subgraph and `graphql` (experimental;
+  see [GraphQL Federation dialect](#graphql-federation-dialect-federationgraphql-experimental))
+  emits the GraphQL Federation specification subgraph. The argument is required
+  and applies to every service in the run. Omitting it, an empty value, an
+  unknown value, or two different values is an error; repeating the same value
+  is allowed. See [Choosing a dialect](#choosing-a-dialect) for which to use.
 - `scalar=<proto type>=<GraphQL scalar>` overrides the scalar mapping for a
   proto scalar name (`int64`, `bytes`, ...) or a message full name containing a
   dot (`google.type.Date`, `example.v1.Money`). The GraphQL scalar name must be
