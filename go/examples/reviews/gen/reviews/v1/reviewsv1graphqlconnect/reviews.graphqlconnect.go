@@ -10,12 +10,13 @@ import (
 
 // ReviewServiceSubgraph is the GraphQL subgraph of the reviews.v1.ReviewService service.
 var ReviewServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "reviews.v1.ReviewService",
+  "federation": "apollo2",
   "query": [
     {
       "name": "review",
-      "description": "Query.review",
+      "description": "Query.review (lookup of the Review entity).",
       "type": {
         "name": "Review",
         "kind": "object",
@@ -31,6 +32,7 @@ var ReviewServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "requestField": 1
         }
       ],
+      "lookup": true,
       "source": {
         "rpc": {
           "procedure": "/reviews.v1.ReviewService/GetReview",
@@ -166,14 +168,12 @@ var ReviewServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "key": [
         "id"
       ],
+      "lookup": "review",
       "resolvable": true,
       "entityResolver": {
-        "procedure": "/reviews.v1.ReviewService/BatchGetReviews",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1
-        }
+        "procedure": "/reviews.v1.ReviewService/GetReview",
+        "keyField": 1,
+        "responseField": 1
       }
     },
     {
@@ -186,7 +186,10 @@ var ReviewServiceSubgraph = graphqlconnect.NewSubgraph(`{
             "kind": "scalar"
           },
           "source": {
-            "key": {}
+            "key": {
+              "message": "reviews.v1.ListReviewsByUserRequest",
+              "number": 1
+            }
           }
         },
         {
