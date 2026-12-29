@@ -1072,9 +1072,12 @@ Pass arguments in the plugin's `opt:` field, comma-separated.
 - `scalar=<proto type>=<GraphQL scalar>` overrides the scalar mapping for a
   proto scalar name (`int64`, `bytes`, ...) or a message full name containing a
   dot (`google.type.Date`, `example.v1.Money`). The GraphQL scalar name must be
-  a valid GraphQL name and must not start with `__`. Mapping the same proto
-  type to two different scalars is an error; unknown proto scalar names are
-  errors. Overriding a proto scalar does not change wrapper message fields:
+  a valid GraphQL name, must not start with `__`, and must not be one of the
+  type names the runtime defines (`FieldSelectionSet`, `federation__FieldSet`,
+  `link__Import`, `link__Purpose`, `_Any`, `_Entity`, `_Service`). Mapping to a
+  built-in scalar (`Int`, `Float`, `String`, `Boolean`, `ID`) is allowed.
+  Mapping the same proto type to two different scalars is an error; unknown
+  proto scalar names are errors. Overriding a proto scalar does not change wrapper message fields:
   `scalar=int64=Long` leaves `google.protobuf.Int64Value` as `Int64`, because
   wrappers have their own message mappings. Override each wrapper type by its
   full message name as well, for example
