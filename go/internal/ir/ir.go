@@ -11,20 +11,27 @@ import (
 )
 
 // Version is the IR format version. The runtime rejects any other value.
-const Version = 2
+const Version = 3
 
-// FederationApollo2 is the Apollo Federation 2 subgraph protocol dialect.
-const FederationApollo2 = "apollo2"
+// Federation dialects select the subgraph protocol the IR describes.
+const (
+	// FederationGraphQL is the experimental GraphQL Federation specification
+	// dialect. The specification is a draft, so the output and behavior can
+	// change as the specification evolves.
+	FederationGraphQL = "graphql"
+	// FederationApollo2 is the Apollo Federation 2 subgraph protocol dialect.
+	FederationApollo2 = "apollo2"
+)
 
 // ValidFederation reports whether s names a supported federation dialect.
 func ValidFederation(s string) bool {
-	return s == FederationApollo2
+	return s == FederationGraphQL || s == FederationApollo2
 }
 
 type Subgraph struct {
 	Version    int       `json:"version"`
 	Service    string    `json:"service"`            // proto full name of the service
-	Federation string    `json:"federation"`         // "apollo2"
+	Federation string    `json:"federation"`         // "graphql" or "apollo2"
 	Query      []*Field  `json:"query,omitempty"`    // fields of Query
 	Mutation   []*Field  `json:"mutation,omitempty"` // fields of Mutation
 	Objects    []*Object `json:"objects,omitempty"`
@@ -40,21 +47,18 @@ type Object struct {
 	Message     string   `json:"message,omitempty"` // proto full name; empty for a type defined by another subgraph
 	Fields      []*Field `json:"fields,omitempty"`
 	Key         []string `json:"key,omitempty"` // GraphQL field names of the entity key; empty if not an entity
-	// Lookup is the GraphQL name of the Query field of the declared lookup for
-	// this entity. It links the entity to that Query field so mount validation
-	// can check that the Query field and the entity resolution metadata agree.
-	// It is empty when the entity has no lookup field, when the lookup is
-	// internal, or when the type is defined by another subgraph.
+	// Lookup is the GraphQL name of the Query field that looks up this entity.
+	// It is empty when this service has no lookup field for the entity.
 	Lookup    string `json:"lookup,omitempty"`
 	Shareable bool   `json:"shareable,omitempty"`
-	// Resolvable marks a keyed type that _entities resolves. It is set for
-	// entities of this service and for types from another subgraph extended
-	// with fields; reference-only types leave it unset and are printed with
-	// `resolvable: false`.
+	// Resolvable marks a keyed type that _entities resolves in the apollo2
+	// dialect. It is set for entities of this service and for types from
+	// another subgraph extended with fields; reference-only types leave it
+	// unset and are printed with `resolvable: false`.
 	Resolvable bool `json:"resolvable,omitempty"`
 	// EntityResolver describes how _entities resolves an entity of this
-	// service from a representation key. It is nil for types defined by
-	// another subgraph.
+	// service from a representation key in the apollo2 dialect. It is nil for
+	// types defined by another subgraph.
 	EntityResolver *EntityResolver `json:"entityResolver,omitempty"`
 }
 
@@ -65,11 +69,14 @@ type Field struct {
 	Type              TypeRef     `json:"type"`
 	Args              []*Argument `json:"args,omitempty"`
 	// Lookup marks a Query field that looks up the entity it returns. The
-	// runtime treats a NOT_FOUND error from a Get-form lookup as null and groups
-	// sibling selections of a BatchGet-form lookup into one call. The entity is
-	// resolved through Object.EntityResolver.
-	Lookup bool        `json:"lookup,omitempty"`
-	Source FieldSource `json:"source"`
+	// graphql dialect prints `@lookup`; the apollo2 dialect prints an ordinary
+	// Query field and resolves the entity through Object.EntityResolver.
+	Lookup bool `json:"lookup,omitempty"`
+	// Internal marks a lookup field that is hidden from the composite schema.
+	// The graphql dialect prints `@internal`; the apollo2 dialect omits the
+	// field from Query and resolves the entity only through _entities.
+	Internal bool        `json:"internal,omitempty"`
+	Source   FieldSource `json:"source"`
 }
 
 type TypeKind string
@@ -97,17 +104,25 @@ type FieldSource struct {
 	Reference  *ReferenceSource  `json:"reference,omitempty"`
 	RPC        *RPCSource        `json:"rpc,omitempty"`
 	Key        *KeySource        `json:"key,omitempty"`
+	KeyObject  *KeyObjectSource  `json:"keyObject,omitempty"`
 	Noop       *NoopSource       `json:"noop,omitempty"`
 }
 
 // KeySource reads the key field of a type defined by another subgraph from the
-// key held by the parent value: the representation sent by the router or the
-// key carried by a reference. Message and Number name the proto field that
-// transports the key between this service and that type, so the runtime can
-// apply the scalar codec to the key value.
+// key held by the parent value: the lookup argument or the key carried by a
+// reference. Message and Number name the proto field that transports the key
+// between this service and that type, so the runtime can apply the scalar
+// codec to the key value.
 type KeySource struct {
 	Message string `json:"message,omitempty"` // proto full name of the message carrying the key
 	Number  int32  `json:"number,omitempty"`  // proto field number carrying the key
+}
+
+// KeyObjectSource builds an object value from the lookup argument named Key
+// without calling an RPC. It backs the automatic internal lookup of an entity
+// defined by another subgraph.
+type KeyObjectSource struct {
+	Key string `json:"key"` // GraphQL field name of the entity key, also the argument name
 }
 
 // NoopSource always resolves to true. It backs the `_` field that keeps a
@@ -144,9 +159,9 @@ type Binding struct {
 	ParentField  string `json:"parentField"`  // GraphQL field name on the parent type
 }
 
-// EntityResolver describes the RPC that resolves an entity of this service.
-// Either Batch is set for a BatchGet-form lookup, or KeyField and ResponseField
-// describe a Get-form lookup.
+// EntityResolver describes the RPC that resolves an entity of this service in
+// the apollo2 dialect. Either Batch is set for a BatchGet-form lookup, or
+// KeyField and ResponseField describe a Get-form lookup.
 type EntityResolver struct {
 	Procedure string `json:"procedure"` // "/pkg.Service/Method"
 	// KeyField is the proto field number on the request that receives the key

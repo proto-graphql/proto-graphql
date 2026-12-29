@@ -269,7 +269,7 @@ func TestEncodeKeyOrderAndIndent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Encode() error = %v", err)
 	}
-	if !strings.HasPrefix(encoded, "{\n  \"version\": 2,\n  \"service\": ") {
+	if !strings.HasPrefix(encoded, "{\n  \"version\": 3,\n  \"service\": ") {
 		t.Errorf("Encode() did not start with indented version and service keys:\n%s", encoded)
 	}
 	keys := []string{`"version"`, `"service"`, `"federation"`, `"query"`, `"mutation"`, `"objects"`, `"inputs"`, `"enums"`, `"unions"`, `"scalars"`}
@@ -312,7 +312,7 @@ func TestDecodeRejectsUnknownNestedField(t *testing.T) {
 	t.Parallel()
 
 	data := `{
-  "version": 2,
+  "version": 3,
   "federation": "apollo2",
   "service": "reviews.v1.ReviewService",
   "objects": [
@@ -351,9 +351,53 @@ func TestDecodeReportsVersionBeforeUnknownField(t *testing.T) {
 func TestDecodeRejectsTrailingData(t *testing.T) {
 	t.Parallel()
 
-	data := `{"version": 2, "service": "reviews.v1.ReviewService"} {"version": 2}`
+	data := `{"version": 3, "service": "reviews.v1.ReviewService"} {"version": 3}`
 	if _, err := ir.Decode(data); err == nil {
 		t.Fatal("Decode() error = nil, want an error for trailing data")
+	}
+}
+
+func TestEncodeDecodeGraphqlFederationFields(t *testing.T) {
+	t.Parallel()
+
+	want := &ir.Subgraph{
+		Version:    ir.Version,
+		Service:    "reviews.v1.ReviewService",
+		Federation: ir.FederationGraphQL,
+		Query: []*ir.Field{{
+			Name:     "userById",
+			Type:     ir.TypeRef{Name: "User", Kind: ir.KindObject, Nullable: true},
+			Args:     []*ir.Argument{{Name: "id", Type: ir.TypeRef{Name: "ID", Kind: ir.KindScalar}}},
+			Lookup:   true,
+			Internal: true,
+			Source:   ir.FieldSource{KeyObject: &ir.KeyObjectSource{Key: "id"}},
+		}},
+		Objects: []*ir.Object{{
+			Name:   "User",
+			Key:    []string{"id"},
+			Lookup: "userById",
+			Fields: []*ir.Field{{
+				Name:   "id",
+				Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+				Source: ir.FieldSource{Key: &ir.KeySource{}},
+			}},
+		}},
+	}
+	encoded, err := ir.Encode(want)
+	if err != nil {
+		t.Fatalf("Encode() error = %v", err)
+	}
+	for _, key := range []string{`"internal": true`, `"keyObject"`, `"lookup": "userById"`} {
+		if !strings.Contains(encoded, key) {
+			t.Errorf("Encode() output is missing %s:\n%s", key, encoded)
+		}
+	}
+	got, err := ir.Decode(encoded)
+	if err != nil {
+		t.Fatalf("Decode() error = %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("decoded IR differs from original:\ngot:  %+v\nwant: %+v", got, want)
 	}
 }
 
