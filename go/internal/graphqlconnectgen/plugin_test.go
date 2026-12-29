@@ -830,6 +830,140 @@ func TestGenerateBackticks(t *testing.T) {
 	}
 }
 
+func TestGenerateScalarOptionMappings(t *testing.T) {
+	set := compileFixtures(t)
+	const source = `syntax = "proto3";
+package scalarmaps.v1;
+import "graphql/schema.proto";
+import "google/protobuf/wrappers.proto";
+option go_package = "example.com/gen/scalarmaps/v1;scalarmapsv1";
+message Money {
+  string currency = 1;
+}
+message GetItemRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+message Item {
+  int64 i64 = 1;
+  string s = 2;
+  int32 i32 = 3;
+  google.protobuf.StringValue w_s = 4;
+  Money price = 5;
+}
+service ItemService {
+  rpc GetItem(GetItemRequest) returns (Item) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "item" }] };
+  }
+}
+`
+	compileProtoSource(t, set, "scalarmaps/v1/scalarmaps.proto", source)
+	cases := []struct {
+		name      string
+		parameter string
+		wantTypes map[string]string
+		wantSDL   []string
+	}{
+		{
+			name:      "builtin_mappings",
+			parameter: "scalar=int64=ID,scalar=string=ID,scalar=int32=Int",
+			wantTypes: map[string]string{"i64": "ID", "s": "ID", "i32": "Int"},
+			wantSDL:   []string{"i64: ID!", "s: ID!", "i32: Int!"},
+		},
+		{
+			name:      "custom_scalar_mapping",
+			parameter: "scalar=int64=BigInt",
+			wantTypes: map[string]string{"i64": "BigInt"},
+			wantSDL:   []string{"scalar BigInt", "i64: BigInt!"},
+		},
+		{
+			name:      "message_mapped_to_scalar",
+			parameter: "scalar=scalarmaps.v1.Money=Money",
+			wantTypes: map[string]string{"price": "Money"},
+			wantSDL:   []string{"scalar Money", "price: Money"},
+		},
+		{
+			name:      "wrapper_mapping",
+			parameter: "scalar=google.protobuf.StringValue=ID",
+			wantTypes: map[string]string{"wS": "ID"},
+			wantSDL:   []string{"wS: ID"},
+		},
+	}
+	for _, dialect := range []string{ir.FederationGraphQL, ir.FederationApollo2} {
+		for _, tc := range cases {
+			t.Run(dialect+"/"+tc.name, func(t *testing.T) {
+				parameter := "federation=" + dialect + ",paths=source_relative," + tc.parameter
+				resp := runPlugin(t, set, []string{"scalarmaps/v1/scalarmaps.proto"}, parameter)
+				files := responseFiles(t, resp)
+				_, goContent := outputFileWithSuffix(t, resp, ".graphqlconnect.go")
+				_, sdlContent := outputFileWithSuffix(t, resp, ".graphql")
+				if len(files) != 2 {
+					t.Fatalf("output files = %v, want Go and SDL files", sortedKeys(files))
+				}
+				embedded := embeddedSubgraphs(t, goContent)
+				subgraph := embedded["ItemServiceSubgraph"]
+				if subgraph == nil {
+					t.Fatalf("ItemServiceSubgraph not found in %v", sortedSubgraphKeys(embedded))
+				}
+				item := findSubgraphObject(subgraph, "Item")
+				if item == nil {
+					t.Fatal("Item object not found")
+				}
+				fields := map[string]*ir.Field{}
+				for _, f := range item.Fields {
+					fields[f.Name] = f
+				}
+				for fieldName, wantType := range tc.wantTypes {
+					f := fields[fieldName]
+					if f == nil {
+						t.Fatalf("Item field %q not found; fields = %v", fieldName, fields)
+					}
+					if f.Type.Name != wantType || f.Type.Kind != ir.KindScalar {
+						t.Errorf("Item.%s type = %+v, want scalar %s", fieldName, f.Type, wantType)
+					}
+				}
+				for _, want := range tc.wantSDL {
+					if !strings.Contains(sdlContent, want) {
+						t.Errorf("SDL missing %q:\n%s", want, sdlContent)
+					}
+				}
+			})
+		}
+	}
+}
+
+func findSubgraphObject(doc *ir.Subgraph, name string) *ir.Object {
+	for _, o := range doc.Objects {
+		if o.Name == name {
+			return o
+		}
+	}
+	return nil
+}
+
+func TestGenerateScalarOptionReservedRuntimeNames(t *testing.T) {
+	set := compileFixtures(t)
+	for _, dialect := range []string{ir.FederationGraphQL, ir.FederationApollo2} {
+		for _, name := range translate.RuntimeReservedTypeNames() {
+			t.Run(dialect+"/"+name, func(t *testing.T) {
+				parameter := "federation=" + dialect + ",scalar=int64=" + name
+				resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, parameter)
+				errText := resp.GetError()
+				if errText == "" {
+					t.Fatalf("response error = empty, want reserved runtime name error")
+				}
+				for _, substr := range []string{"scalar=int64=" + name, name, "collides with"} {
+					if !strings.Contains(errText, substr) {
+						t.Errorf("response error = %q, want substring %q", errText, substr)
+					}
+				}
+				if len(resp.GetFile()) != 0 {
+					t.Errorf("output files = %d, want 0 on option error", len(resp.GetFile()))
+				}
+			})
+		}
+	}
+}
+
 func TestGenerateArgumentErrors(t *testing.T) {
 	set := compileFixtures(t)
 	cases := []struct {

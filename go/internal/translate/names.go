@@ -2,6 +2,7 @@ package translate
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -35,7 +36,38 @@ var (
 		"_service":  true,
 		"_entities": true,
 	}
+
+	// runtimeReservedTypeNames lists the type names the runtime defines
+	// internally for the GraphQL Federation and Apollo Federation 2 schemas.
+	// They cannot be used for generated types or scalar mappings.
+	runtimeReservedTypeNames = map[string]bool{
+		"FieldSelectionSet":    true,
+		"federation__FieldSet": true,
+		"link__Import":         true,
+		"link__Purpose":        true,
+		"_Any":                 true,
+		"_Entity":              true,
+		"_Service":             true,
+	}
 )
+
+// RuntimeReservedTypeNames returns the sorted type names defined by the
+// runtime schema for either federation dialect.
+func RuntimeReservedTypeNames() []string {
+	names := make([]string, 0, len(runtimeReservedTypeNames))
+	for name := range runtimeReservedTypeNames {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func reservedTypeNameCategory(name string) string {
+	if category, ok := reservedTypeNames[name]; ok {
+		return category
+	}
+	return "name used by the runtime"
+}
 
 func invalidGraphQLNameReason(name string) string {
 	if !graphQLNamePattern.MatchString(name) {
