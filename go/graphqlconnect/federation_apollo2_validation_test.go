@@ -366,3 +366,44 @@ func TestMountApollo2InternalLookupFieldRejected(t *testing.T) {
 	field.Internal = true
 	requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "internal lookup fields are not supported in the apollo2 dialect")
 }
+
+func TestMountApollo2EntityResolverConsistency(t *testing.T) {
+	t.Run("resolvable false with entity resolver", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findObject(doc, "Product").Resolvable = false
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "entity resolver requires resolvable = true")
+	})
+	t.Run("lookup RPC and entity resolver procedure differ", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findFieldIn(doc, "query", "product").Source.RPC.Procedure = "/federation.v1.FederationService/BatchGetBigItems"
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "does not match the entity resolver", "procedure")
+	})
+	t.Run("lookup RPC and entity resolver form differ", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findObject(doc, "Product").EntityResolver.Batch = nil
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "does not match the entity resolver", "lookup form")
+	})
+	t.Run("lookup RPC and entity resolver key field differ", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findObject(doc, "Review").EntityResolver.KeyField = 2
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "does not match the entity resolver", "key request field")
+	})
+	t.Run("lookup batch options differ", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findFieldIn(doc, "query", "product").Source.RPC.Batch.MaxBatchSize = 5
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "does not match the entity resolver", "max batch size")
+	})
+}
+
+func TestMountGraphqlRejectsApollo2ObjectFields(t *testing.T) {
+	t.Run("resolvable", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findObject(doc, "Review").Resolvable = true
+		requireMountErrorContains(t, mountFederationIR(t, doc), "resolvable is only valid in the apollo2 dialect")
+	})
+	t.Run("entity resolver", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findObject(doc, "Review").EntityResolver = &ir.EntityResolver{Procedure: "/federation.v1.FederationService/GetReview", KeyField: 1, ResponseField: 1}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "entity resolver is only valid in the apollo2 dialect")
+	})
+}

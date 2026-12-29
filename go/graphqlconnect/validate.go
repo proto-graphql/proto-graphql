@@ -3,6 +3,7 @@ package graphqlconnect
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -318,6 +319,18 @@ func (v *mountValidator) buildIndex() {
 func (v *mountValidator) checkObjects() {
 	for _, o := range v.irDoc.Objects {
 		ctx := fmt.Sprintf("object type %q", o.Name)
+		if v.irDoc.Federation == ir.FederationApollo2 {
+			if o.EntityResolver != nil && !o.Resolvable {
+				v.addError("%s: entity resolver requires resolvable = true", ctx)
+			}
+		} else {
+			if o.Resolvable {
+				v.addError("%s: resolvable is only valid in the apollo2 dialect", ctx)
+			}
+			if o.EntityResolver != nil {
+				v.addError("%s: entity resolver is only valid in the apollo2 dialect", ctx)
+			}
+		}
 		var md protoreflect.MessageDescriptor
 		if o.Message != "" && len(v.methods) > 0 {
 			if found, ok := v.index.messages[o.Message]; ok {
@@ -928,6 +941,46 @@ func (v *mountValidator) checkReservedRuntimeNames() {
 	}
 }
 
+func (v *mountValidator) checkLookupMatchesEntityResolver(f *ir.Field, rpc *ir.RPCSource, target *ir.Object, ctx string) {
+	er := target.EntityResolver
+	var diffs []string
+	if rpc.Procedure != er.Procedure {
+		diffs = append(diffs, fmt.Sprintf("procedure %q does not match %q", rpc.Procedure, er.Procedure))
+	}
+	if (rpc.Batch == nil) != (er.Batch == nil) {
+		form := func(batch bool) string {
+			if batch {
+				return "BatchGet"
+			}
+			return "Get"
+		}
+		diffs = append(diffs, fmt.Sprintf("lookup form %s does not match %s", form(rpc.Batch != nil), form(er.Batch != nil)))
+	} else if rpc.Batch != nil {
+		if rpc.Batch.KeyField != er.Batch.KeyField {
+			diffs = append(diffs, fmt.Sprintf("batch key field %d does not match %d", rpc.Batch.KeyField, er.Batch.KeyField))
+		}
+		if rpc.Batch.EntityField != er.Batch.EntityField {
+			diffs = append(diffs, fmt.Sprintf("batch entity field %d does not match %d", rpc.Batch.EntityField, er.Batch.EntityField))
+		}
+		if rpc.Batch.EntityKey != er.Batch.EntityKey {
+			diffs = append(diffs, fmt.Sprintf("batch entity key field %d does not match %d", rpc.Batch.EntityKey, er.Batch.EntityKey))
+		}
+		if rpc.Batch.MaxBatchSize != er.Batch.MaxBatchSize {
+			diffs = append(diffs, fmt.Sprintf("max batch size %d does not match %d", rpc.Batch.MaxBatchSize, er.Batch.MaxBatchSize))
+		}
+	} else if len(f.Args) == 1 {
+		if f.Args[0].RequestField != er.KeyField {
+			diffs = append(diffs, fmt.Sprintf("key request field %d does not match %d", f.Args[0].RequestField, er.KeyField))
+		}
+		if rpc.ResponseField != er.ResponseField {
+			diffs = append(diffs, fmt.Sprintf("response field %d does not match %d", rpc.ResponseField, er.ResponseField))
+		}
+	}
+	if len(diffs) > 0 {
+		v.addError("%s: lookup field RPC does not match the entity resolver of object type %q: %s", ctx, target.Name, strings.Join(diffs, "; "))
+	}
+}
+
 func (v *mountValidator) checkInputs() {
 	for _, in := range v.irDoc.Inputs {
 		ctx := fmt.Sprintf("input type %q", in.Name)
@@ -1365,6 +1418,9 @@ func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
 				v.addError("%s: lookup argument %q must have type %s! matching key field %q of object type %q", ctx, arg.Name, keyField.Type.Name, keyField.Name, target.Name)
 			}
 		}
+	}
+	if v.irDoc.Federation == ir.FederationApollo2 && target != nil && f.Source.RPC != nil && target.EntityResolver != nil {
+		v.checkLookupMatchesEntityResolver(f, f.Source.RPC, target, ctx)
 	}
 	switch {
 	case f.Source.KeyObject != nil:

@@ -42,7 +42,7 @@ func entityObjects(irDoc *ir.Subgraph) []*ir.Object {
 		if o == nil || len(o.Key) == 0 {
 			continue
 		}
-		if o.Resolvable || o.EntityResolver != nil {
+		if o.Resolvable {
 			out = append(out, o)
 		}
 	}
