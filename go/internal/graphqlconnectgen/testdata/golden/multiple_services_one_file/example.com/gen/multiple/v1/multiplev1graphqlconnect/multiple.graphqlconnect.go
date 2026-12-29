@@ -10,7 +10,7 @@ import (
 
 // AlphaServiceSubgraph is the GraphQL subgraph of the multiple.v1.AlphaService service.
 var AlphaServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 2,
+  "version": 3,
   "service": "multiple.v1.AlphaService",
   "federation": "apollo2",
   "query": [
@@ -42,7 +42,7 @@ var AlphaServiceSubgraph = graphqlconnect.NewSubgraph(`{
 
 // BetaServiceSubgraph is the GraphQL subgraph of the multiple.v1.BetaService service.
 var BetaServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 2,
+  "version": 3,
   "service": "multiple.v1.BetaService",
   "federation": "apollo2",
   "query": [
