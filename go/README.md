@@ -672,7 +672,7 @@ type Review @key(fields: "id") {
   author: User
 }
 
-type User @key(fields: "id") {
+type User @key(fields: "id", resolvable: false) {
   id: ID!
 }
 ```
@@ -742,7 +742,7 @@ The generated type depends on what the service does with it:
 | --- | --- | --- |
 | A lookup for it | Entity with all fields and `@key(fields: "id")` | The entity's lookup RPC (Get or BatchGet form) |
 | Adds fields to a type from another subgraph | Key field plus added fields, `@key(fields: "id")`, and (in `graphql`) the automatic internal lookup on `Query` | The key-only value (from the automatic lookup in `graphql`, or `_entities` in `apollo2`); added fields call RPCs |
-| Only a reference to it | Key field only, `@key(fields: "id")` (`resolvable: false` in `apollo2`), and no lookup | Reference field holds the key |
+| Only a reference to it | Key field only, `@key(fields: "id", resolvable: false)` in `apollo2` (`@key(fields: "id")` in `graphql`), and no lookup | Reference field holds the key |
 
 In `apollo2` an extended type from another subgraph is an `_Entity` member and is
 returned as a key-only object by `_entities`; a reference-only type is excluded
