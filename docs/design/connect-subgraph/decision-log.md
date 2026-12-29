@@ -246,7 +246,7 @@
 > **追記（2026-12-29）**: `apollo2` の方式では、57 と 61 で、2.0 の `@link` の宣言をまた出すようにした。
 
 - スキーマの先頭の `@link` で宣言するバージョンは、2.0 にする。
-- **理由**: 使う directive は `@key` と `@shareable` だけで、どちらも 2.0 にある。新しいバージョンを宣言する必要が無い。
+- **理由**: Federation の directive のうち使うのは `@key` と `@shareable` だけで、どちらも 2.0 にある。新しいバージョンを宣言する必要が無い。
 
 ## 27. 標準の scalar の書式を決める
 
@@ -438,7 +438,7 @@
 
 ## 55. lookup の切り替えに合わせて、入れないものを決める
 
-> **追記（2026-12-29）**: `apollo2` の方式で使う directive は、`@link`、`@key`、`@shareable` だけである（61）。
+> **追記（2026-12-29）**: `apollo2` の方式で、Apollo Federation の directive のうち使うのは、`@link`、`@key`、`@shareable` だけである（61）。
 
 - variable batching は入れない。**理由**: GraphQL over HTTP の提案が、まだマージされていない。
 - `@is`、`@require`、`@provides`、`@external`、`@override`、`@inaccessible`、`@interfaceObject` は扱わない。
