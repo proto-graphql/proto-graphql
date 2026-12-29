@@ -598,7 +598,7 @@ type Review @key(fields: "id") {
   author: User
 }
 
-type User @key(fields: "id") {
+type User @key(fields: "id", resolvable: false) {
   id: ID!
 }
 ```
@@ -662,7 +662,7 @@ The generated type depends on what the service does with it:
 | --- | --- | --- |
 | A lookup for it | Entity with all fields and `@key(fields: "id")` | The entity's lookup RPC (Get or BatchGet form) |
 | Adds fields to a type from another subgraph | Key field plus added fields and `@key(fields: "id")` | The key-only value from `_entities`; added fields call RPCs |
-| Only a reference to it | Key field only, `@key(fields: "id")` (`resolvable: false`), and no lookup | Reference field holds the key |
+| Only a reference to it | Key field only, `@key(fields: "id", resolvable: false)`, and no lookup | Reference field holds the key |
 
 An extended type from another subgraph is an `_Entity` member and is returned as
 a key-only object by `_entities`; a reference-only type is excluded from
