@@ -66,13 +66,6 @@ func RuntimeReservedTypeNames() []string {
 	return names
 }
 
-func reservedTypeNameCategory(name string) string {
-	if category, ok := reservedTypeNames[name]; ok {
-		return category
-	}
-	return "name used by the runtime"
-}
-
 func invalidGraphQLNameReason(name string) string {
 	if !graphQLNamePattern.MatchString(name) {
 		return "is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*"

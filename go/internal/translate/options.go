@@ -79,12 +79,12 @@ func ValidateOptions(opts Options) []OptionError {
 				Value:  key + "=" + value,
 				Reason: fmt.Sprintf("value %q for %q %s; use a valid GraphQL scalar name", value, key, reason),
 			})
-		} else if _, ok := runtimeReservedTypeNames[value]; ok {
+		} else if category, ok := runtimeReservedTypeNames[value]; ok {
 			problems = append(problems, OptionError{
 				Option: "scalar",
 				Key:    key,
 				Value:  key + "=" + value,
-				Reason: fmt.Sprintf("value %q for %q collides with a %s; use a different GraphQL scalar name", value, key, reservedTypeNameCategory(value)),
+				Reason: fmt.Sprintf("value %q for %q collides with a %s; use a different GraphQL scalar name", value, key, category),
 			})
 		}
 	}
