@@ -1,5 +1,6 @@
 // Package graphqlconnectgen implements protoc-gen-graphqlconnect, which embeds
-// the translated IR of each annotated proto service in Go code.
+// the translated IR of each annotated proto service in Go code and writes the
+// source schema SDL of each subgraph to a file next to that code.
 package graphqlconnectgen
 
 import (
@@ -15,12 +16,14 @@ import (
 	"google.golang.org/protobuf/types/pluginpb"
 
 	"github.com/proto-graphql/proto-graphql/go/internal/ir"
+	"github.com/proto-graphql/proto-graphql/go/internal/sdl"
 	"github.com/proto-graphql/proto-graphql/go/internal/translate"
 )
 
 const (
 	graphqlconnectImportPath = protogen.GoImportPath("github.com/proto-graphql/proto-graphql/go/graphqlconnect")
 	generatedFileSuffix      = ".graphqlconnect.go"
+	sdlFileSuffix            = ".graphql"
 	packageNameSuffix        = "graphqlconnect"
 	supportedFeatures        = uint64(pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL)
 )
@@ -161,14 +164,17 @@ type outputFile struct {
 	sourcePath  string
 	packageName string
 	importPath  protogen.GoImportPath
+	dir         string
 	filename    string
 	services    []outputService
 }
 
 type outputService struct {
-	goName   string
-	fullName string
-	json     string
+	goName     string
+	fullName   string
+	federation string
+	json       string
+	sdl        string
 }
 
 func generate(gen *protogen.Plugin, opts translate.Options) error {
@@ -193,10 +199,16 @@ func generate(gen *protogen.Plugin, opts translate.Options) error {
 			if err != nil {
 				return err
 			}
+			embedded, err := ir.Decode(encoded)
+			if err != nil {
+				return err
+			}
 			services = append(services, outputService{
-				goName:   svc.GoName,
-				fullName: string(svc.Desc.FullName()),
-				json:     encoded,
+				goName:     svc.GoName,
+				fullName:   string(svc.Desc.FullName()),
+				federation: subgraph.Federation,
+				json:       encoded,
+				sdl:        sdl.Print(embedded),
 			})
 		}
 		if len(services) == 0 {
@@ -208,6 +220,7 @@ func generate(gen *protogen.Plugin, opts translate.Options) error {
 			sourcePath:  file.Desc.Path(),
 			packageName: packageName,
 			importPath:  protogen.GoImportPath(path.Join(string(file.GoImportPath), packageName)),
+			dir:         dir,
 			filename:    path.Join(dir, path.Base(prefix)) + generatedFileSuffix,
 			services:    services,
 		})
@@ -222,22 +235,37 @@ func generate(gen *protogen.Plugin, opts translate.Options) error {
 	return nil
 }
 
-type outputPathClaim struct {
-	path  string
-	owner string
+func sdlPath(out outputFile, svc outputService) string {
+	return path.Join(out.dir, svc.fullName+sdlFileSuffix)
 }
 
-// outputPathCollisionErrors reports output paths shared by Go files, comparing
-// paths without regard to case because case-insensitive filesystems treat
-// differently cased paths as the same file. The check runs before any file is
-// written so that no output can be silently overwritten.
+type outputPathClaim struct {
+	path       string
+	owner      string
+	sourcePath string
+	sdl        bool
+}
+
+// outputPathCollisionErrors reports output paths shared by Go files or SDL
+// files, comparing paths without regard to case because case-insensitive
+// filesystems treat differently cased paths as the same file. The check runs
+// before any file is written so that no output can be silently overwritten.
 func outputPathCollisionErrors(outputs []outputFile) []string {
 	var claims []outputPathClaim
 	for _, out := range outputs {
 		claims = append(claims, outputPathClaim{
-			path:  out.filename,
-			owner: "proto file " + out.sourcePath,
+			path:       out.filename,
+			owner:      "proto file " + out.sourcePath,
+			sourcePath: out.sourcePath,
 		})
+		for _, svc := range out.services {
+			claims = append(claims, outputPathClaim{
+				path:       sdlPath(out, svc),
+				owner:      fmt.Sprintf("service %s in proto file %s", svc.fullName, out.sourcePath),
+				sourcePath: out.sourcePath,
+				sdl:        true,
+			})
+		}
 	}
 	sort.SliceStable(claims, func(i, j int) bool {
 		li, lj := strings.ToLower(claims[i].path), strings.ToLower(claims[j].path)
@@ -295,11 +323,30 @@ func outputPathCollisionMessage(claims []outputPathClaim) string {
 			collision = fmt.Sprintf("output files %s differ only in case (output paths are compared case-insensitively)", strings.Join(entries, " and "))
 		}
 	}
-	return collision + "; " + outputPathCollisionGuidance() + " so the output paths differ"
+	return collision + "; " + outputPathCollisionGuidance(claims) + " so the output paths differ"
 }
 
-func outputPathCollisionGuidance() string {
-	return "rename one of the proto files or change its go_package"
+func outputPathCollisionGuidance(claims []outputPathClaim) string {
+	allGo := true
+	allSameProtoSDL := true
+	for _, claim := range claims {
+		if claim.sdl {
+			allGo = false
+		} else {
+			allSameProtoSDL = false
+		}
+		if claim.sourcePath != claims[0].sourcePath {
+			allSameProtoSDL = false
+		}
+	}
+	switch {
+	case allSameProtoSDL:
+		return "rename one of the services"
+	case allGo:
+		return "rename one of the proto files or change its go_package"
+	default:
+		return "rename one of the proto files or services, or change its go_package"
+	}
 }
 
 func hasGraphQLContent(s *ir.Subgraph) bool {
@@ -325,4 +372,21 @@ func writeFile(gen *protogen.Plugin, out outputFile) {
 		definition := strings.NewReplacer("`", `\u0060`, "\ufeff", `\ufeff`).Replace(svc.json)
 		g.P("var ", svc.goName, "Subgraph = ", g.QualifiedGoIdent(graphqlconnectImportPath.Ident("NewSubgraph")), "(`", definition, "`)")
 	}
+	for _, svc := range out.services {
+		writeSDLFile(gen, out, svc)
+	}
+}
+
+func writeSDLFile(gen *protogen.Plugin, out outputFile, svc outputService) {
+	g := gen.NewGeneratedFile(sdlPath(out, svc), "")
+	content := strings.Join([]string{
+		"# Code generated by protoc-gen-graphqlconnect. DO NOT EDIT.",
+		"#",
+		"# Source: " + out.sourcePath,
+		"# Service: " + svc.fullName,
+		"# Federation: " + svc.federation,
+		"",
+		svc.sdl,
+	}, "\n")
+	g.P(strings.TrimSuffix(content, "\n"))
 }
