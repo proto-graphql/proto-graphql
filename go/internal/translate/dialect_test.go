@@ -27,6 +27,7 @@ func TestDialectsReportSameErrors(t *testing.T) {
 	protoCount := 0
 	serviceCount := 0
 	failedCount := 0
+	passingCount := 0
 	for _, root := range roots {
 		var names []string
 		err := filepath.WalkDir(root, func(p string, entry fs.DirEntry, err error) error {
@@ -91,6 +92,8 @@ func TestDialectsReportSameErrors(t *testing.T) {
 			_, apollo2Err := translate.Service(svc, translate.Options{Federation: ir.FederationApollo2})
 			if graphqlErr != nil {
 				failedCount++
+			} else {
+				passingCount++
 			}
 			switch {
 			case graphqlErr == nil && apollo2Err == nil:
@@ -106,7 +109,13 @@ func TestDialectsReportSameErrors(t *testing.T) {
 	if protoCount == 0 || serviceCount == 0 {
 		t.Fatalf("checked %d protos and %d services, want more than zero", protoCount, serviceCount)
 	}
-	t.Logf("checked %d protos and %d services (%d failing in both dialects)", protoCount, serviceCount, failedCount)
+	if failedCount == 0 {
+		t.Fatal("no service failed in either dialect; check that error fixtures are still covered")
+	}
+	if passingCount == 0 {
+		t.Fatal("no service passed in both dialects; check that valid fixtures are still covered")
+	}
+	t.Logf("checked %d protos and %d services (%d failing and %d passing in both dialects)", protoCount, serviceCount, failedCount, passingCount)
 }
 
 func TestValidateOptionsFederation(t *testing.T) {
