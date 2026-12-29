@@ -138,9 +138,7 @@ plugins:
 
 The `federation` argument is required, and `apollo2` is currently the only
 accepted value. Omitting it, passing an unknown or empty value, or passing two
-different values fails generation without writing any file. The argument is
-required so the output format is explicit in the build configuration; adding
-another format later will not change the meaning of existing configurations.
+different values fails generation without writing any file.
 
 The repository's example uses a version-pinned template that runs the plugins
 with `go run` and writes under `go/examples/reviews/gen`; it is only a
@@ -569,8 +567,8 @@ Rules checked when generating and mounting:
 
 The source schema SDL starts with the `@link` declaration and prints `@key`
 (with `resolvable: false` on reference-only types from another subgraph) and
-`@shareable`, followed by `@deprecated(...)` when the RPC is deprecated. It does
-not print directive definitions or the `FieldSelectionSet` scalar; the
+`@shareable` on types. `@deprecated(...)` is printed on deprecated fields,
+arguments, and enum values. It does not print directive definitions; the
 composition tool provides the Apollo Federation 2 directives.
 
 ### Types from another subgraph
@@ -654,6 +652,9 @@ example `userById`) is reserved for a type extended with fields. The automatic
 lookup is not emitted as a `Query` field; `_entities` returns the extended type
 as a key-only object whose added RPC fields resolve from the key. A declared
 `Query` field or another automatic lookup with that name is a generation error.
+An internal lookup field name is also checked against declared `Query` field
+names, automatic lookup names, and other internal lookup field names, even
+though the field is not emitted on `Query`.
 
 The generated type depends on what the service does with it:
 
@@ -746,10 +747,11 @@ member fields that become union members have no field name, so
 Object do have field names and follow the input field naming rules), and
 `(graphql.schema).type_prefix` prefixes type names. Name collisions, invalid
 GraphQL names, reserved type names (`Query`, `Mutation`, `Subscription`,
-built-in scalars, `FieldSelectionSet`, `FieldSelectionMap`, and the runtime
-names `_Any`, `_Entity`, `_Service`, `federation__FieldSet`, `link__Import`,
-`link__Purpose`), reserved `Query` field names (`_service`, `_entities`), and
-duplicate fields are generation errors. Using `_service` or `_entities` as a
+built-in scalars, names used by federation specifications such as
+`FieldSelectionSet` and `FieldSelectionMap`, and the runtime names `_Any`,
+`_Entity`, `_Service`, `federation__FieldSet`, `link__Import`, `link__Purpose`),
+reserved `Query` field names (`_service`, `_entities`), and duplicate fields are
+generation errors. Using `_service` or `_entities` as a
 `Mutation` field or an object field is allowed.
 
 Leading comments on messages, fields, RPCs, enums, enum values, and oneofs
@@ -1037,9 +1039,7 @@ Pass arguments in the plugin's `opt:` field, comma-separated.
   argument is required and applies to every service in the run;
   `apollo2` is currently the only accepted value. Omitting it, an empty value,
   an unknown value, or two different values is an error; repeating the same
-  value is allowed. It is required so the output format is explicit in the
-  build configuration and adding another format later does not change the
-  meaning of existing configurations.
+  value is allowed.
 - `scalar=<proto type>=<GraphQL scalar>` overrides the scalar mapping for a
   proto scalar name (`int64`, `bytes`, ...) or a message full name containing a
   dot (`google.type.Date`, `example.v1.Money`). The GraphQL scalar name must be
@@ -1047,7 +1047,7 @@ Pass arguments in the plugin's `opt:` field, comma-separated.
   GraphQL type name; the only exception is the built-in scalars (`Int`,
   `Float`, `String`, `Boolean`, `ID`), which are allowed mapping targets. In
   particular, the root operation type names (`Query`, `Mutation`,
-  `Subscription`), the federation-reserved names (`FieldSelectionSet`,
+  `Subscription`), names used by federation specifications (`FieldSelectionSet`,
   `FieldSelectionMap`, `federation__FieldSet`, `link__Import`, `link__Purpose`,
   `_Any`, `_Entity`, `_Service`), and other runtime names cannot be mapping
   targets. Mapping the same proto type to two different scalars is an error;
