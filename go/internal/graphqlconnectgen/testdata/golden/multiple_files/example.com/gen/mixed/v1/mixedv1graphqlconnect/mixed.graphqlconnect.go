@@ -10,8 +10,9 @@ import (
 
 // MixedServiceSubgraph is the GraphQL subgraph of the mixed.v1.MixedService service.
 var MixedServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "mixed.v1.MixedService",
+  "federation": "apollo2",
   "query": [
     {
       "name": "item",

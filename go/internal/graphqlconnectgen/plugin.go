@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"google.golang.org/protobuf/compiler/protogen"
@@ -36,7 +37,7 @@ func Generate(req *pluginpb.CodeGeneratorRequest) *pluginpb.CodeGeneratorRespons
 		return errorResponse(err)
 	}
 	gen.SupportedFeatures = supportedFeatures
-	translateOpts := translate.Options{Scalars: opts.scalars, Shareable: opts.shareable}
+	translateOpts := translate.Options{Federation: opts.federation, Scalars: opts.scalars, Shareable: opts.shareable}
 	if err := optionErrors(opts, translateOpts); err != nil {
 		gen.Error(err)
 		return gen.Response()
@@ -64,7 +65,7 @@ func checkSupportedParameters(parameter string) error {
 			continue
 		}
 		switch {
-		case name == "paths", name == "module", name == "scalar", name == "shareable":
+		case name == "paths", name == "module", name == "scalar", name == "shareable", name == "federation":
 		case strings.HasPrefix(name, "M"):
 		default:
 			errs = append(errs, fmt.Sprintf("unsupported plugin argument %q", name))
@@ -77,9 +78,11 @@ func checkSupportedParameters(parameter string) error {
 }
 
 type pluginOptions struct {
-	scalars   map[string]string
-	shareable []string
-	errs      []string
+	scalars       map[string]string
+	shareable     []string
+	federation    string
+	federationSet bool
+	errs          []string
 }
 
 func (o *pluginOptions) setParam(name, value string) error {
@@ -101,6 +104,18 @@ func (o *pluginOptions) setParam(name, value string) error {
 		o.scalars[protoType] = scalarName
 	case "shareable":
 		o.shareable = append(o.shareable, value)
+	case "federation":
+		if o.federationSet && o.federation != value {
+			o.errs = append(o.errs, fmt.Sprintf("federation=%s: federation dialect is already set to %q", value, o.federation))
+			return nil
+		}
+		if value == "" {
+			o.errs = append(o.errs, `federation=: unknown federation dialect ""; set federation=apollo2 for the Apollo Federation 2 subgraph protocol`)
+			o.federationSet = true
+			return nil
+		}
+		o.federation = value
+		o.federationSet = true
 	default:
 		o.errs = append(o.errs, fmt.Sprintf("unsupported plugin argument %q", name))
 	}
@@ -123,6 +138,17 @@ func optionErrors(opts *pluginOptions, translateOpts translate.Options) error {
 		add(msg)
 	}
 	for _, problem := range translate.ValidateOptions(translateOpts) {
+		if problem.Option == "federation" && opts.federationSet && opts.federation == "" {
+			continue
+		}
+		if problem.Option == "federation" {
+			if problem.Value == "" {
+				add("federation: " + problem.Reason)
+			} else {
+				add(fmt.Sprintf("federation=%s: %s", problem.Value, problem.Reason))
+			}
+			continue
+		}
 		add(fmt.Sprintf("%s=%s: %s", problem.Option, problem.Value, problem.Reason))
 	}
 	if len(errs) == 0 {
@@ -135,6 +161,7 @@ type outputFile struct {
 	sourcePath  string
 	packageName string
 	importPath  protogen.GoImportPath
+	dir         string
 	filename    string
 	services    []outputService
 }
@@ -177,14 +204,17 @@ func generate(gen *protogen.Plugin, opts translate.Options) error {
 			continue
 		}
 		prefix := path.Clean(filepath.ToSlash(file.GeneratedFilenamePrefix))
+		dir := path.Join(path.Dir(prefix), packageName)
 		outputs = append(outputs, outputFile{
 			sourcePath:  file.Desc.Path(),
 			packageName: packageName,
 			importPath:  protogen.GoImportPath(path.Join(string(file.GoImportPath), packageName)),
-			filename:    path.Join(path.Dir(prefix), packageName, path.Base(prefix)) + generatedFileSuffix,
+			dir:         dir,
+			filename:    path.Join(dir, path.Base(prefix)) + generatedFileSuffix,
 			services:    services,
 		})
 	}
+	errs = append(errs, outputPathCollisionErrors(outputs)...)
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "\n"))
 	}
@@ -192,6 +222,88 @@ func generate(gen *protogen.Plugin, opts translate.Options) error {
 		writeFile(gen, out)
 	}
 	return nil
+}
+
+type outputPathClaim struct {
+	path       string
+	owner      string
+	sourcePath string
+}
+
+// outputPathCollisionErrors reports output paths shared by Go files, comparing
+// paths without regard to case because case-insensitive filesystems treat
+// differently cased paths as the same file. The check runs before any file is
+// written so that no output can be silently overwritten.
+func outputPathCollisionErrors(outputs []outputFile) []string {
+	var claims []outputPathClaim
+	for _, out := range outputs {
+		claims = append(claims, outputPathClaim{
+			path:       out.filename,
+			owner:      "proto file " + out.sourcePath,
+			sourcePath: out.sourcePath,
+		})
+	}
+	sort.SliceStable(claims, func(i, j int) bool {
+		li, lj := strings.ToLower(claims[i].path), strings.ToLower(claims[j].path)
+		if li != lj {
+			return li < lj
+		}
+		if claims[i].path != claims[j].path {
+			return claims[i].path < claims[j].path
+		}
+		return claims[i].owner < claims[j].owner
+	})
+	var errs []string
+	for i := 0; i < len(claims); {
+		j := i + 1
+		key := strings.ToLower(claims[i].path)
+		for j < len(claims) && strings.ToLower(claims[j].path) == key {
+			j++
+		}
+		if j-i > 1 {
+			errs = append(errs, outputPathCollisionMessage(claims[i:j]))
+		}
+		i = j
+	}
+	return errs
+}
+
+func outputPathCollisionMessage(claims []outputPathClaim) string {
+	pathCounts := map[string]int{}
+	for _, claim := range claims {
+		pathCounts[claim.path]++
+	}
+	var collision string
+	switch {
+	case len(pathCounts) == 1:
+		var owners []string
+		for _, claim := range claims {
+			owners = append(owners, claim.owner)
+		}
+		collision = fmt.Sprintf("output file %q is generated by %s", claims[0].path, strings.Join(owners, " and "))
+	default:
+		var entries []string
+		for _, claim := range claims {
+			entries = append(entries, fmt.Sprintf("%q (%s)", claim.path, claim.owner))
+		}
+		hasExactDuplicate := false
+		for _, count := range pathCounts {
+			if count > 1 {
+				hasExactDuplicate = true
+				break
+			}
+		}
+		if hasExactDuplicate {
+			collision = fmt.Sprintf("output files %s have the same path or differ only in case (output paths are compared case-insensitively)", strings.Join(entries, " and "))
+		} else {
+			collision = fmt.Sprintf("output files %s differ only in case (output paths are compared case-insensitively)", strings.Join(entries, " and "))
+		}
+	}
+	return collision + "; " + outputPathCollisionGuidance(claims) + " so the output paths differ"
+}
+
+func outputPathCollisionGuidance(claims []outputPathClaim) string {
+	return "rename one of the proto files or change its go_package"
 }
 
 func hasGraphQLContent(s *ir.Subgraph) bool {
