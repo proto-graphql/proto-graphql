@@ -11,19 +11,12 @@ import (
 var (
 	graphQLNamePattern = regexp.MustCompile(`^[_A-Za-z][_0-9A-Za-z]*$`)
 
-	// reservedTypeNames lists GraphQL type names that a generated type cannot
-	// use. The category is included in the error message.
-	reservedTypeNames = map[string]string{
-		"Int":                  "built-in scalar",
-		"Float":                "built-in scalar",
-		"String":               "built-in scalar",
-		"Boolean":              "built-in scalar",
-		"ID":                   "built-in scalar",
-		"Query":                "root operation type",
-		"Mutation":             "root operation type",
-		"Subscription":         "root operation type",
+	// runtimeReservedTypeNames lists the type names the runtime defines
+	// internally for the GraphQL Federation and Apollo Federation 2 schemas,
+	// with the category used in collision errors. They cannot be used for
+	// generated types or scalar mappings.
+	runtimeReservedTypeNames = map[string]string{
 		"FieldSelectionSet":    "federation reserved name",
-		"FieldSelectionMap":    "federation reserved name",
 		"_Any":                 "name used by the Apollo Federation 2 runtime",
 		"_Entity":              "name used by the Apollo Federation 2 runtime",
 		"_Service":             "name used by the Apollo Federation 2 runtime",
@@ -32,25 +25,33 @@ var (
 		"link__Purpose":        "name used by the Apollo Federation 2 runtime",
 	}
 
+	// reservedTypeNames lists GraphQL type names that a generated type cannot
+	// use. The category is included in the error message. The runtime names are
+	// included from runtimeReservedTypeNames so the two lists cannot drift.
+	reservedTypeNames = func() map[string]string {
+		names := map[string]string{
+			"Int":               "built-in scalar",
+			"Float":             "built-in scalar",
+			"String":            "built-in scalar",
+			"Boolean":           "built-in scalar",
+			"ID":                "built-in scalar",
+			"Query":             "root operation type",
+			"Mutation":          "root operation type",
+			"Subscription":      "root operation type",
+			"FieldSelectionMap": "federation reserved name",
+		}
+		for name, category := range runtimeReservedTypeNames {
+			names[name] = category
+		}
+		return names
+	}()
+
 	// reservedQueryFields lists Query field names used by the Apollo
 	// Federation 2 runtime. They are reserved in both dialects so translation
 	// results stay identical across dialects.
 	reservedQueryFields = map[string]bool{
 		"_service":  true,
 		"_entities": true,
-	}
-
-	// runtimeReservedTypeNames lists the type names the runtime defines
-	// internally for the GraphQL Federation and Apollo Federation 2 schemas.
-	// They cannot be used for generated types or scalar mappings.
-	runtimeReservedTypeNames = map[string]bool{
-		"FieldSelectionSet":    true,
-		"federation__FieldSet": true,
-		"link__Import":         true,
-		"link__Purpose":        true,
-		"_Any":                 true,
-		"_Entity":              true,
-		"_Service":             true,
 	}
 )
 
