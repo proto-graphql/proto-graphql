@@ -492,7 +492,8 @@
 
 - 型の名前 `_Any`、`_Entity`、`_Service`、`federation__FieldSet`、`link__Import`、`link__Purpose` と、`Query` の field の名前 `_service`、`_entities` を予約する。`FieldSelectionSet` と `FieldSelectionMap` の予約は、これまでどおりである。
 - 型の名前として使えない名前（`Query`、`Mutation`、`Subscription` と、上の型の名前）は、`scalar=` で対応づける先にも使えない。ただし、組み込みの scalar には、対応づけられる。
-- 検査するのは、実際に SDL に出る名前だけである。入力だけに使う message `Query` は、`QueryInput` になるので通る。
+- 型の名前の検査は、その subgraph の SDL に実際に出る名前だけを対象にする。入力だけに使う message `Query` は、`QueryInput` になるので通る。
+- `scalar=` の引数の検査は、変換の前に、引数の値だけを見て行う。そのため、対応づけた scalar を subgraph が使わない場合でも、エラーになる。
 - **理由**:
   - どちらの方式でも予約するのは、60 と同じく、方式によらず同じ結果にするためである。
   - `scalar=` で対応づける先の名前は、SDL に scalar として出る。root の型、仕様の scalar、runtime が使う型と同じ名前になると、生成は通っても、mount か合成で失敗する。誤りを、コード生成の時点で分かるようにする。
