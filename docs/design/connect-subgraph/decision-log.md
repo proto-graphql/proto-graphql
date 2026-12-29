@@ -70,6 +70,12 @@
 | 56 | SDL の形と、runtime が足す field を決める | 2、5 |
 | 57 | 変換の検査は、後で足す方式も前提にする | 2、3、8 |
 | 58 | 使えない名前を予約する | 7、8 |
+| 59 | GraphQL Federation 仕様の方式を、実験的な方式として足す | 2、5 |
+| 60 | 方式で変えるのは、SDL の形と、runtime の専用の field だけにする | 5 |
+| 61 | lookup の宣言を、仕様の lookup に対応させる | 5 |
+| 62 | field を足す型には、lookup を自動で足す | 5 |
+| 63 | `graphql` の方式では、スキーマを SDL のファイルだけで渡す | 5 |
+| 64 | `graphql` の方式で、入れないものを決める | 5、9 |
 
 ## 1. subgraph を Go の server と同じプロセスに置く
 
@@ -400,24 +406,25 @@
 
 ## 53. 方式は、plugin の引数で指定する
 
-- `federation=apollo2` を指定する。選べる値は `apollo2` だけである。
+- `federation=apollo2` か、実験的な `federation=graphql` を指定する。
 - **採らなかった案**: proto のオプションで指定する形。同じ proto を、別の gateway に向けて使えなくなる。
 - **理由**: 方式は、スキーマの内容ではなく、どの gateway にぶら下げるかで決まる。
 
 ## 54. 方式の指定を必須にし、既定を置かない
 
-- 選べる値が 1 つでも、指定を必須にする。指定が無ければ、選べる値を案内する、コード生成のエラーにする。
+- 選べる値が 1 つでも、指定を必須にする。指定が無ければ、選べる値を案内する、コード生成のエラーにする。案内は、`apollo2` を先に挙げ、`graphql` には実験的だと書く。
 - **採らなかった案**: 既定の方式を置く形。その方式を扱わない gateway に渡したときに、合成の段階で初めてエラーになる。
 - **理由**: 「暗黙的な挙動を置かない」という原則に合わせる。設定を読めば、どの方式で出しているかが、常に分かる。後で方式を足しても、既存の設定の意味が変わらない。
 
 ## 55. 方式を変換結果に載せ、runtime はそれに従う
 
-- runtime の側の option では、方式を選ばせない。1 つの subgraph が出す方式は 1 つである。変換結果の形式のバージョンは 2 である。
+- runtime の側の option では、方式を選ばせない。1 つの subgraph が出す方式は 1 つである。変換結果の形式のバージョンは 3 である。
 - **採らなかった案**: runtime の option で方式を選ぶ形。
 - **理由**: plugin が出す SDL のファイルと、runtime が出すスキーマを、必ず同じ方式にするため。
 
 ## 56. SDL の形と、runtime が足す field を決める
 
+- この項目は、`apollo2` の方式の決まりである。`graphql` の方式で変わる点は、60 に書く。
 - SDL は、先頭に 2.0 の `@link` の宣言を書く（26）。宣言した lookup は、通常の `Query` の field になる。`internal` の lookup は、`Query` に出さない。参照するだけの型の `@key` には、`resolvable: false` を付ける。
 - Apollo Federation の directive のうち使うのは、`@link`、`@key`、`@shareable` だけである。
 - runtime は、`_service { sdl }` と `_entities`、そのための型（`_Any`、`_Entity`、`_Service`）を足す。
@@ -440,3 +447,46 @@
 - **理由**:
   - 仕様の型の名前を予約するのは、57 と同じく、GraphQL Federation 仕様に従う方式を後で足しても、それまで通っていた proto がエラーにならないようにするためである。
   - `scalar=` で対応づける先の名前は、SDL に scalar として出る。予約した名前と同じになると、生成は通っても、mount か合成で失敗する。誤りを、コード生成の時点で分かるようにする。
+
+## 59. GraphQL Federation 仕様の方式を、実験的な方式として足す
+
+- 46 で別の変更とした方式を、`federation=graphql` で選べるようにする。主の方式は `apollo2` のままで、`graphql` は実験的な方式である。`graphql` の出力と振る舞いは、仕様の変更に合わせて、予告なく変わりうる。設計の文書でも、この方式の説明は 1 つの節と付録にまとめる。
+- 1 つの SDL には、1 つの方式だけを出す。2 つの方式を混ぜることは、合成する道具が受け付けない。
+- **理由**:
+  - 仕様の方式を足すのは、特定のベンダーの決まりではなく、中立の標準に合わせるという方針を保つためである。gateway の側が仕様に対応したときに、proto を変えずに切り替えられる。
+  - 実験的と位置づけるのは、仕様が draft で、`@lookup`、`@require`、`@internal` の規則を変える提案が続いているからである。gateway と subgraph の間の通信も、仕様に書かれていない。
+
+## 60. 方式で変えるのは、SDL の形と、runtime の専用の field だけにする
+
+- proto のオプション、検査、エラーは、方式によらず同じにする。同じ proto は、どちらの方式でも、通るか、同じエラーになるかのどちらかである。片方の方式だけなら通せる proto も、同じエラーにする。
+- `graphql` の SDL には、`@link` の宣言を書かない。宣言した lookup には `@lookup` を付ける。`internal` の lookup は `@lookup @internal` を付けて `Query` に出す。参照するだけの型の `@key` に、`resolvable: false` は付けない。
+- `graphql` の runtime は、専用の field と型（`_service`、`_entities`、`_Any`、`_Entity`、`_Service`）を足さない。
+- **理由**:
+  - 方式を切り替えたときに、proto を直す必要が出ないようにするため。
+  - 仕様の subgraph は、専用の field を持たず、通常の GraphQL のスキーマと directive だけで成り立つ。
+
+## 61. lookup の宣言を、仕様の lookup に対応させる
+
+- 47 の宣言は、仕様の `@lookup` の付いた `Query` の field に、そのまま対応する。仕様では lookup が通常の field なので、field の宣言に付ける形が、仕様と同じ形になる。
+- 48 の Get 形は、仕様の lookup と 1 対 1 で対応する。仕様の lookup は、entity が無いときに null を返すので、`NOT_FOUND` を null にする規則とも合う。
+- 48 の BatchGet 形は、gateway が複数の lookup を 1 つの operation に alias でまとめて送ったときに、RPC を 1 回にできる。
+- 49 の形は、仕様の検証とも合う。仕様の検証では、list を返す lookup と、引数の無い lookup はエラーになり、null を許さない型を返す lookup は警告になる。
+
+## 62. field を足す型には、lookup を自動で足す
+
+- `graphql` の方式では、他の subgraph の型に field を足すと、`userById(id: ID!): User @lookup @internal` の形の field を、`Query` に自動で足す。RPC は呼ばず、引数のキーだけを持つ object を返す。引数の値は、キーを運ぶ proto の field の型で、scalar の変換を通す。キーの型をそろえる規則（50）は、この lookup が受け付けるキーの範囲も、どの field を基準にしても同じにする。
+- 参照するだけの型には、lookup を足さない。
+- この名前の予約（57）は、この field のためのものである。
+- **理由**: 仕様では、field を足す側の subgraph にも、その型に入るための lookup が要る。この lookup は、field を足す宣言から一意に決まり、`@internal` なので、合成後のスキーマに出ない。
+
+## 63. `graphql` の方式では、スキーマを SDL のファイルだけで渡す
+
+- `graphql` の方式には、SDL を返す endpoint が無い。スキーマは、SDL のファイル（51）で渡す。
+- directive の定義は、仕様の例と同じく、含めない。合成の道具が文書の中に定義を求める場合は、合成を行う側（gateway を組む側）が、ファイルのコピーに定義を足す。ツールの責務はファイルを出すところまでなので、ツールは定義を足さない。生成されたファイルは、生成し直すと上書きされるので、書き換えない。
+- **理由**: 仕様には、subgraph から SDL を取り出す決まりが無い。
+
+## 64. `graphql` の方式で、入れないものを決める
+
+- variable batching は入れない。**理由**: GraphQL over HTTP の提案が、まだマージされていない。
+- 仕様の directive のうち、`@is`、`@require`、`@provides`、`@external`、`@override`、`@inaccessible`、`@interfaceObject` は扱わない。
+- 複合キーと、1 つの entity に複数のキーを持たせる形は、`apollo2` と同じく扱わない。
