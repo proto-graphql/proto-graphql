@@ -283,12 +283,38 @@ func TestMountApollo2HandBuiltIR(t *testing.T) {
 		doc := &ir.Subgraph{
 			Version:    ir.Version,
 			Federation: ir.FederationApollo2,
-			Objects: []*ir.Object{{
-				Name:       "User",
-				Fields:     []*ir.Field{{Name: "id", Type: ir.TypeRef{Name: "ID", Kind: ir.KindScalar}, Source: ir.FieldSource{Key: &ir.KeySource{Message: "federation.v1.BatchGetUserReviewsRequest", Number: 1}}}},
-				Key:        []string{"id"},
-				Resolvable: true,
-			}},
+			Objects: []*ir.Object{
+				{
+					Name: "User",
+					Fields: []*ir.Field{
+						{
+							Name:   "id",
+							Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+							Source: ir.FieldSource{Key: &ir.KeySource{Message: "federation.v1.RecentReviewsByUserRequest", Number: 1}},
+						},
+						{
+							Name: "recentReviews",
+							Type: ir.TypeRef{Name: "Review", Kind: ir.KindObject, List: true, Nullable: true},
+							Source: ir.FieldSource{RPC: &ir.RPCSource{
+								Procedure:     "/federation.v1.FederationService/RecentReviewsByUser",
+								Bindings:      []*ir.Binding{{RequestField: 1, ParentField: "id"}},
+								ResponseField: 1,
+							}},
+						},
+					},
+					Key:        []string{"id"},
+					Resolvable: true,
+				},
+				{
+					Name:    "Review",
+					Message: "federation.v1.Review",
+					Fields: []*ir.Field{{
+						Name:   "id",
+						Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+						Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 1}},
+					}},
+				},
+			},
 		}
 		if err := mountApollo2FederationIR(t, doc); err != nil {
 			t.Fatalf("mount hand-built apollo2 extended type IR: %v", err)
@@ -405,5 +431,30 @@ func TestMountGraphqlRejectsApollo2ObjectFields(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 		findObject(doc, "Review").EntityResolver = &ir.EntityResolver{Procedure: "/federation.v1.FederationService/GetReview", KeyField: 1, ResponseField: 1}
 		requireMountErrorContains(t, mountFederationIR(t, doc), "entity resolver is only valid in the apollo2 dialect")
+	})
+}
+
+func TestMountApollo2KeyTransportChecks(t *testing.T) {
+	t.Run("empty key transport", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findField(findObject(doc, "User"), "id").Source = ir.FieldSource{Key: &ir.KeySource{}}
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "must name the proto field carrying the key")
+	})
+	t.Run("key transport message unreachable", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findField(findObject(doc, "User"), "id").Source.Key.Message = "federation.v1.UnknownMessage"
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "is not reachable from the RPC descriptors on the server")
+	})
+	t.Run("key transport field number missing", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findField(findObject(doc, "User"), "id").Source.Key.Number = 99
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "key transport field number 99 is not found")
+	})
+	t.Run("key transport field wrong kind", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		key := findField(findObject(doc, "User"), "id").Source.Key
+		key.Message = "federation.v1.GetReviewResponse"
+		key.Number = 1
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "must be a string or integer field")
 	})
 }
