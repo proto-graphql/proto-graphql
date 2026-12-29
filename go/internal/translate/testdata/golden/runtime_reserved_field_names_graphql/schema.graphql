@@ -1,0 +1,22 @@
+type Query {
+  item(id: ID!): Item!
+}
+
+type Mutation {
+  _service(input: DoRequestInput!): DoResponse!
+  _entities(input: DoRequestInput!): DoResponse!
+}
+
+type DoResponse {
+  value: String!
+}
+
+type Item {
+  id: String!
+  _entities: String!
+  _service: String!
+}
+
+input DoRequestInput {
+  value: String!
+}

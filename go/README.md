@@ -772,9 +772,16 @@ member fields that become union members have no field name, so
 `(graphql.field).name` does not apply there; member fields of a OneOf Input
 Object do have field names and follow the input field naming rules), and
 `(graphql.schema).type_prefix` prefixes type names. Name collisions, invalid
-GraphQL names, reserved names (`Query`, `FieldSelectionSet`,
-`FieldSelectionMap`, built-in scalars, ...), and duplicate fields are generation
-errors.
+GraphQL names, reserved type names (`Query`, `Mutation`, `Subscription`,
+built-in scalars, `FieldSelectionSet`, `FieldSelectionMap`, and the runtime
+names `_Any`, `_Entity`, `_Service`, `federation__FieldSet`, `link__Import`,
+`link__Purpose`), reserved `Query` field names (`_service`, `_entities`), and
+duplicate fields are generation errors. The runtime names (`_Any`, `_Entity`,
+`_Service`, `_service`, `_entities`, `federation__FieldSet`, `link__Import`,
+`link__Purpose`) are reserved in both `federation=graphql` and
+`federation=apollo2` so that the same proto produces the same result in either
+dialect; using `_service` or `_entities` as a `Mutation` field or an object field
+is allowed.
 
 Leading comments on messages, fields, RPCs, enums, enum values, and oneofs
 become the GraphQL description of the generated type or field, including
