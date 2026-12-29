@@ -1024,6 +1024,9 @@ func TestFederationReferences(t *testing.T) {
 		assertJSONData(t, resp, `{"review": {"id": "r1", "author": {"__typename": "User", "id": "u1"}}}`)
 		svc.mu.Lock()
 		defer svc.mu.Unlock()
+		if len(svc.getReviewCalls) != 1 || svc.getReviewCalls[0] != "r1" {
+			t.Fatalf("GetReview calls = %v, want [r1]", svc.getReviewCalls)
+		}
 		if len(svc.batchReviewsCalls) != 0 || len(svc.batchProductsCalls) != 0 {
 			t.Fatalf("unexpected RPC calls: reviews=%v products=%v", svc.batchReviewsCalls, svc.batchProductsCalls)
 		}

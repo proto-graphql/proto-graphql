@@ -313,7 +313,7 @@ func TestDecodeRejectsUnknownNestedField(t *testing.T) {
 
 	data := `{
   "version": 2,
-  "federation": "graphql",
+  "federation": "apollo2",
   "service": "reviews.v1.ReviewService",
   "objects": [
     {"name": "Review", "unexpected": true}
