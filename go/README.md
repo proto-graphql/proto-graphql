@@ -256,9 +256,10 @@ surface differ.
 | Shareable type | `@shareable` | Same |
 | Runtime-only fields | None; `_service` and `_entities` fail query validation | `Query._service: _Service!`, `Query._entities(representations: [_Any!]!): [_Entity]!`, `scalar _Any`, `union _Entity`, `type _Service` are added by the runtime; they are not part of `sdl.Print` or the SDL file |
 
-Choose `federation=apollo2` when your gateway or composition tool implements only
-the Apollo Federation subgraph protocol. The `graphql` dialect is the default
-choice when your tool implements the GraphQL Federation specification.
+The `federation` argument is required and has no default. Choose
+`federation=graphql` when your gateway and composition tool implement the
+GraphQL Federation specification, or `federation=apollo2` when they implement
+only the Apollo Federation subgraph protocol. One plugin run emits one dialect.
 
 ### Query and Mutation fields
 
