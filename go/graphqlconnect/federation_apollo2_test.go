@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -88,6 +89,37 @@ func TestApollo2ServiceSDL(t *testing.T) {
 		if strings.Contains(got, runtimeDef) {
 			t.Errorf("_service.sdl contains runtime definition %q:\n%s", runtimeDef, got)
 		}
+	}
+}
+
+func TestApollo2ServiceSDLMatchesGeneratedSDLFile(t *testing.T) {
+	const sdlPath = "../internal/testproto/gen/federation/v1/federationv1graphqlconnect/federation.v1.FederationService.graphql"
+	data, err := os.ReadFile(sdlPath)
+	if err != nil {
+		t.Fatalf("read generated SDL file: %v", err)
+	}
+	_, want, ok := strings.Cut(string(data), "\n\n")
+	if !ok {
+		t.Fatalf("generated SDL file has no blank line after the header:\n%s", data)
+	}
+	svc := newTestFederationService()
+	h := buildApollo2FederationHandler(t, svc, nil)
+	resp := doGraphQL(t, h, `{ _service { sdl } }`, nil, nil)
+	assertNoErrors(t, resp)
+	dataObj, ok := resp.Data.(map[string]any)
+	if !ok {
+		t.Fatalf("data = %T, want object", resp.Data)
+	}
+	service, ok := dataObj["_service"].(map[string]any)
+	if !ok {
+		t.Fatalf("_service = %#v, want object", dataObj["_service"])
+	}
+	got, ok := service["sdl"].(string)
+	if !ok {
+		t.Fatalf("_service.sdl = %#v, want string", service["sdl"])
+	}
+	if got != want {
+		t.Fatalf("_service.sdl differs from generated SDL file:\ngot:\n%s\nwant:\n%s", got, want)
 	}
 }
 
