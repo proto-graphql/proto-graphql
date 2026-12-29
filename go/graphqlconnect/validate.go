@@ -323,6 +323,22 @@ func (v *mountValidator) checkObjects() {
 			if o.EntityResolver != nil && !o.Resolvable {
 				v.addError("%s: entity resolver requires resolvable = true", ctx)
 			}
+			if o.Message != "" && len(o.Key) == 0 {
+				if o.Resolvable {
+					v.addError("%s: resolvable requires a key", ctx)
+				}
+				if o.EntityResolver != nil {
+					v.addError("%s: entity resolver requires a key", ctx)
+				}
+			}
+			if o.Message == "" && !o.Resolvable {
+				for _, f := range o.Fields {
+					if f.Source.RPC != nil {
+						v.addError("%s: object type from another subgraph with RPC fields must be resolvable = true", ctx)
+						break
+					}
+				}
+			}
 		} else {
 			if o.Resolvable {
 				v.addError("%s: resolvable is only valid in the apollo2 dialect", ctx)

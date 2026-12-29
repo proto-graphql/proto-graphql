@@ -463,3 +463,24 @@ func TestMountUnknownFederationDialect(t *testing.T) {
 		})
 	}
 }
+
+func TestMountApollo2ResolvableConsistency(t *testing.T) {
+	t.Run("message without key with resolvable and entity resolver", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		team := findObject(doc, "Team")
+		team.Resolvable = true
+		team.EntityResolver = &ir.EntityResolver{Procedure: "/federation.v1.FederationService/GetTeam", KeyField: 1}
+		err := mountApollo2FederationIR(t, doc)
+		requireMountErrorContains(t, err, "resolvable requires a key", "entity resolver requires a key")
+	})
+	t.Run("message without key with resolvable only", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findObject(doc, "Team").Resolvable = true
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "resolvable requires a key")
+	})
+	t.Run("other subgraph type with RPC fields must be resolvable", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findObject(doc, "User").Resolvable = false
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "must be resolvable = true")
+	})
+}
