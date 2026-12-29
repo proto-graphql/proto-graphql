@@ -786,7 +786,8 @@ func lookupFieldName(typeName, keyName string) string {
 
 // addAutoLookups validates the automatic lookup name of each type from another
 // subgraph that this service adds fields to. The automatic lookup is not
-// emitted as a Query field; it is checked because the name cannot be used.
+// emitted as a Query field; it is recorded so the Query-presence check counts
+// it as a Query field and is removed before the IR is built.
 func (t *Translator) addAutoLookups() {
 	names := make([]string, 0, len(t.otherObjects))
 	for name := range t.otherObjects {
@@ -815,7 +816,24 @@ func (t *Translator) addAutoLookups() {
 			continue
 		}
 		autoByField[fieldName] = obj.Name
-		t.sawQueryFields = true
+		field := &ir.Field{
+			Name: fieldName,
+			Type: ir.TypeRef{
+				Name:     obj.Name,
+				Kind:     ir.KindObject,
+				Nullable: true,
+			},
+			Args: []*ir.Argument{{
+				Name: keyName,
+				Type: ir.TypeRef{
+					Name: keyField.Type.Name,
+					Kind: keyField.Type.Kind,
+				},
+			}},
+			Lookup: true,
+		}
+		t.queryFields = append(t.queryFields, field)
+		t.hiddenQueryFields[field] = true
 	}
 }
 
@@ -846,15 +864,23 @@ func (t *Translator) setEntityResolver(j *resolverJob) {
 	j.lookupTarget.obj.EntityResolver = er
 }
 
-// applyFederationDialect marks the entities of this service after all checks
-// have run.
+// applyFederationDialect removes hidden lookup fields from Query and marks the
+// entities of this service after all checks have run.
 func (t *Translator) applyFederationDialect() {
-	t.sawQueryFields = t.sawQueryFields || len(t.queryFields) > 0
+	t.sawQueryFields = len(t.queryFields) > 0
 	for _, obj := range t.objects {
 		if len(obj.Key) > 0 && obj.Message != "" {
 			obj.Resolvable = true
 		}
 	}
+	kept := t.queryFields[:0]
+	for _, f := range t.queryFields {
+		if t.hiddenQueryFields[f] {
+			continue
+		}
+		kept = append(kept, f)
+	}
+	t.queryFields = kept
 }
 
 func (t *Translator) resolveOtherParent(j *resolverJob) (*ir.Object, bool) {

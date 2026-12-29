@@ -1,0 +1,1 @@
+Query: GraphQL field name "catalogProductById" is defined more than once on Query: translate.testdata.lookupinternalcollisions.InternalInternalConflictService.GetAnotherItem, translate.testdata.lookupinternalcollisions.InternalInternalConflictService.GetCatalogItem; set distinct (graphql.rpc).resolvers.field values or rename the RPCs so field names are unique

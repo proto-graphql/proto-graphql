@@ -42,6 +42,7 @@ type pendingField struct {
 	root     string // "Query", "Mutation", or ""
 	object   *ir.Object
 	field    *ir.Field
+	internal bool
 }
 
 // Service translates one proto service into the IR of one subgraph.
@@ -105,15 +106,8 @@ func Service(svc protoreflect.ServiceDescriptor, opts Options) (*ir.Subgraph, er
 							j.lookupTarget.obj.Lookup = field.Name
 						}
 					}
-					if j.internal {
-						t.sawQueryFields = true
-						if t.queryOrigins[field.Name] == "" {
-							t.queryOrigins[field.Name] = string(j.method.FullName())
-						}
-						continue
-					}
 				}
-				pending = append(pending, pendingField{jobIndex: i, root: parent, field: field})
+				pending = append(pending, pendingField{jobIndex: i, root: parent, field: field, internal: j.internal})
 			}
 			continue
 		}
@@ -1268,6 +1262,9 @@ func (t *Translator) applyPendingFields(jobs []*resolverJob, pending []pendingFi
 		switch {
 		case p.root == "Query":
 			t.queryFields = append(t.queryFields, p.field)
+			if p.internal {
+				t.hiddenQueryFields[p.field] = true
+			}
 			if t.queryOrigins[p.field.Name] == "" && p.jobIndex >= 0 && p.jobIndex < len(jobs) {
 				t.queryOrigins[p.field.Name] = string(jobs[p.jobIndex].method.FullName())
 			}
