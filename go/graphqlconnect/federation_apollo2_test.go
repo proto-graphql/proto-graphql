@@ -22,6 +22,11 @@ import (
 	"github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/federation/v1/federationv1connect"
 	federationgraphqlconnect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/federation/v1/federationv1graphqlconnect"
 	itemsv1connect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/items/v1/itemsv1connect"
+	itemsv1graphqlconnect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/items/v1/itemsv1graphqlconnect"
+	legacyv1connect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/legacy/v1/legacyv1connect"
+	legacyv1graphqlconnect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/legacy/v1/legacyv1graphqlconnect"
+	reviewsconnect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/reviews/v1/reviewsconnect"
+	reviewsgraphqlconnect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/reviews/v1/reviewsgraphqlconnect"
 )
 
 const federationApollo2GeneratedIRPath = "../internal/testproto/gen/federation/v1/federationv1graphqlconnect/federation.graphqlconnect.go"
@@ -93,33 +98,95 @@ func TestApollo2ServiceSDL(t *testing.T) {
 }
 
 func TestApollo2ServiceSDLMatchesGeneratedSDLFile(t *testing.T) {
-	const sdlPath = "../internal/testproto/gen/federation/v1/federationv1graphqlconnect/federation.v1.FederationService.graphql"
-	data, err := os.ReadFile(sdlPath)
-	if err != nil {
-		t.Fatalf("read generated SDL file: %v", err)
+	cases := []struct {
+		name     string
+		sdlPath  string
+		subgraph *graphqlconnect.Subgraph
+		register func(*connect.Server)
+	}{
+		{
+			name:     "catalog.v1.ArchiveService",
+			sdlPath:  "../internal/testproto/gen/catalog/v1/catalogv1graphqlconnect/catalog.v1.ArchiveService.graphql",
+			subgraph: cataloggraphqlconnect.ArchiveServiceSubgraph,
+			register: func(server *connect.Server) {
+				catalogv1connect.RegisterArchiveServiceHandler(server, catalogv1connect.UnimplementedArchiveServiceHandler{})
+			},
+		},
+		{
+			name:     "catalog.v1.ReferenceService",
+			sdlPath:  "../internal/testproto/gen/catalog/v1/catalogv1graphqlconnect/catalog.v1.ReferenceService.graphql",
+			subgraph: cataloggraphqlconnect.ReferenceServiceSubgraph,
+			register: func(server *connect.Server) {
+				catalogv1connect.RegisterReferenceServiceHandler(server, catalogv1connect.UnimplementedReferenceServiceHandler{})
+			},
+		},
+		{
+			name:     "federation.v1.FederationService",
+			sdlPath:  "../internal/testproto/gen/federation/v1/federationv1graphqlconnect/federation.v1.FederationService.graphql",
+			subgraph: federationgraphqlconnect.FederationServiceSubgraph,
+			register: func(server *connect.Server) {
+				federationv1connect.RegisterFederationServiceHandler(server, federationv1connect.UnimplementedFederationServiceHandler{})
+			},
+		},
+		{
+			name:     "items.v1.ItemService",
+			sdlPath:  "../internal/testproto/gen/items/v1/itemsv1graphqlconnect/items.v1.ItemService.graphql",
+			subgraph: itemsv1graphqlconnect.ItemServiceSubgraph,
+			register: func(server *connect.Server) {
+				itemsv1connect.RegisterItemServiceHandler(server, itemsv1connect.UnimplementedItemServiceHandler{})
+			},
+		},
+		{
+			name:     "legacy.v1.ItemService",
+			sdlPath:  "../internal/testproto/gen/legacy/v1/legacyv1graphqlconnect/legacy.v1.ItemService.graphql",
+			subgraph: legacyv1graphqlconnect.ItemServiceSubgraph,
+			register: func(server *connect.Server) {
+				legacyv1connect.RegisterItemServiceHandler(server, legacyv1connect.UnimplementedItemServiceHandler{})
+			},
+		},
+		{
+			name:     "reviews.v1.ReviewService",
+			sdlPath:  "../internal/testproto/gen/reviews/v1/reviewsgraphqlconnect/reviews.v1.ReviewService.graphql",
+			subgraph: reviewsgraphqlconnect.ReviewServiceSubgraph,
+			register: func(server *connect.Server) {
+				reviewsconnect.RegisterReviewServiceHandler(server, reviewsconnect.UnimplementedReviewServiceHandler{})
+			},
+		},
 	}
-	_, want, ok := strings.Cut(string(data), "\n\n")
-	if !ok {
-		t.Fatalf("generated SDL file has no blank line after the header:\n%s", data)
-	}
-	svc := newTestFederationService()
-	h := buildApollo2FederationHandler(t, svc, nil)
-	resp := doGraphQL(t, h, `{ _service { sdl } }`, nil, nil)
-	assertNoErrors(t, resp)
-	dataObj, ok := resp.Data.(map[string]any)
-	if !ok {
-		t.Fatalf("data = %T, want object", resp.Data)
-	}
-	service, ok := dataObj["_service"].(map[string]any)
-	if !ok {
-		t.Fatalf("_service = %#v, want object", dataObj["_service"])
-	}
-	got, ok := service["sdl"].(string)
-	if !ok {
-		t.Fatalf("_service.sdl = %#v, want string", service["sdl"])
-	}
-	if got != want {
-		t.Fatalf("_service.sdl differs from generated SDL file:\ngot:\n%s\nwant:\n%s", got, want)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := os.ReadFile(tc.sdlPath)
+			if err != nil {
+				t.Fatalf("read generated SDL file: %v", err)
+			}
+			_, want, ok := strings.Cut(string(data), "\n\n")
+			if !ok {
+				t.Fatalf("generated SDL file has no blank line after the header:\n%s", data)
+			}
+			server := connect.NewServer()
+			tc.register(server)
+			h, err := graphqlconnect.NewHandler(server, tc.subgraph, defaultOptions()...)
+			if err != nil {
+				t.Fatalf("NewHandler: %v", err)
+			}
+			resp := doGraphQL(t, h, `{ _service { sdl } }`, nil, nil)
+			assertNoErrors(t, resp)
+			dataObj, ok := resp.Data.(map[string]any)
+			if !ok {
+				t.Fatalf("data = %T, want object", resp.Data)
+			}
+			service, ok := dataObj["_service"].(map[string]any)
+			if !ok {
+				t.Fatalf("_service = %#v, want object", dataObj["_service"])
+			}
+			got, ok := service["sdl"].(string)
+			if !ok {
+				t.Fatalf("_service.sdl = %#v, want string", service["sdl"])
+			}
+			if got != want {
+				t.Fatalf("_service.sdl differs from generated SDL file:\ngot:\n%s\nwant:\n%s", got, want)
+			}
+		})
 	}
 }
 

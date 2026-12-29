@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -150,6 +152,35 @@ func TestReviewQueries(t *testing.T) {
 			}
 		}`)
 	})
+}
+
+func TestServiceSDLMatchesGeneratedSDLFile(t *testing.T) {
+	data, err := os.ReadFile("gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql")
+	if err != nil {
+		t.Fatalf("read generated SDL file: %v", err)
+	}
+	_, want, ok := strings.Cut(string(data), "\n\n")
+	if !ok {
+		t.Fatalf("generated SDL file has no blank line after the header:\n%s", data)
+	}
+	mux, err := newMux()
+	if err != nil {
+		t.Fatalf("newMux: %v", err)
+	}
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	resp := doGraphQL(t, ts.URL, `{ _service { sdl } }`, nil)
+	service, ok := resp.Data["_service"].(map[string]any)
+	if !ok {
+		t.Fatalf("_service = %#v, want object", resp.Data["_service"])
+	}
+	got, ok := service["sdl"].(string)
+	if !ok {
+		t.Fatalf("_service.sdl = %#v, want string", service["sdl"])
+	}
+	if got != want {
+		t.Fatalf("_service.sdl differs from generated SDL file:\ngot:\n%s\nwant:\n%s", got, want)
+	}
 }
 
 func TestConnectClientOnSameServer(t *testing.T) {
