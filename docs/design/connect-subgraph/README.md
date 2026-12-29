@@ -889,6 +889,7 @@ flowchart LR
 - lookup でない宣言に、「合成後のスキーマに出さない」という指定がある
 - `squash_union` の message が、oneof 1 つだけの形でない、または oneof の外に field がある
 - 入力に出る oneof のメンバーに、null を許さない指定がある
+- plugin の引数 `scalar=` で対応づける先が、組み込みの scalar 以外の、予約された型の名前（[8 章](#予約された名前)）である
 - plugin の引数 `federation` が無い、値が空か未知である、または、違う値を 2 回指定している
 - 使えないオプションの指定（[8 章](#8-オプションの一覧)）、使えない proto の形（[9 章](#9-扱わないものとまだ決まっていないもの)）、plugin の引数の誤り
 
@@ -1070,7 +1071,7 @@ plugin の引数の `federation` には、既定値が無い。
 | `shareable=<message の完全修飾名>` | 共有できる型にする |
 | `paths`・`module`・`M` | Go の plugin の標準の引数 |
 
-`shareable` は、proto を編集できない message のためにある。`scalar` で proto の scalar の対応を変えても、wrapper の型の対応は変わらない。wrapper の型は、message の完全修飾名で別に指定する。これ以外の引数は、エラーにする。SDL のファイルを出さない引数や、場所を変える引数は無い。
+`shareable` は、proto を編集できない message のためにある。`scalar` で proto の scalar の対応を変えても、wrapper の型の対応は変わらない。wrapper の型は、message の完全修飾名で別に指定する。対応づける先に使えない名前は、[次の節](#予約された名前) に挙げる。これ以外の引数は、エラーにする。SDL のファイルを出さない引数や、場所を変える引数は無い。
 
 `federation` は、1 回の実行の対象のすべての service に効く。同じ値を 2 回指定してもよいが、違う値を指定するとエラーになる。`federation` の誤りがあると、ファイルを 1 つも出さない。
 
@@ -1087,7 +1088,7 @@ plugin の引数の `federation` には、既定値が無い。
 
 - 検査するのは、実際に SDL に出る名前だけである。例えば、入力だけに使う message `Query` は、`QueryInput` という名前になるので、使える。
 - `_service` と `_entities` は、`Mutation` の field や、型の field の名前には使える。
-- `scalar=` で対応づける先には、runtime が使う型の名前と `FieldSelectionSet` は使えない。組み込みの scalar には、対応づけられる。
+- 型の名前として使えない名前は、plugin の引数 `scalar=` で対応づける先にも使えない。ただし、組み込みの scalar（`Int`、`Float`、`String`、`Boolean`、`ID`）には、対応づけられる。対応づける先の名前は、SDL に scalar として出るので、予約された名前と同じだと、生成は通っても、mount か合成で失敗するからである。
 
 ### 導入と移行の注意
 
