@@ -52,8 +52,8 @@ func TestRuntimeReservedTypeNamesMatchSchemaDefinitions(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("runtime schema type names = %v, translate reserved runtime names = %v", got, want)
 	}
-	mountNames := make([]string, 0, len(apollo2RuntimeTypeNames))
-	for name := range apollo2RuntimeTypeNames {
+	mountNames := make([]string, 0, len(runtimeReservedTypeNames))
+	for name := range runtimeReservedTypeNames {
 		mountNames = append(mountNames, name)
 	}
 	sort.Strings(mountNames)

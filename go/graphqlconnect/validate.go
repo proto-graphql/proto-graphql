@@ -926,7 +926,7 @@ func (v *mountValidator) checkEntityResolver(o *ir.Object, md protoreflect.Messa
 	v.checkResponseField(rctx, rpc, method.Output(), ir.TypeRef{Name: o.Name, Kind: ir.KindObject, Nullable: true})
 }
 
-var apollo2RuntimeTypeNames = map[string]bool{
+var runtimeReservedTypeNames = map[string]bool{
 	"FieldSelectionSet":    true,
 	"federation__FieldSet": true,
 	"link__Import":         true,
@@ -936,15 +936,15 @@ var apollo2RuntimeTypeNames = map[string]bool{
 	"_Service":             true,
 }
 
-var apollo2RuntimeQueryFields = map[string]bool{
+var runtimeReservedQueryFields = map[string]bool{
 	"_service":  true,
 	"_entities": true,
 }
 
 func (v *mountValidator) checkReservedRuntimeNames() {
 	addType := func(name, kind string) {
-		if apollo2RuntimeTypeNames[name] {
-			v.addError("%s type name %q is reserved for the Apollo Federation 2 runtime; rename the type", kind, name)
+		if runtimeReservedTypeNames[name] {
+			v.addError("%s type name %q is reserved for the runtime; rename the type", kind, name)
 		}
 	}
 	for _, o := range v.irDoc.Objects {
@@ -963,8 +963,8 @@ func (v *mountValidator) checkReservedRuntimeNames() {
 		addType(sc, "scalar")
 	}
 	for _, f := range v.irDoc.Query {
-		if apollo2RuntimeQueryFields[f.Name] {
-			v.addError("query field %q is reserved for the Apollo Federation 2 runtime; rename the field", f.Name)
+		if runtimeReservedQueryFields[f.Name] {
+			v.addError("query field %q is reserved for the runtime; rename the field", f.Name)
 		}
 	}
 }

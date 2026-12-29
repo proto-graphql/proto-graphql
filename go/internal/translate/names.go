@@ -17,12 +17,12 @@ var (
 	// generated types or scalar mappings.
 	runtimeReservedTypeNames = map[string]string{
 		"FieldSelectionSet":    "federation reserved name",
-		"_Any":                 "name used by the Apollo Federation 2 runtime",
-		"_Entity":              "name used by the Apollo Federation 2 runtime",
-		"_Service":             "name used by the Apollo Federation 2 runtime",
-		"federation__FieldSet": "name used by the Apollo Federation 2 runtime",
-		"link__Import":         "name used by the Apollo Federation 2 runtime",
-		"link__Purpose":        "name used by the Apollo Federation 2 runtime",
+		"_Any":                 "name used by the runtime",
+		"_Entity":              "name used by the runtime",
+		"_Service":             "name used by the runtime",
+		"federation__FieldSet": "name used by the runtime",
+		"link__Import":         "name used by the runtime",
+		"link__Purpose":        "name used by the runtime",
 	}
 
 	// reservedTypeNames lists GraphQL type names that a generated type cannot
@@ -46,9 +46,9 @@ var (
 		return names
 	}()
 
-	// reservedQueryFields lists Query field names used by the Apollo
-	// Federation 2 runtime. They are reserved in both dialects so translation
-	// results stay identical across dialects.
+	// reservedQueryFields lists Query field names defined by the runtime. They
+	// are reserved in both dialects so translation results stay identical
+	// across dialects.
 	reservedQueryFields = map[string]bool{
 		"_service":  true,
 		"_entities": true,
