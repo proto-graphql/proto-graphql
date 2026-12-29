@@ -326,27 +326,19 @@ func outputPathCollisionMessage(claims []outputPathClaim) string {
 	return collision + "; " + outputPathCollisionGuidance(claims) + " so the output paths differ"
 }
 
+// outputPathCollisionGuidance returns guidance for a set of colliding output
+// claims. Go output paths end in .graphqlconnect.go and SDL output paths end in
+// .graphql, so a collision group contains only Go files or only SDL files.
 func outputPathCollisionGuidance(claims []outputPathClaim) string {
-	allGo := true
-	allSameProtoSDL := true
-	for _, claim := range claims {
-		if claim.sdl {
-			allGo = false
-		} else {
-			allSameProtoSDL = false
-		}
-		if claim.sourcePath != claims[0].sourcePath {
-			allSameProtoSDL = false
-		}
-	}
-	switch {
-	case allSameProtoSDL:
-		return "rename one of the services"
-	case allGo:
+	if !claims[0].sdl {
 		return "rename one of the proto files or change its go_package"
-	default:
-		return "rename one of the proto files or services, or change its go_package"
 	}
+	for _, claim := range claims {
+		if claim.sourcePath != claims[0].sourcePath {
+			return "rename one of the services or change the go_package of one of the proto files"
+		}
+	}
+	return "rename one of the services"
 }
 
 func hasGraphQLContent(s *ir.Subgraph) bool {

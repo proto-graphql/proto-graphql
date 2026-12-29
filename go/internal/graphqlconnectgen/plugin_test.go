@@ -1687,6 +1687,151 @@ service Foobar {
 	}
 }
 
+func TestGenerateOutputPathCollisionGoFilesCaseInsensitiveReturnsErrorAndNoOutput(t *testing.T) {
+	set := compileFixtures(t)
+	lower := serviceProtoSource("x.v1", "FooService", "foo")
+	upper := serviceProtoSource("x.v2", "BarService", "bar")
+	compileProtoSource(t, set, "x/v1/x.proto", lower)
+	compileProtoSource(t, set, "x/v1/X.proto", upper)
+	resp := runPlugin(t, set, []string{"x/v1/x.proto", "x/v1/X.proto"}, "paths=source_relative,federation=apollo2")
+	errText := resp.GetError()
+	if errText == "" {
+		t.Fatal("response error = empty, want case-insensitive output path collision error")
+	}
+	for _, substr := range []string{
+		"x/v1/apigraphqlconnect/X.graphqlconnect.go",
+		"x/v1/apigraphqlconnect/x.graphqlconnect.go",
+		"x/v1/X.proto",
+		"x/v1/x.proto",
+		"case-insensitive",
+		"rename one of the proto files or change its go_package so the output paths differ",
+	} {
+		if !strings.Contains(errText, substr) {
+			t.Errorf("response error = %q, want substring %q", errText, substr)
+		}
+	}
+	if len(resp.GetFile()) != 0 {
+		t.Fatalf("output files = %d, want 0 on case-insensitive output path collision: %v", len(resp.GetFile()), resp.GetFile())
+	}
+	fixedSet := compileFixtures(t)
+	compileProtoSource(t, fixedSet, "x/v1/x.proto", lower)
+	compileProtoSource(t, fixedSet, "x/v1/y.proto", upper)
+	fixedResp := runPlugin(t, fixedSet, []string{"x/v1/x.proto", "x/v1/y.proto"}, "paths=source_relative,federation=apollo2")
+	if err := fixedResp.GetError(); err != "" {
+		t.Fatalf("after renaming the proto file, response error = %q, want none", err)
+	}
+	if len(fixedResp.GetFile()) != 4 {
+		t.Errorf("after renaming the proto file, output files = %d, want 4", len(fixedResp.GetFile()))
+	}
+}
+
+func TestGenerateOutputPathCollisionDifferentProtoSDLCaseInsensitiveReturnsErrorAndNoOutput(t *testing.T) {
+	const guidance = "rename one of the services or change the go_package of one of the proto files so the output paths differ"
+	sourceFor := func(service, field, goPackage, msgPrefix string) string {
+		return `syntax = "proto3";
+package x.v1;
+import "graphql/schema.proto";
+option go_package = "` + goPackage + `";
+message ` + msgPrefix + `GetRequest { string id = 1 [(graphql.field).id = true]; }
+message ` + msgPrefix + `GetResponse { string value = 1; }
+service ` + service + ` {
+  rpc Get(` + msgPrefix + `GetRequest) returns (` + msgPrefix + `GetResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "` + field + `", response_field: "value" }] };
+  }
+}
+`
+	}
+	const goPackage = "example.com/gen/x/v1;xv1"
+	fooBar := sourceFor("FooBar", "fooBar", goPackage, "A")
+	foobar := sourceFor("Foobar", "foobar", goPackage, "B")
+	checkError := func(t *testing.T, resp *pluginpb.CodeGeneratorResponse) {
+		t.Helper()
+		errText := resp.GetError()
+		if errText == "" {
+			t.Fatal("response error = empty, want case-insensitive output path collision error")
+		}
+		for _, substr := range []string{
+			"x/v1/xv1graphqlconnect/x.v1.FooBar.graphql",
+			"x/v1/xv1graphqlconnect/x.v1.Foobar.graphql",
+			"service x.v1.FooBar in proto file x/v1/a.proto",
+			"service x.v1.Foobar in proto file x/v1/b.proto",
+			"case-insensitive",
+			guidance,
+		} {
+			if !strings.Contains(errText, substr) {
+				t.Errorf("response error = %q, want substring %q", errText, substr)
+			}
+		}
+		for _, unwanted := range []string{
+			"rename one of the proto files or change its go_package",
+			"rename one of the services so the output paths differ",
+		} {
+			if strings.Contains(errText, unwanted) {
+				t.Errorf("response error = %q, must not contain %q", errText, unwanted)
+			}
+		}
+		if len(resp.GetFile()) != 0 {
+			t.Fatalf("output files = %d, want 0 on case-insensitive output path collision: %v", len(resp.GetFile()), resp.GetFile())
+		}
+	}
+
+	set := compileFixtures(t)
+	compileProtoSource(t, set, "x/v1/a.proto", fooBar)
+	compileProtoSource(t, set, "x/v1/b.proto", foobar)
+	resp := runPlugin(t, set, []string{"x/v1/a.proto", "x/v1/b.proto"}, "paths=source_relative,federation=apollo2")
+	checkError(t, resp)
+
+	t.Run("rename_service", func(t *testing.T) {
+		fixedSet := compileFixtures(t)
+		compileProtoSource(t, fixedSet, "x/v1/a.proto", fooBar)
+		compileProtoSource(t, fixedSet, "x/v1/b.proto", strings.Replace(foobar, "service Foobar", "service Foobaz", 1))
+		fixedResp := runPlugin(t, fixedSet, []string{"x/v1/a.proto", "x/v1/b.proto"}, "paths=source_relative,federation=apollo2")
+		if err := fixedResp.GetError(); err != "" {
+			t.Fatalf("after renaming the service, response error = %q, want none", err)
+		}
+		if len(fixedResp.GetFile()) != 4 {
+			t.Errorf("after renaming the service, output files = %d, want 4", len(fixedResp.GetFile()))
+		}
+	})
+
+	t.Run("change_go_package", func(t *testing.T) {
+		fixedSet := compileFixtures(t)
+		compileProtoSource(t, fixedSet, "x/v1/a.proto", fooBar)
+		compileProtoSource(t, fixedSet, "x/v1/b.proto", sourceFor("Foobar", "foobar", "example.com/gen/y/v1;yv1", "B"))
+		fixedResp := runPlugin(t, fixedSet, []string{"x/v1/a.proto", "x/v1/b.proto"}, "paths=source_relative,federation=apollo2")
+		if err := fixedResp.GetError(); err != "" {
+			t.Fatalf("after changing go_package, response error = %q, want none", err)
+		}
+		if len(fixedResp.GetFile()) != 4 {
+			t.Errorf("after changing go_package, output files = %d, want 4", len(fixedResp.GetFile()))
+		}
+	})
+
+	t.Run("rename_proto_file", func(t *testing.T) {
+		renamedSet := compileFixtures(t)
+		compileProtoSource(t, renamedSet, "x/v1/a.proto", fooBar)
+		compileProtoSource(t, renamedSet, "x/v1/c.proto", foobar)
+		renamedResp := runPlugin(t, renamedSet, []string{"x/v1/a.proto", "x/v1/c.proto"}, "paths=source_relative,federation=apollo2")
+		if renamedResp.GetError() == "" {
+			t.Fatal("after renaming the proto file, response error = empty, want case-insensitive output path collision error")
+		}
+		for _, substr := range []string{
+			"x/v1/xv1graphqlconnect/x.v1.FooBar.graphql",
+			"x/v1/xv1graphqlconnect/x.v1.Foobar.graphql",
+			"service x.v1.FooBar in proto file x/v1/a.proto",
+			"service x.v1.Foobar in proto file x/v1/c.proto",
+			guidance,
+		} {
+			if !strings.Contains(renamedResp.GetError(), substr) {
+				t.Errorf("response error = %q, want substring %q", renamedResp.GetError(), substr)
+			}
+		}
+		if len(renamedResp.GetFile()) != 0 {
+			t.Fatalf("after renaming the proto file, output files = %d, want 0 on collision: %v", len(renamedResp.GetFile()), renamedResp.GetFile())
+		}
+	})
+}
+
 func TestGenerateOutputPathCollisionMixedPathsReturnsErrorAndNoOutput(t *testing.T) {
 	set := compileFixtures(t)
 	compileProtoSource(t, set, "a/v1/service.proto", serviceProtoSource("a.v1", "AService", "a"))
