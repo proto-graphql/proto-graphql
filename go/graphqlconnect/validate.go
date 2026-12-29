@@ -375,6 +375,11 @@ func (v *mountValidator) checkObjects() {
 				}
 			}
 		}
+		if v.irDoc.Federation == ir.FederationApollo2 && o.Message == "" && o.Resolvable && len(o.Key) == 1 {
+			if kf := objectFieldByName(o, o.Key[0]); kf != nil && kf.Source.Key != nil {
+				v.checkKeyTransportField(kf, ctx)
+			}
+		}
 		if o.Message != "" && len(o.Key) > 0 {
 			if v.irDoc.Federation == ir.FederationApollo2 {
 				if o.EntityResolver == nil {
@@ -1470,7 +1475,7 @@ func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
 func (v *mountValidator) checkKeyTransportField(keyField *ir.Field, ctx string) {
 	ks := keyField.Source.Key
 	if ks.Message == "" || ks.Number == 0 {
-		v.addError("%s: key field %q must name the proto field carrying the key for a keyObject lookup", ctx, keyField.Name)
+		v.addError("%s: key field %q must name the proto field carrying the key for a keyed type from another subgraph", ctx, keyField.Name)
 		return
 	}
 	md, ok := v.index.messages[ks.Message]
