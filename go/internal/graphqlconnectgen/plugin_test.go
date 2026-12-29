@@ -981,6 +981,25 @@ func TestGenerateScalarOptionFieldSelectionMapRejected(t *testing.T) {
 	}
 }
 
+func TestGenerateScalarOptionRootTypeNamesRejected(t *testing.T) {
+	set := compileFixtures(t)
+	for _, dialect := range []string{ir.FederationGraphQL, ir.FederationApollo2} {
+		for _, name := range []string{"Query", "Mutation", "Subscription"} {
+			t.Run(dialect+"/"+name, func(t *testing.T) {
+				parameter := "federation=" + dialect + ",scalar=int64=" + name
+				resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, parameter)
+				want := fmt.Sprintf("scalar=int64=%s: value %q for %q collides with a root operation type; use a different GraphQL scalar name", name, name, "int64")
+				if got := resp.GetError(); got != want {
+					t.Errorf("response error = %q, want %q", got, want)
+				}
+				if len(resp.GetFile()) != 0 {
+					t.Errorf("output files = %d, want 0 on option error", len(resp.GetFile()))
+				}
+			})
+		}
+	}
+}
+
 func TestGenerateArgumentErrors(t *testing.T) {
 	set := compileFixtures(t)
 	cases := []struct {

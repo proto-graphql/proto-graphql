@@ -1072,17 +1072,19 @@ Pass arguments in the plugin's `opt:` field, comma-separated.
 - `scalar=<proto type>=<GraphQL scalar>` overrides the scalar mapping for a
   proto scalar name (`int64`, `bytes`, ...) or a message full name containing a
   dot (`google.type.Date`, `example.v1.Money`). The GraphQL scalar name must be
-  a valid GraphQL name, must not start with `__`, and must not be one of the
-  federation-reserved type names (`FieldSelectionSet`, `FieldSelectionMap`,
-  `federation__FieldSet`, `link__Import`, `link__Purpose`, `_Any`, `_Entity`,
-  `_Service`). Mapping to a built-in scalar (`Int`, `Float`, `String`,
-  `Boolean`, `ID`) is allowed.
-  Mapping the same proto type to two different scalars is an error; unknown
-  proto scalar names are errors. Overriding a proto scalar does not change wrapper message fields:
-  `scalar=int64=Long` leaves `google.protobuf.Int64Value` as `Int64`, because
-  wrappers have their own message mappings. Override each wrapper type by its
-  full message name as well, for example
-  `scalar=google.protobuf.Int64Value=Long`.
+  a valid GraphQL name, must not start with `__`, and must be usable as a
+  GraphQL type name; the only exception is the built-in scalars (`Int`,
+  `Float`, `String`, `Boolean`, `ID`), which are allowed mapping targets. In
+  particular, the root operation type names (`Query`, `Mutation`,
+  `Subscription`), the federation-reserved names (`FieldSelectionSet`,
+  `FieldSelectionMap`, `federation__FieldSet`, `link__Import`, `link__Purpose`,
+  `_Any`, `_Entity`, `_Service`), and other runtime names cannot be mapping
+  targets. Mapping the same proto type to two different scalars is an error;
+  unknown proto scalar names are errors. Overriding a proto scalar does not
+  change wrapper message fields: `scalar=int64=Long` leaves
+  `google.protobuf.Int64Value` as `Int64`, because wrappers have their own
+  message mappings. Override each wrapper type by its full message name as
+  well, for example `scalar=google.protobuf.Int64Value=Long`.
 - `shareable=<fully-qualified proto message name>` marks an object type
   `@shareable` without editing the proto. The name must be a valid fully
   qualified proto name. Messages not used by the translated service are

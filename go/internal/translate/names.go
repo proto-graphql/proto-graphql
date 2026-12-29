@@ -47,13 +47,15 @@ var (
 	}()
 
 	// scalarReservedTypeNames lists type names that cannot be mapping targets
-	// of the scalar plugin argument: the federation scalar and runtime types.
-	// Built-in scalar names are allowed targets.
+	// of the scalar plugin argument. It is reservedTypeNames without the
+	// built-in scalars, which are allowed targets.
 	scalarReservedTypeNames = func() map[string]string {
-		names := map[string]string{
-			"FieldSelectionMap": "federation reserved name",
-		}
-		for name, category := range runtimeReservedTypeNames {
+		names := map[string]string{}
+		for name, category := range reservedTypeNames {
+			switch name {
+			case "Int", "Float", "String", "Boolean", "ID":
+				continue
+			}
 			names[name] = category
 		}
 		return names
