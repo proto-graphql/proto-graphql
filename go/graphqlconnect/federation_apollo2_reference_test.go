@@ -57,26 +57,26 @@ func (s *testReferenceService) snapshotCalls() referenceCallSnapshot {
 	}
 }
 
-func newArchiveGraphQLHandler(t *testing.T, svc *testArchiveService) (server *connect.Server, handler http.Handler) {
+func newArchiveGraphQLHandler(t *testing.T, svc *testArchiveService) http.Handler {
 	t.Helper()
-	server = connect.NewServer()
+	server := connect.NewServer()
 	catalogv1connect.RegisterArchiveServiceHandler(server, svc)
 	h, err := graphqlconnect.NewHandler(server, cataloggraphqlconnect.ArchiveServiceSubgraph, defaultOptions()...)
 	if err != nil {
 		t.Fatalf("NewHandler: %v", err)
 	}
-	return server, h
+	return h
 }
 
-func newReferenceGraphQLHandler(t *testing.T, svc *testReferenceService) (server *connect.Server, handler http.Handler) {
+func newReferenceGraphQLHandler(t *testing.T, svc *testReferenceService) http.Handler {
 	t.Helper()
-	server = connect.NewServer()
+	server := connect.NewServer()
 	catalogv1connect.RegisterReferenceServiceHandler(server, svc)
 	h, err := graphqlconnect.NewHandler(server, cataloggraphqlconnect.ReferenceServiceSubgraph, defaultOptions()...)
 	if err != nil {
 		t.Fatalf("NewHandler: %v", err)
 	}
-	return server, h
+	return h
 }
 
 func TestApollo2ReferenceRPCBehavior(t *testing.T) {
@@ -98,7 +98,7 @@ func TestApollo2ReferenceRPCBehavior(t *testing.T) {
 	t.Run("internal lookup reference", func(t *testing.T) {
 		t.Run("single reference", func(t *testing.T) {
 			svc := newArchive()
-			_, h := newArchiveGraphQLHandler(t, svc)
+			h := newArchiveGraphQLHandler(t, svc)
 			resp := doGraphQL(t, h, `{ archiveFolder(id: "f1") { id record { id title } } }`, nil, nil)
 			assertJSONDataOnly(t, resp, `{"archiveFolder": {"id": "f1", "record": {"id": "a1", "title": "first"}}}`)
 			assertNoErrors(t, resp)
@@ -112,7 +112,7 @@ func TestApollo2ReferenceRPCBehavior(t *testing.T) {
 			svc.folders = map[string]*catalogv1.ArchiveFolder{
 				"f1": {Id: "f1", RecordId: "a1", RequiredStatus: catalogv1.Status_STATUS_UNSPECIFIED, RequiredRecordId: "a1"},
 			}
-			_, h := newArchiveGraphQLHandler(t, svc)
+			h := newArchiveGraphQLHandler(t, svc)
 			resp := doGraphQL(t, h, `{ archiveFolder(id: "f1") { requiredStatus record { id title } } }`, nil, nil)
 			assertJSONDataOnly(t, resp, `null`)
 			if len(resp.Errors) != 1 {
@@ -144,7 +144,7 @@ func TestApollo2ReferenceRPCBehavior(t *testing.T) {
 				}
 				return &catalogv1.ListFolderNotesResponse{Notes: []string{"note-" + req.GetFolderId()}}, nil
 			}
-			_, h := newArchiveGraphQLHandler(t, svc)
+			h := newArchiveGraphQLHandler(t, svc)
 			resp := doGraphQL(t, h, `{ archiveFolder(id: "f1") { notes record { id title } } }`, nil, nil)
 			assertJSONDataOnly(t, resp, `{"archiveFolder": {"notes": ["note-f1"], "record": {"id": "a1", "title": "first"}}}`)
 			assertNoErrors(t, resp)
@@ -161,7 +161,7 @@ func TestApollo2ReferenceRPCBehavior(t *testing.T) {
 			svc.listFolderNotesFunc = func(context.Context, *catalogv1.ListFolderNotesRequest) (*catalogv1.ListFolderNotesResponse, error) {
 				return nil, connect.NewError(connect.CodeUnavailable, "notes down")
 			}
-			_, h := newArchiveGraphQLHandler(t, svc)
+			h := newArchiveGraphQLHandler(t, svc)
 			resp := doGraphQL(t, h, `{ archiveFolder(id: "f1") { notes requiredRecord { id } } }`, nil, nil)
 			assertJSONDataOnly(t, resp, `null`)
 			if len(resp.Errors) != 1 {
@@ -185,7 +185,7 @@ func TestApollo2ReferenceRPCBehavior(t *testing.T) {
 	t.Run("public lookup reference", func(t *testing.T) {
 		t.Run("single reference", func(t *testing.T) {
 			svc := newReference()
-			_, h := newReferenceGraphQLHandler(t, svc)
+			h := newReferenceGraphQLHandler(t, svc)
 			resp := doGraphQL(t, h, `{ note(id: "n1") { id author { id name } } }`, nil, nil)
 			assertJSONDataOnly(t, resp, `{"note": {"id": "n1", "author": {"id": "a1", "name": "Ada"}}}`)
 			assertNoErrors(t, resp)
@@ -206,7 +206,7 @@ func TestApollo2ReferenceRPCBehavior(t *testing.T) {
 					RequiredAuthorId: "a1",
 				},
 			}
-			_, h := newReferenceGraphQLHandler(t, svc)
+			h := newReferenceGraphQLHandler(t, svc)
 			resp := doGraphQL(t, h, `{ note(id: "n1") { requiredStatus author { id name } } }`, nil, nil)
 			assertJSONDataOnly(t, resp, `null`)
 			if len(resp.Errors) != 1 {
@@ -238,7 +238,7 @@ func TestApollo2ReferenceRPCBehavior(t *testing.T) {
 				}
 				return &catalogv1.ListNoteTagsResponse{Tags: []string{"tag-" + req.GetNoteId()}}, nil
 			}
-			_, h := newReferenceGraphQLHandler(t, svc)
+			h := newReferenceGraphQLHandler(t, svc)
 			resp := doGraphQL(t, h, `{ note(id: "n1") { tags author { id name } } }`, nil, nil)
 			assertJSONDataOnly(t, resp, `{"note": {"tags": ["tag-n1"], "author": {"id": "a1", "name": "Ada"}}}`)
 			assertNoErrors(t, resp)
@@ -255,7 +255,7 @@ func TestApollo2ReferenceRPCBehavior(t *testing.T) {
 			svc.listNoteTagsFunc = func(context.Context, *catalogv1.ListNoteTagsRequest) (*catalogv1.ListNoteTagsResponse, error) {
 				return nil, connect.NewError(connect.CodeUnavailable, "tags down")
 			}
-			_, h := newReferenceGraphQLHandler(t, svc)
+			h := newReferenceGraphQLHandler(t, svc)
 			resp := doGraphQL(t, h, `{ note(id: "n1") { tags requiredAuthor { id name } } }`, nil, nil)
 			assertJSONDataOnly(t, resp, `null`)
 			if len(resp.Errors) != 1 {
