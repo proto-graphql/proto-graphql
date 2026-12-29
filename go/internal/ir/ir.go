@@ -11,18 +11,32 @@ import (
 )
 
 // Version is the IR format version. The runtime rejects any other value.
-const Version = 2
+const Version = 3
+
+// Federation dialects select the subgraph protocol the IR describes.
+const (
+	// FederationGraphQL is the GraphQL Federation specification dialect.
+	FederationGraphQL = "graphql"
+	// FederationApollo2 is the Apollo Federation 2 subgraph protocol dialect.
+	FederationApollo2 = "apollo2"
+)
+
+// ValidFederation reports whether s names a supported federation dialect.
+func ValidFederation(s string) bool {
+	return s == FederationGraphQL || s == FederationApollo2
+}
 
 type Subgraph struct {
-	Version  int       `json:"version"`
-	Service  string    `json:"service"`            // proto full name of the service
-	Query    []*Field  `json:"query,omitempty"`    // fields of Query
-	Mutation []*Field  `json:"mutation,omitempty"` // fields of Mutation
-	Objects  []*Object `json:"objects,omitempty"`
-	Inputs   []*Input  `json:"inputs,omitempty"`
-	Enums    []*Enum   `json:"enums,omitempty"`
-	Unions   []*Union  `json:"unions,omitempty"`
-	Scalars  []string  `json:"scalars,omitempty"` // custom scalars in use
+	Version    int       `json:"version"`
+	Service    string    `json:"service"`            // proto full name of the service
+	Federation string    `json:"federation"`         // "graphql" or "apollo2"
+	Query      []*Field  `json:"query,omitempty"`    // fields of Query
+	Mutation   []*Field  `json:"mutation,omitempty"` // fields of Mutation
+	Objects    []*Object `json:"objects,omitempty"`
+	Inputs     []*Input  `json:"inputs,omitempty"`
+	Enums      []*Enum   `json:"enums,omitempty"`
+	Unions     []*Union  `json:"unions,omitempty"`
+	Scalars    []string  `json:"scalars,omitempty"` // custom scalars in use
 }
 
 type Object struct {
@@ -35,6 +49,15 @@ type Object struct {
 	// It is empty when this service has no lookup field for the entity.
 	Lookup    string `json:"lookup,omitempty"`
 	Shareable bool   `json:"shareable,omitempty"`
+	// Resolvable marks a keyed type that _entities resolves in the apollo2
+	// dialect. It is set for entities of this service and for types from
+	// another subgraph extended with fields; reference-only types leave it
+	// unset and are printed with `resolvable: false`.
+	Resolvable bool `json:"resolvable,omitempty"`
+	// EntityResolver describes how _entities resolves an entity of this
+	// service from a representation key in the apollo2 dialect. It is nil for
+	// types defined by another subgraph.
+	EntityResolver *EntityResolver `json:"entityResolver,omitempty"`
 }
 
 type Field struct {
@@ -43,11 +66,13 @@ type Field struct {
 	DeprecationReason string      `json:"deprecationReason,omitempty"`
 	Type              TypeRef     `json:"type"`
 	Args              []*Argument `json:"args,omitempty"`
-	// Lookup marks a lookup field of the entity it returns and is printed as
-	// `@lookup`.
+	// Lookup marks a Query field that looks up the entity it returns. The
+	// graphql dialect prints `@lookup`; the apollo2 dialect prints an ordinary
+	// Query field and resolves the entity through Object.EntityResolver.
 	Lookup bool `json:"lookup,omitempty"`
-	// Internal marks a lookup field that is hidden from the composite schema
-	// and is printed as `@internal`.
+	// Internal marks a lookup field that is hidden from the composite schema.
+	// The graphql dialect prints `@internal`; the apollo2 dialect omits the
+	// field from Query and resolves the entity only through _entities.
 	Internal bool        `json:"internal,omitempty"`
 	Source   FieldSource `json:"source"`
 }
@@ -130,6 +155,22 @@ type RPCSource struct {
 type Binding struct {
 	RequestField int32  `json:"requestField"` // proto field number on the request
 	ParentField  string `json:"parentField"`  // GraphQL field name on the parent type
+}
+
+// EntityResolver describes the RPC that resolves an entity of this service in
+// the apollo2 dialect. Either Batch is set for a BatchGet-form lookup, or
+// KeyField and ResponseField describe a Get-form lookup.
+type EntityResolver struct {
+	Procedure string `json:"procedure"` // "/pkg.Service/Method"
+	// KeyField is the proto field number on the request that receives the key
+	// for a Get-form lookup. It is unused when Batch is set.
+	KeyField int32 `json:"keyField,omitempty"`
+	// ResponseField is the proto field number carrying the entity on the
+	// response for a Get-form lookup; 0 means the whole response is the
+	// entity. It is unused when Batch is set.
+	ResponseField int32 `json:"responseField,omitempty"`
+	// Batch is set for a BatchGet-form lookup.
+	Batch *Batch `json:"batch,omitempty"`
 }
 
 type Batch struct {

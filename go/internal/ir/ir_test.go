@@ -15,8 +15,9 @@ import (
 func fullSubgraph() *ir.Subgraph {
 	unspecified := int32(0)
 	return &ir.Subgraph{
-		Version: ir.Version,
-		Service: "reviews.v1.ReviewService",
+		Version:    ir.Version,
+		Service:    "reviews.v1.ReviewService",
+		Federation: ir.FederationGraphQL,
 		Query: []*ir.Field{
 			{
 				Name: "review",
@@ -284,10 +285,10 @@ func TestEncodeKeyOrderAndIndent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Encode() error = %v", err)
 	}
-	if !strings.HasPrefix(encoded, "{\n  \"version\": 2,\n  \"service\": ") {
+	if !strings.HasPrefix(encoded, "{\n  \"version\": 3,\n  \"service\": ") {
 		t.Errorf("Encode() did not start with indented version and service keys:\n%s", encoded)
 	}
-	keys := []string{`"version"`, `"service"`, `"query"`, `"mutation"`, `"objects"`, `"inputs"`, `"enums"`, `"unions"`, `"scalars"`}
+	keys := []string{`"version"`, `"service"`, `"federation"`, `"query"`, `"mutation"`, `"objects"`, `"inputs"`, `"enums"`, `"unions"`, `"scalars"`}
 	last := -1
 	for _, key := range keys {
 		idx := strings.Index(encoded, key)
@@ -327,7 +328,8 @@ func TestDecodeRejectsUnknownNestedField(t *testing.T) {
 	t.Parallel()
 
 	data := `{
-  "version": 2,
+  "version": 3,
+  "federation": "graphql",
   "service": "reviews.v1.ReviewService",
   "objects": [
     {"name": "Review", "unexpected": true}
@@ -352,7 +354,7 @@ func TestDecodeRejectsVersionMismatch(t *testing.T) {
 func TestDecodeReportsVersionBeforeUnknownField(t *testing.T) {
 	t.Parallel()
 
-	data := `{"version": 3, "service": "reviews.v1.ReviewService", "futureField": true}`
+	data := `{"version": 4, "service": "reviews.v1.ReviewService", "futureField": true}`
 	_, err := ir.Decode(data)
 	if err == nil {
 		t.Fatal("Decode() error = nil, want a version error")
@@ -365,7 +367,7 @@ func TestDecodeReportsVersionBeforeUnknownField(t *testing.T) {
 func TestDecodeRejectsTrailingData(t *testing.T) {
 	t.Parallel()
 
-	data := `{"version": 2, "service": "reviews.v1.ReviewService"} {"version": 2}`
+	data := `{"version": 3, "service": "reviews.v1.ReviewService"} {"version": 3}`
 	if _, err := ir.Decode(data); err == nil {
 		t.Fatal("Decode() error = nil, want an error for trailing data")
 	}
@@ -375,8 +377,9 @@ func TestOneOfInputRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	want := &ir.Subgraph{
-		Version: ir.Version,
-		Service: "example.v1.ExampleService",
+		Version:    ir.Version,
+		Service:    "example.v1.ExampleService",
+		Federation: ir.FederationGraphQL,
 		Query: []*ir.Field{{
 			Name: "search",
 			Type: ir.TypeRef{Name: "Result", Kind: ir.KindObject, Nullable: true},
