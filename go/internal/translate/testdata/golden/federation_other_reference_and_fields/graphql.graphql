@@ -1,0 +1,17 @@
+type Query {
+  bothReview(id: ID!): BothReview
+  bothUserById(id: ID!): BothUser @lookup @internal
+}
+
+"""A type from another subgraph that is both referenced and extended."""
+type BothReview {
+  id: ID!
+  body: String!
+  userId: String!
+  author: BothUser
+}
+
+type BothUser @key(fields: "id") {
+  id: ID!
+  reviews: [BothReview!]
+}

@@ -1,0 +1,14 @@
+type Query {
+  externalReview(id: ID!): ExternalReview
+}
+
+"""Reference to a type from another subgraph."""
+type ExternalReview {
+  id: ID!
+  author: ExternalUser
+  body: String!
+}
+
+type ExternalUser @key(fields: "id") {
+  id: ID!
+}

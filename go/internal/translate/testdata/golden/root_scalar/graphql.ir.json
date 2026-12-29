@@ -1,0 +1,9 @@
+{
+  "version": 3,
+  "service": "",
+  "federation": "graphql",
+  "scalars": [
+    "Date",
+    "DateTime"
+  ]
+}

@@ -1,0 +1,8 @@
+type Query {
+  ping: Boolean!
+}
+
+type IDItem {
+  id: String!
+  self: IDItem
+}

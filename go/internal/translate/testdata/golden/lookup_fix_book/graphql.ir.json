@@ -1,0 +1,126 @@
+{
+  "version": 3,
+  "service": "translate.testdata.lookupfixes.LookupResponseMessageNotEntityService",
+  "federation": "graphql",
+  "query": [
+    {
+      "name": "bookAuthor",
+      "type": {
+        "name": "Item",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookupfixes.LookupResponseMessageNotEntityService/GetItem"
+        }
+      }
+    },
+    {
+      "name": "book",
+      "type": {
+        "name": "Book",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookupfixes.LookupResponseMessageNotEntityService/Get"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Book",
+      "message": "translate.testdata.lookupfixes.Book",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "author",
+          "type": {
+            "name": "Item",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "book"
+    },
+    {
+      "name": "Item",
+      "message": "translate.testdata.lookupfixes.Item",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "bookAuthor"
+    }
+  ]
+}

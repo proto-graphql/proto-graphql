@@ -1,0 +1,14 @@
+type Query {
+  note(id: ID!): Note
+}
+
+"""Reference nullability."""
+type Note {
+  id: ID!
+  author: NoteUser!
+  reviewer: NoteUser
+}
+
+type NoteUser @key(fields: "id") {
+  id: ID!
+}

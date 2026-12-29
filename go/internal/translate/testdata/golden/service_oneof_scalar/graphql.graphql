@@ -1,0 +1,13 @@
+type Query {
+  reviewByOneof(pick: OneofScalarRequestPickInput): Review
+}
+
+type Review {
+  id: String!
+  body: String!
+}
+
+input OneofScalarRequestPickInput @oneOf {
+  text: String
+  count: Int
+}

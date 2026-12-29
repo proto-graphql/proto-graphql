@@ -1,0 +1,21 @@
+type User {
+  """Required."""
+  id: ID!
+  numericId: ID!
+  ids: [ID!]!
+  unchanged: String!
+  """Required."""
+  msgId: ID!
+  nullableId: ID
+}
+
+input UserInput {
+  """Required."""
+  id: ID!
+  numericId: ID!
+  ids: [ID!]!
+  unchanged: String!
+  """Required."""
+  msgId: ID!
+  nullableId: ID
+}

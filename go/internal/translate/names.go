@@ -12,8 +12,9 @@ var (
 	graphQLNamePattern = regexp.MustCompile(`^[_A-Za-z][_0-9A-Za-z]*$`)
 
 	// runtimeReservedTypeNames lists the type names the runtime defines
-	// internally for the federation schema, with the category used in collision
-	// errors. They cannot be used for generated types or scalar mappings.
+	// internally for the GraphQL Federation and Apollo Federation 2 schemas,
+	// with the category used in collision errors. They cannot be used for
+	// generated types or scalar mappings.
 	runtimeReservedTypeNames = map[string]string{
 		"FieldSelectionSet":    "federation reserved name",
 		"_Any":                 "name used by the runtime",
@@ -60,7 +61,9 @@ var (
 		return names
 	}()
 
-	// reservedQueryFields lists Query field names defined by the runtime.
+	// reservedQueryFields lists Query field names defined by the runtime. They
+	// are reserved in both dialects so translation results stay identical
+	// across dialects.
 	reservedQueryFields = map[string]bool{
 		"_service":  true,
 		"_entities": true,
@@ -68,7 +71,7 @@ var (
 )
 
 // RuntimeReservedTypeNames returns the sorted type names defined by the
-// runtime schema.
+// runtime schema for either federation dialect.
 func RuntimeReservedTypeNames() []string {
 	names := make([]string, 0, len(runtimeReservedTypeNames))
 	for name := range runtimeReservedTypeNames {

@@ -1,0 +1,361 @@
+{
+  "version": 3,
+  "service": "",
+  "federation": "graphql",
+  "objects": [
+    {
+      "name": "A",
+      "message": "translate.testdata.oneof.A",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "B",
+      "message": "translate.testdata.oneof.B",
+      "fields": [
+        {
+          "name": "imageUrl",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Parent",
+      "message": "translate.testdata.oneof.Parent",
+      "fields": [
+        {
+          "name": "normal",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "opt",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 6
+            }
+          }
+        },
+        {
+          "name": "requiredOneof",
+          "description": "Required. disallow not_set.",
+          "type": {
+            "name": "ParentRequiredOneof",
+            "kind": "union"
+          },
+          "source": {
+            "oneof": {
+              "name": "required_oneof"
+            }
+          }
+        },
+        {
+          "name": "optionalOneof",
+          "type": {
+            "name": "ParentOptionalOneof",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "optional_oneof"
+            }
+          }
+        },
+        {
+          "name": "option_2",
+          "type": {
+            "name": "ParentOption_2",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "option_2"
+            }
+          }
+        },
+        {
+          "name": "line_1Text",
+          "type": {
+            "name": "ParentLine_1Text",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "line_1_text"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "AInput",
+      "message": "translate.testdata.oneof.A",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "BInput",
+      "message": "translate.testdata.oneof.B",
+      "fields": [
+        {
+          "name": "imageUrl",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "ParentInput",
+      "message": "translate.testdata.oneof.Parent",
+      "fields": [
+        {
+          "name": "normal",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "opt",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 6
+        },
+        {
+          "name": "requiredOneof",
+          "description": "Required. disallow not_set.",
+          "type": {
+            "name": "ParentRequiredOneofInput",
+            "kind": "input"
+          },
+          "number": 0,
+          "oneof": "required_oneof"
+        },
+        {
+          "name": "optionalOneof",
+          "type": {
+            "name": "ParentOptionalOneofInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "optional_oneof"
+        },
+        {
+          "name": "option_2",
+          "type": {
+            "name": "ParentOption_2Input",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "option_2"
+        },
+        {
+          "name": "line_1Text",
+          "type": {
+            "name": "ParentLine_1TextInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "line_1_text"
+        }
+      ]
+    },
+    {
+      "name": "ParentLine_1TextInput",
+      "message": "translate.testdata.oneof.Parent",
+      "oneOf": true,
+      "oneof": "line_1_text",
+      "fields": [
+        {
+          "name": "numberedMember",
+          "type": {
+            "name": "BInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 8
+        }
+      ]
+    },
+    {
+      "name": "ParentOption_2Input",
+      "message": "translate.testdata.oneof.Parent",
+      "oneOf": true,
+      "oneof": "option_2",
+      "fields": [
+        {
+          "name": "numberedOption",
+          "type": {
+            "name": "AInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 7
+        }
+      ]
+    },
+    {
+      "name": "ParentOptionalOneofInput",
+      "message": "translate.testdata.oneof.Parent",
+      "oneOf": true,
+      "oneof": "optional_oneof",
+      "fields": [
+        {
+          "name": "c",
+          "type": {
+            "name": "AInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 4
+        },
+        {
+          "name": "d",
+          "type": {
+            "name": "BInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 5
+        }
+      ]
+    },
+    {
+      "name": "ParentRequiredOneofInput",
+      "description": "Required. disallow not_set.",
+      "message": "translate.testdata.oneof.Parent",
+      "oneOf": true,
+      "oneof": "required_oneof",
+      "fields": [
+        {
+          "name": "a",
+          "type": {
+            "name": "AInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "b",
+          "type": {
+            "name": "BInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 3
+        }
+      ]
+    }
+  ],
+  "unions": [
+    {
+      "name": "ParentLine_1Text",
+      "message": "translate.testdata.oneof.Parent",
+      "oneof": "line_1_text",
+      "members": [
+        {
+          "type": "B",
+          "number": 8
+        }
+      ]
+    },
+    {
+      "name": "ParentOption_2",
+      "message": "translate.testdata.oneof.Parent",
+      "oneof": "option_2",
+      "members": [
+        {
+          "type": "A",
+          "number": 7
+        }
+      ]
+    },
+    {
+      "name": "ParentOptionalOneof",
+      "message": "translate.testdata.oneof.Parent",
+      "oneof": "optional_oneof",
+      "members": [
+        {
+          "type": "A",
+          "number": 4
+        },
+        {
+          "type": "B",
+          "number": 5
+        }
+      ]
+    },
+    {
+      "name": "ParentRequiredOneof",
+      "description": "Required. disallow not_set.",
+      "message": "translate.testdata.oneof.Parent",
+      "oneof": "required_oneof",
+      "members": [
+        {
+          "type": "A",
+          "number": 2
+        },
+        {
+          "type": "B",
+          "number": 3
+        }
+      ]
+    }
+  ]
+}

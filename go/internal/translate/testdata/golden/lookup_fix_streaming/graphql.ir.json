@@ -1,0 +1,20 @@
+{
+  "version": 3,
+  "service": "translate.testdata.lookupfixes.FixedStreamingService",
+  "federation": "graphql",
+  "query": [
+    {
+      "name": "ping",
+      "type": {
+        "name": "Boolean",
+        "kind": "scalar"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookupfixes.FixedStreamingService/Ping",
+          "returnsTrue": true
+        }
+      }
+    }
+  ]
+}

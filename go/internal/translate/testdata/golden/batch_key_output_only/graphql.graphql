@@ -1,0 +1,7 @@
+type Query {
+  resolve(id: ID!): BatchItem @lookup
+}
+
+type BatchItem @key(fields: "id") {
+  id: ID!
+}

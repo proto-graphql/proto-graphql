@@ -1,0 +1,59 @@
+{
+  "version": 3,
+  "service": "translate.testdata.batchfields.BatchKeyOutputOnlyService",
+  "federation": "graphql",
+  "query": [
+    {
+      "name": "resolve",
+      "type": {
+        "name": "BatchItem",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.batchfields.BatchKeyOutputOnlyService/Resolve",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "BatchItem",
+      "message": "translate.testdata.batchfields.BatchItem",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "resolve"
+    }
+  ]
+}

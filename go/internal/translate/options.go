@@ -16,7 +16,8 @@ import (
 // Options are the plugin parameters that affect type translation.
 type Options struct {
 	// Federation selects the subgraph protocol: "apollo2" for the Apollo
-	// Federation 2 subgraph protocol. It is required.
+	// Federation 2 subgraph protocol or "graphql" for the experimental GraphQL
+	// Federation specification (a draft). It is required.
 	Federation string
 	// Scalars overrides the scalar mapping. Keys are proto scalar type names
 	// ("int64", ...) or message full names ("google.type.Date", ...); values are
@@ -88,17 +89,17 @@ func ValidateOptions(opts Options) []OptionError {
 		}
 	}
 	switch opts.Federation {
-	case ir.FederationApollo2:
+	case ir.FederationGraphQL, ir.FederationApollo2:
 	case "":
 		problems = append(problems, OptionError{
 			Option: "federation",
-			Reason: "federation is required; set federation=apollo2 for the Apollo Federation 2 subgraph protocol",
+			Reason: "federation is required; set federation=apollo2 for the Apollo Federation 2 subgraph protocol or federation=graphql for the GraphQL Federation specification (experimental)",
 		})
 	default:
 		problems = append(problems, OptionError{
 			Option: "federation",
 			Value:  opts.Federation,
-			Reason: fmt.Sprintf("unknown federation dialect %q; set federation=apollo2 for the Apollo Federation 2 subgraph protocol", opts.Federation),
+			Reason: fmt.Sprintf("unknown federation dialect %q; set federation=apollo2 for the Apollo Federation 2 subgraph protocol or federation=graphql for the GraphQL Federation specification (experimental)", opts.Federation),
 		})
 	}
 	shareable := append([]string(nil), opts.Shareable...)

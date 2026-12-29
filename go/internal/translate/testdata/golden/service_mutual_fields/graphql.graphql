@@ -1,0 +1,13 @@
+type Query {
+  ping: Boolean!
+}
+
+type Alpha {
+  id: String!
+  beta: Beta
+}
+
+type Beta {
+  id: String!
+  alpha: Alpha
+}

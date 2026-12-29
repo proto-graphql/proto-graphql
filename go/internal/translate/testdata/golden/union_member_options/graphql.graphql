@@ -1,0 +1,13 @@
+type UnionMemberA {
+  a: String!
+}
+
+type UnionMemberB {
+  b: String!
+}
+
+type UnionMemberRoot {
+  choice: UnionMemberRootChoice
+}
+
+union UnionMemberRootChoice = UnionMemberA | UnionMemberB

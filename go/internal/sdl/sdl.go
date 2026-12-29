@@ -10,19 +10,23 @@ import (
 )
 
 // Print returns the GraphQL SDL for the subgraph schema described by s.
-// The federation directive definitions are not printed; the composition tool
-// provides them. The SDL starts with the federation @link declaration.
+// The federation directive definitions and the FieldSelectionSet scalar are
+// not printed; the composition tool provides them. In the apollo2 dialect the
+// SDL starts with the federation @link declaration.
 func Print(s *ir.Subgraph) string {
+	apollo2 := s.Federation == ir.FederationApollo2
 	var defs []string
-	defs = append(defs, federationLink(s))
+	if apollo2 {
+		defs = append(defs, federationLink(s))
+	}
 	if len(s.Query) > 0 {
-		defs = append(defs, printRootType("Query", s.Query))
+		defs = append(defs, printRootType("Query", s.Query, apollo2))
 	}
 	if len(s.Mutation) > 0 {
-		defs = append(defs, printRootType("Mutation", s.Mutation))
+		defs = append(defs, printRootType("Mutation", s.Mutation, apollo2))
 	}
 	for _, o := range s.Objects {
-		defs = append(defs, printObject(o))
+		defs = append(defs, printObject(o, apollo2))
 	}
 	for _, in := range s.Inputs {
 		defs = append(defs, printInput(in))
@@ -65,15 +69,15 @@ func federationLink(s *ir.Subgraph) string {
 	return link + ")"
 }
 
-func printRootType(name string, fields []*ir.Field) string {
+func printRootType(name string, fields []*ir.Field, apollo2 bool) string {
 	var b strings.Builder
 	b.WriteString("type ")
 	b.WriteString(name)
-	writeBlock(&b, fields, "  ")
+	writeBlock(&b, fields, "  ", apollo2)
 	return b.String()
 }
 
-func printObject(o *ir.Object) string {
+func printObject(o *ir.Object, apollo2 bool) string {
 	var b strings.Builder
 	writeDescription(&b, o.Description, "")
 	b.WriteString("type ")
@@ -81,7 +85,7 @@ func printObject(o *ir.Object) string {
 	if len(o.Key) > 0 {
 		b.WriteString(" @key(fields: ")
 		b.WriteString(quote(strings.Join(o.Key, " ")))
-		if !o.Resolvable {
+		if apollo2 && !o.Resolvable {
 			b.WriteString(", resolvable: false")
 		}
 		b.WriteByte(')')
@@ -89,7 +93,7 @@ func printObject(o *ir.Object) string {
 	if o.Shareable {
 		b.WriteString(" @shareable")
 	}
-	writeBlock(&b, o.Fields, "  ")
+	writeBlock(&b, o.Fields, "  ", apollo2)
 	return b.String()
 }
 
@@ -153,7 +157,7 @@ func printUnion(u *ir.Union) string {
 	return b.String()
 }
 
-func writeBlock(b *strings.Builder, fields []*ir.Field, indent string) {
+func writeBlock(b *strings.Builder, fields []*ir.Field, indent string, apollo2 bool) {
 	if len(fields) == 0 {
 		b.WriteString(" {\n}")
 		return
@@ -161,13 +165,13 @@ func writeBlock(b *strings.Builder, fields []*ir.Field, indent string) {
 	b.WriteString(" {\n")
 	for _, f := range fields {
 		writeDescription(b, f.Description, indent)
-		writeField(b, f, indent)
+		writeField(b, f, apollo2, indent)
 		b.WriteByte('\n')
 	}
 	b.WriteByte('}')
 }
 
-func writeField(b *strings.Builder, f *ir.Field, indent string) {
+func writeField(b *strings.Builder, f *ir.Field, apollo2 bool, indent string) {
 	b.WriteString(indent)
 	b.WriteString(f.Name)
 	if len(f.Args) > 0 {
@@ -195,6 +199,14 @@ func writeField(b *strings.Builder, f *ir.Field, indent string) {
 	}
 	b.WriteString(": ")
 	b.WriteString(typeRef(f.Type))
+	if !apollo2 {
+		if f.Lookup {
+			b.WriteString(" @lookup")
+		}
+		if f.Internal {
+			b.WriteString(" @internal")
+		}
+	}
 	writeDeprecated(b, f.DeprecationReason)
 }
 

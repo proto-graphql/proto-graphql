@@ -1,0 +1,15 @@
+type Query {
+  groupParentUserById(id: String!): GroupParentUser @lookup @internal
+}
+
+"""Field added to a type from another subgraph with a grouped batch RPC."""
+type GroupParentReview {
+  id: ID!
+  userId: String!
+  body: String!
+}
+
+type GroupParentUser @key(fields: "id") {
+  id: String!
+  reviews: [GroupParentReview!]!
+}

@@ -1,0 +1,11 @@
+type Root {
+  inputPrice: Money
+  kept: String!
+}
+
+input RootInput {
+  inputPrice: Money
+  kept: String!
+}
+
+scalar Money

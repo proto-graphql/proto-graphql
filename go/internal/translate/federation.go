@@ -491,7 +491,9 @@ func (t *Translator) finalizeOtherObjects() {
 		}
 		ot.obj.Key = []string{keyName}
 		ot.obj.Shareable = false
-		ot.obj.Resolvable = ot.extended
+		if t.apollo2Dialect() {
+			ot.obj.Resolvable = ot.extended
+		}
 		ot.obj.Fields = []*ir.Field{{
 			Name:   keyName,
 			Type:   ir.TypeRef{Name: keyType.Name, Kind: keyType.Kind},
@@ -784,10 +786,8 @@ func lookupFieldName(typeName, keyName string) string {
 	return strings.ToLower(typeName[:1]) + typeName[1:] + "By" + strings.ToUpper(keyName[:1]) + keyName[1:]
 }
 
-// addAutoLookups validates the automatic lookup name of each type from another
-// subgraph that this service adds fields to. The automatic lookup is not
-// emitted as a Query field; it is recorded so the Query-presence check counts
-// it as a Query field and is removed before the IR is built.
+// addAutoLookups appends the automatic internal lookup of each type from
+// another subgraph that this service adds fields to.
 func (t *Translator) addAutoLookups() {
 	names := make([]string, 0, len(t.otherObjects))
 	for name := range t.otherObjects {
@@ -816,7 +816,8 @@ func (t *Translator) addAutoLookups() {
 			continue
 		}
 		autoByField[fieldName] = obj.Name
-		field := &ir.Field{
+		obj.Lookup = fieldName
+		t.queryFields = append(t.queryFields, &ir.Field{
 			Name: fieldName,
 			Type: ir.TypeRef{
 				Name:     obj.Name,
@@ -830,15 +831,19 @@ func (t *Translator) addAutoLookups() {
 					Kind: keyField.Type.Kind,
 				},
 			}},
-			Lookup: true,
-		}
-		t.queryFields = append(t.queryFields, field)
-		t.hiddenQueryFields[field] = true
+			Lookup:   true,
+			Internal: true,
+			Source:   ir.FieldSource{KeyObject: &ir.KeyObjectSource{Key: keyName}},
+		})
 	}
 }
 
-// setEntityResolver records the lookup RPC of an entity so _entities can
-// resolve the entity without a Query lookup field.
+func (t *Translator) apollo2Dialect() bool {
+	return t.federation == ir.FederationApollo2
+}
+
+// setEntityResolver records the lookup RPC of an entity for the apollo2
+// dialect so _entities can resolve the entity without a Query lookup field.
 func (t *Translator) setEntityResolver(j *resolverJob) {
 	if j.lookupTarget == nil {
 		return
@@ -864,18 +869,36 @@ func (t *Translator) setEntityResolver(j *resolverJob) {
 	j.lookupTarget.obj.EntityResolver = er
 }
 
-// applyFederationDialect removes hidden lookup fields from Query and marks the
-// entities of this service after all checks have run.
+// applyFederationDialect shapes the IR for the apollo2 dialect after all
+// checks have run. Validation stays identical across dialects; only the Query
+// field list and the entity resolution metadata differ.
 func (t *Translator) applyFederationDialect() {
+	if !t.apollo2Dialect() {
+		return
+	}
 	t.sawQueryFields = len(t.queryFields) > 0
+	internalLookups := map[string]bool{}
+	for _, f := range t.queryFields {
+		if f.Internal {
+			internalLookups[f.Name] = true
+		}
+	}
 	for _, obj := range t.objects {
 		if len(obj.Key) > 0 && obj.Message != "" {
 			obj.Resolvable = true
 		}
+		if obj.Lookup != "" && internalLookups[obj.Lookup] {
+			obj.Lookup = ""
+		}
+	}
+	for _, ot := range t.otherObjects {
+		if ot.obj != nil && ot.extended {
+			ot.obj.Lookup = ""
+		}
 	}
 	kept := t.queryFields[:0]
 	for _, f := range t.queryFields {
-		if t.hiddenQueryFields[f] {
+		if f.Lookup && (f.Internal || f.Source.KeyObject != nil) {
 			continue
 		}
 		kept = append(kept, f)

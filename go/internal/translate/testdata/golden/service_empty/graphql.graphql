@@ -1,0 +1,8 @@
+type Query {
+  ping: Boolean!
+  clear(reason: String!): Boolean!
+}
+
+type Mutation {
+  reset: Boolean!
+}

@@ -1,0 +1,21 @@
+type Parent {
+  child: ParentChild
+}
+
+type ParentChild {
+  body: String!
+  e: ParentChildChildEnum
+}
+
+input ParentChildInput {
+  body: String!
+  e: ParentChildChildEnum
+}
+
+input ParentInput {
+  child: ParentChildInput
+}
+
+enum ParentChildChildEnum {
+  A
+}

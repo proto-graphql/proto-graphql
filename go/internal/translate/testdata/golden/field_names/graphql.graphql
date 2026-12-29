@@ -1,0 +1,38 @@
+type Choice {
+  body: String!
+}
+
+type Fields {
+  plainName: String!
+  alreadyCamel: String!
+  renamedField: String!
+  explicitJSON: String!
+  choiceOne: FieldsChoiceOne
+}
+
+type Other {
+  count: Int!
+}
+
+input ChoiceInput {
+  body: String!
+}
+
+input FieldsChoiceOneInput @oneOf {
+  a: ChoiceInput
+  b: OtherInput
+}
+
+input FieldsInput {
+  plainName: String!
+  alreadyCamel: String!
+  renamedField: String!
+  explicitJSON: String!
+  choiceOne: FieldsChoiceOneInput
+}
+
+input OtherInput {
+  count: Int!
+}
+
+union FieldsChoiceOne = Choice | Other

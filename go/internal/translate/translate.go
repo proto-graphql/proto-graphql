@@ -92,11 +92,10 @@ type Translator struct {
 	otherObjects       map[string]*otherSubgraphObject
 	otherFinalized     bool
 
-	lookupClaimed     map[string]bool
-	lookupDecls       map[string][]string
-	graphqlOptions    bool
-	queryOrigins      map[string]string
-	hiddenQueryFields map[*ir.Field]bool
+	lookupClaimed  map[string]bool
+	lookupDecls    map[string][]string
+	graphqlOptions bool
+	queryOrigins   map[string]string
 }
 
 // New creates a Translator with the given options.
@@ -129,14 +128,13 @@ func New(opts Options) *Translator {
 		messageDescs:       map[string]protoreflect.MessageDescriptor{},
 		inputFieldProtos:   map[string]map[string]string{},
 
-		shareableOptions:  map[string]bool{},
-		entityKeys:        map[string]*entityKeyInfo{},
-		references:        map[string]*referenceInfo{},
-		otherObjects:      map[string]*otherSubgraphObject{},
-		lookupClaimed:     map[string]bool{},
-		lookupDecls:       map[string][]string{},
-		queryOrigins:      map[string]string{},
-		hiddenQueryFields: map[*ir.Field]bool{},
+		shareableOptions: map[string]bool{},
+		entityKeys:       map[string]*entityKeyInfo{},
+		references:       map[string]*referenceInfo{},
+		otherObjects:     map[string]*otherSubgraphObject{},
+		lookupClaimed:    map[string]bool{},
+		lookupDecls:      map[string][]string{},
+		queryOrigins:     map[string]string{},
 	}
 	t.validateOptions(opts)
 	return t

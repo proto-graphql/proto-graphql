@@ -1,0 +1,38 @@
+type Query {
+  """Searches reviews."""
+  searchReviews(
+    """Text to search for."""
+    query: String!
+    limit: Int
+    role: Role
+    address: AddressInput
+    contact: SearchReviewsRequestContactInput
+  ): [Review!]
+}
+
+type Review {
+  id: String!
+  body: String!
+}
+
+input AddressInput {
+  city: String!
+}
+
+input EmailInput {
+  address: String!
+}
+
+input PhoneInput {
+  number: String!
+}
+
+input SearchReviewsRequestContactInput @oneOf {
+  email: EmailInput
+  phone: PhoneInput
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}

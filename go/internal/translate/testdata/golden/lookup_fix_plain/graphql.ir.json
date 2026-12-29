@@ -1,0 +1,39 @@
+{
+  "version": 3,
+  "service": "translate.testdata.lookupfixes.FixedPlainQueryService",
+  "federation": "graphql",
+  "query": [
+    {
+      "name": "plain",
+      "type": {
+        "name": "Plain",
+        "kind": "object"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookupfixes.FixedPlainQueryService/Get"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Plain",
+      "message": "translate.testdata.lookupfixes.Plain",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+type Query {
+  get(inputPrice: Money, kept: String!): PriceResponse!
+}
+
+type Mutation {
+  create(input: PriceRequestInput!): PriceResponse!
+}
+
+type PriceResponse {
+  body: String!
+}
+
+input PriceRequestInput {
+  inputPrice: Money
+  kept: String!
+}
+
+scalar Money

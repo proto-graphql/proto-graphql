@@ -1,0 +1,9 @@
+type SquashBlog {
+  body: String!
+}
+
+type SquashVideo {
+  url: String!
+}
+
+union SquashOutputOnly = SquashBlog | SquashVideo

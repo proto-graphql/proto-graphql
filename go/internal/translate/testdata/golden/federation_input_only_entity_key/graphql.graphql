@@ -1,0 +1,14 @@
+type Query {
+  inputOnlyKey(entity: InputOnlyKeyEntityInput): InputOnlyKeyResponse!
+}
+
+type InputOnlyKeyResponse {
+  body: String!
+}
+
+"""Entity key declaration on a message reached only as input is not validated as an entity."""
+input InputOnlyKeyEntityInput {
+  id: String!
+  tenantId: String!
+  userId: ID!
+}

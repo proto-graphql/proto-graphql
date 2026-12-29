@@ -1,0 +1,139 @@
+{
+  "version": 3,
+  "service": "translate.testdata.lookuprules.MultiParentService",
+  "federation": "graphql",
+  "query": [
+    {
+      "name": "alphaParentById",
+      "type": {
+        "name": "AlphaParent",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
+        }
+      }
+    },
+    {
+      "name": "zetaParentById",
+      "type": {
+        "name": "ZetaParent",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "internal": true,
+      "source": {
+        "keyObject": {
+          "key": "id"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "AlphaParent",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "translate.testdata.lookuprules.AlphaRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.lookuprules.MultiParentService/Alpha",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "alphaParentById"
+    },
+    {
+      "name": "ZetaParent",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "translate.testdata.lookuprules.ZetaRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.lookuprules.MultiParentService/Zeta",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "zetaParentById"
+    }
+  ]
+}
