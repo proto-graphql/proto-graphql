@@ -336,56 +336,6 @@ func TestMountApollo2HandBuiltIR(t *testing.T) {
 	})
 }
 
-func TestMountUnknownFederationDialect(t *testing.T) {
-	cases := []struct {
-		name       string
-		federation string
-	}{
-		{name: "missing", federation: ""},
-		{name: "unknown", federation: "apollo1"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-			doc.Federation = tc.federation
-			err := mountApollo2FederationIR(t, doc)
-			if err == nil {
-				t.Fatal("expected mount error")
-			}
-			if !strings.Contains(err.Error(), "unsupported federation dialect") {
-				t.Fatalf("error = %v, want unsupported federation dialect", err)
-			}
-		})
-	}
-}
-
-func TestMountReservedRuntimeNames(t *testing.T) {
-	for _, name := range []string{"_Any", "_Entity", "_Service"} {
-		t.Run("type "+name, func(t *testing.T) {
-			doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
-			findObject(doc, "Account").Name = name
-			requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "type name "+`"`+name+`"`+" is reserved for the Apollo Federation 2 runtime")
-		})
-	}
-	for _, name := range []string{"_service", "_entities"} {
-		t.Run("query field "+name, func(t *testing.T) {
-			doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
-			findFieldIn(doc, "query", "product").Name = name
-			requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "query field "+`"`+name+`"`+" is reserved for the Apollo Federation 2 runtime")
-		})
-	}
-	t.Run("graphql dialect rejects reserved type too", func(t *testing.T) {
-		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-		findObject(doc, "Review").Name = "_Service"
-		requireMountErrorContains(t, mountFederationIR(t, doc), "type name "+`"_Service"`+" is reserved for the Apollo Federation 2 runtime")
-	})
-	t.Run("graphql dialect rejects reserved query field", func(t *testing.T) {
-		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-		findFieldIn(doc, "query", "review").Name = "_service"
-		requireMountErrorContains(t, mountFederationIR(t, doc), "query field "+`"_service"`+" is reserved for the Apollo Federation 2 runtime")
-	})
-}
-
 func TestMountApollo2InternalLookupFieldRejected(t *testing.T) {
 	doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
 	field := findFieldIn(doc, "query", "product")
@@ -418,6 +368,11 @@ func TestMountApollo2EntityResolverConsistency(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
 		findFieldIn(doc, "query", "product").Source.RPC.Batch.MaxBatchSize = 5
 		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "does not match the entity resolver", "max batch size")
+	})
+	t.Run("batch entity resolver uses group", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+		findObject(doc, "Product").EntityResolver.Batch.Group = true
+		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "cannot use group")
 	})
 }
 
@@ -457,4 +412,54 @@ func TestMountApollo2KeyTransportChecks(t *testing.T) {
 		key.Number = 1
 		requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "must be a string or integer field")
 	})
+}
+
+func TestMountReservedRuntimeNames(t *testing.T) {
+	for _, name := range []string{"_Any", "_Entity", "_Service"} {
+		t.Run("type "+name, func(t *testing.T) {
+			doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+			findObject(doc, "Account").Name = name
+			requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "type name "+`"`+name+`"`+" is reserved for the Apollo Federation 2 runtime")
+		})
+	}
+	for _, name := range []string{"_service", "_entities"} {
+		t.Run("query field "+name, func(t *testing.T) {
+			doc := generatedSubgraphIR(t, federationApollo2GeneratedIRPath)
+			findFieldIn(doc, "query", "product").Name = name
+			requireMountErrorContains(t, mountApollo2FederationIR(t, doc), "query field "+`"`+name+`"`+" is reserved for the Apollo Federation 2 runtime")
+		})
+	}
+	t.Run("graphql dialect rejects reserved type too", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findObject(doc, "Review").Name = "_Service"
+		requireMountErrorContains(t, mountFederationIR(t, doc), "type name "+`"_Service"`+" is reserved for the Apollo Federation 2 runtime")
+	})
+	t.Run("graphql dialect rejects reserved query field", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "review").Name = "_service"
+		requireMountErrorContains(t, mountFederationIR(t, doc), "query field "+`"_service"`+" is reserved for the Apollo Federation 2 runtime")
+	})
+}
+
+func TestMountUnknownFederationDialect(t *testing.T) {
+	cases := []struct {
+		name       string
+		federation string
+	}{
+		{name: "missing", federation: ""},
+		{name: "unknown", federation: "apollo1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+			doc.Federation = tc.federation
+			err := mountApollo2FederationIR(t, doc)
+			if err == nil {
+				t.Fatal("expected mount error")
+			}
+			if !strings.Contains(err.Error(), "unsupported federation dialect") {
+				t.Fatalf("error = %v, want unsupported federation dialect", err)
+			}
+		})
+	}
 }

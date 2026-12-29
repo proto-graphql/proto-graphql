@@ -867,6 +867,9 @@ func (v *mountValidator) checkEntityResolver(o *ir.Object, md protoreflect.Messa
 		if er.KeyField != 0 || er.ResponseField != 0 {
 			v.addError("%s: batch entity resolver cannot set keyField or responseField", rctx)
 		}
+		if er.Batch.Group {
+			v.addError("%s: batch entity resolver cannot use group", rctx)
+		}
 		bv := v.validateBatch(method, er.Batch, rctx)
 		if bv.entityMsg != nil && o.Message != "" && string(bv.entityMsg.FullName()) != o.Message {
 			v.addError("%s: batch entity field message %s does not match object message %q", rctx, bv.entityMsg.FullName(), o.Message)
