@@ -964,6 +964,23 @@ func TestGenerateScalarOptionReservedRuntimeNames(t *testing.T) {
 	}
 }
 
+func TestGenerateScalarOptionFieldSelectionMapRejected(t *testing.T) {
+	set := compileFixtures(t)
+	for _, dialect := range []string{ir.FederationGraphQL, ir.FederationApollo2} {
+		t.Run(dialect, func(t *testing.T) {
+			parameter := "federation=" + dialect + ",scalar=int64=FieldSelectionMap"
+			resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, parameter)
+			want := `scalar=int64=FieldSelectionMap: value "FieldSelectionMap" for "int64" collides with a federation reserved name; use a different GraphQL scalar name`
+			if got := resp.GetError(); got != want {
+				t.Errorf("response error = %q, want %q", got, want)
+			}
+			if len(resp.GetFile()) != 0 {
+				t.Errorf("output files = %d, want 0 on option error", len(resp.GetFile()))
+			}
+		})
+	}
+}
+
 func TestGenerateArgumentErrors(t *testing.T) {
 	set := compileFixtures(t)
 	cases := []struct {

@@ -46,6 +46,19 @@ var (
 		return names
 	}()
 
+	// scalarReservedTypeNames lists type names that cannot be mapping targets
+	// of the scalar plugin argument: the federation scalar and runtime types.
+	// Built-in scalar names are allowed targets.
+	scalarReservedTypeNames = func() map[string]string {
+		names := map[string]string{
+			"FieldSelectionMap": "federation reserved name",
+		}
+		for name, category := range runtimeReservedTypeNames {
+			names[name] = category
+		}
+		return names
+	}()
+
 	// reservedQueryFields lists Query field names defined by the runtime. They
 	// are reserved in both dialects so translation results stay identical
 	// across dialects.
