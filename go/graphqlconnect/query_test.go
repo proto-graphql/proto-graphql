@@ -131,7 +131,7 @@ func TestOperationSelection(t *testing.T) {
 
 func TestMountRejectsSubgraphWithoutQuery(t *testing.T) {
 	server := connect.NewServer()
-	sg := graphqlconnect.NewSubgraph(fmt.Sprintf(`{"version": %d}`, ir.Version))
+	sg := graphqlconnect.NewSubgraph(fmt.Sprintf(`{"version": %d, "federation": "graphql"}`, ir.Version))
 	_, err := graphqlconnect.NewHandler(server, sg)
 	if err == nil || !strings.Contains(err.Error(), "no Query fields") {
 		t.Fatalf("NewHandler() error = %v, want missing Query error", err)

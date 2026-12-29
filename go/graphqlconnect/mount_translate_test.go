@@ -72,37 +72,41 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 	converted := 0
 	convertedNames := map[string]bool{}
 	for _, svc := range services {
-		doc, err := translate.Service(svc, translate.Options{})
-		if err != nil {
-			continue
-		}
-		converted++
-		convertedNames[string(svc.FullName())] = true
-		if len(doc.Query) == 0 && len(doc.Mutation) == 0 && len(doc.Objects) == 0 {
-			continue
-		}
-		encoded, err := ir.Encode(doc)
-		if err != nil {
-			t.Fatalf("%s: encode IR: %v", svc.FullName(), err)
-		}
-		server := connect.NewServer()
-		for i := 0; i < svc.Methods().Len(); i++ {
-			md := svc.Methods().Get(i)
-			server.Register(connect.Method{
-				Spec: connect.Spec{
-					Procedure:  "/" + string(svc.FullName()) + "/" + string(md.Name()),
-					Schema:     md,
-					StreamType: connect.StreamTypeUnary,
-				},
-				Handler: func(context.Context, connect.Spec, connect.ServerStream) error { return nil },
-			})
-		}
-		var opts []graphqlconnect.Option
-		for _, name := range customScalarNames(doc) {
-			opts = append(opts, graphqlconnect.WithScalar(name, noopScalarCodec{}))
-		}
-		if _, err := graphqlconnect.NewHandler(server, graphqlconnect.NewSubgraph(encoded), opts...); err != nil {
-			t.Errorf("%s: NewHandler: %v", svc.FullName(), err)
+		for _, dialect := range []string{ir.FederationGraphQL, ir.FederationApollo2} {
+			doc, err := translate.Service(svc, translate.Options{Federation: dialect})
+			if err != nil {
+				continue
+			}
+			if dialect == ir.FederationGraphQL {
+				converted++
+				convertedNames[string(svc.FullName())] = true
+			}
+			if len(doc.Query) == 0 && len(doc.Mutation) == 0 && len(doc.Objects) == 0 {
+				continue
+			}
+			encoded, err := ir.Encode(doc)
+			if err != nil {
+				t.Fatalf("%s: encode IR: %v", svc.FullName(), err)
+			}
+			server := connect.NewServer()
+			for i := 0; i < svc.Methods().Len(); i++ {
+				md := svc.Methods().Get(i)
+				server.Register(connect.Method{
+					Spec: connect.Spec{
+						Procedure:  "/" + string(svc.FullName()) + "/" + string(md.Name()),
+						Schema:     md,
+						StreamType: connect.StreamTypeUnary,
+					},
+					Handler: func(context.Context, connect.Spec, connect.ServerStream) error { return nil },
+				})
+			}
+			var opts []graphqlconnect.Option
+			for _, name := range customScalarNames(doc) {
+				opts = append(opts, graphqlconnect.WithScalar(name, noopScalarCodec{}))
+			}
+			if _, err := graphqlconnect.NewHandler(server, graphqlconnect.NewSubgraph(encoded), opts...); err != nil {
+				t.Errorf("%s (%s): NewHandler: %v", svc.FullName(), dialect, err)
+			}
 		}
 	}
 	wantNames := []string{

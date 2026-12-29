@@ -63,7 +63,8 @@ func TestMountFederationProcedureChecks(t *testing.T) {
 func TestMountHandBuiltLookupIR(t *testing.T) {
 	t.Run("Get lookup", func(t *testing.T) {
 		doc := &ir.Subgraph{
-			Version: ir.Version,
+			Version:    ir.Version,
+			Federation: ir.FederationGraphQL,
 			Query: []*ir.Field{{
 				Name:   "review",
 				Type:   ir.TypeRef{Name: "Review", Kind: ir.KindObject, Nullable: true},
@@ -93,7 +94,8 @@ func TestMountHandBuiltLookupIR(t *testing.T) {
 
 	t.Run("BatchGet lookup", func(t *testing.T) {
 		doc := &ir.Subgraph{
-			Version: ir.Version,
+			Version:    ir.Version,
+			Federation: ir.FederationGraphQL,
 			Query: []*ir.Field{{
 				Name:   "product",
 				Type:   ir.TypeRef{Name: "Product", Kind: ir.KindObject, Nullable: true},
@@ -123,7 +125,8 @@ func TestMountHandBuiltLookupIR(t *testing.T) {
 
 	t.Run("automatic key object lookup", func(t *testing.T) {
 		doc := &ir.Subgraph{
-			Version: ir.Version,
+			Version:    ir.Version,
+			Federation: ir.FederationGraphQL,
 			Query: []*ir.Field{{
 				Name:     "ownerById",
 				Type:     ir.TypeRef{Name: "Owner", Kind: ir.KindObject, Nullable: true},

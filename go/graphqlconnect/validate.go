@@ -16,6 +16,7 @@ const emptyMessageFullName = "google.protobuf.Empty"
 type compiled struct {
 	ir     *ir.Subgraph
 	schema *ast.Schema
+	sdl    string
 	server *connect.Server
 
 	specs    map[string]connect.Spec
@@ -29,6 +30,9 @@ type compiled struct {
 	unions   map[string]*ir.Union
 	query    map[string]*ir.Field
 	mutation map[string]*ir.Field
+
+	entityByName map[string]*ir.Object
+	hasEntities  bool
 }
 
 type descriptorIndex struct {
@@ -75,22 +79,31 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 		errs = append(errs, nilErrs...)
 		return nil, errors.Join(errs...)
 	}
+	if !ir.ValidFederation(irDoc.Federation) {
+		errs = append(errs, fmt.Errorf("unsupported federation dialect %q (want %q or %q)", irDoc.Federation, ir.FederationGraphQL, ir.FederationApollo2))
+		return nil, errors.Join(errs...)
+	}
 	c := &compiled{
-		ir:       irDoc,
-		server:   server,
-		scalars:  scalars,
-		specs:    map[string]connect.Spec{},
-		methods:  map[string]protoreflect.MethodDescriptor{},
-		objects:  map[string]*ir.Object{},
-		inputs:   map[string]*ir.Input{},
-		enums:    map[string]*ir.Enum{},
-		unions:   map[string]*ir.Union{},
-		query:    map[string]*ir.Field{},
-		mutation: map[string]*ir.Field{},
+		ir:           irDoc,
+		server:       server,
+		scalars:      scalars,
+		specs:        map[string]connect.Spec{},
+		methods:      map[string]protoreflect.MethodDescriptor{},
+		objects:      map[string]*ir.Object{},
+		inputs:       map[string]*ir.Input{},
+		enums:        map[string]*ir.Enum{},
+		unions:       map[string]*ir.Union{},
+		query:        map[string]*ir.Field{},
+		mutation:     map[string]*ir.Field{},
+		entityByName: map[string]*ir.Object{},
 	}
 	for _, o := range irDoc.Objects {
 		c.objects[o.Name] = o
 	}
+	for _, o := range entityObjects(irDoc) {
+		c.entityByName[o.Name] = o
+	}
+	c.hasEntities = len(c.entityByName) > 0
 	for _, in := range irDoc.Inputs {
 		c.inputs[in.Name] = in
 	}
@@ -136,18 +149,19 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 	v.checkEnums()
 	v.checkUnions()
 	v.checkRootFields()
-	if len(irDoc.Query) == 0 {
+	if len(irDoc.Query) == 0 && irDoc.Federation != ir.FederationApollo2 {
 		v.addError("subgraph has no Query fields; declare at least one Query field")
 	}
 	v.checkTypeRefs()
 	v.checkScalarList()
 	errs = append(errs, v.errs...)
 
-	schema, schemaErr := buildSchema(irDoc)
+	schema, printed, schemaErr := buildSchema(irDoc)
 	if schemaErr != nil {
 		errs = append(errs, schemaErr)
 	} else {
 		c.schema = schema
+		c.sdl = printed
 	}
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
@@ -213,6 +227,9 @@ func (v *mountValidator) checkProcedures() {
 	addFields(v.irDoc.Mutation)
 	for _, o := range v.irDoc.Objects {
 		addFields(o.Fields)
+		if o.EntityResolver != nil {
+			add(o.EntityResolver.Procedure)
+		}
 	}
 	for _, proc := range procs {
 		spec, ok := v.specs[proc]
@@ -288,6 +305,12 @@ func (v *mountValidator) buildIndex() {
 				}
 			}
 		}
+		if o.EntityResolver != nil {
+			if md := v.methods[o.EntityResolver.Procedure]; md != nil {
+				addMessage(md.Input())
+				addMessage(md.Output())
+			}
+		}
 	}
 }
 
@@ -303,6 +326,9 @@ func (v *mountValidator) checkObjects() {
 			}
 		}
 		if o.Message == "" {
+			if o.EntityResolver != nil {
+				v.addError("%s: entity resolver is only valid on an object type with a message", ctx)
+			}
 			if len(o.Key) != 1 {
 				v.addError("%s: object type defined by another subgraph must have exactly one key, got %d", ctx, len(o.Key))
 			} else if kf := objectFieldByName(o, o.Key[0]); kf == nil {
@@ -336,7 +362,13 @@ func (v *mountValidator) checkObjects() {
 			}
 		}
 		if o.Message != "" && len(o.Key) > 0 {
-			if o.Lookup == "" {
+			if v.irDoc.Federation == ir.FederationApollo2 {
+				if o.EntityResolver == nil {
+					v.addError("%s: object type with a message and key must have an entity resolver", ctx)
+				} else {
+					v.checkEntityResolver(o, md, ctx)
+				}
+			} else if o.Lookup == "" {
 				v.addError("%s: object type with a message and key must declare a lookup field on Query", ctx)
 			}
 			if len(o.Key) != 1 {
@@ -797,6 +829,65 @@ func (v *mountValidator) checkUnionForOneof(tr ir.TypeRef, o *ir.Object, od prot
 	}
 }
 
+func (v *mountValidator) checkEntityResolver(o *ir.Object, md protoreflect.MessageDescriptor, ctx string) {
+	er := o.EntityResolver
+	rctx := ctx + " entity resolver"
+	method := v.methods[er.Procedure]
+	if method == nil {
+		return
+	}
+	var keyField *ir.Field
+	var keyProtoFD protoreflect.FieldDescriptor
+	if len(o.Key) == 1 {
+		keyField = objectFieldByName(o, o.Key[0])
+		if keyField != nil && keyField.Source.ProtoField != nil && md != nil {
+			keyProtoFD = md.Fields().ByNumber(protoreflect.FieldNumber(keyField.Source.ProtoField.Number))
+		}
+	}
+	if er.Batch != nil {
+		if er.KeyField != 0 || er.ResponseField != 0 {
+			v.addError("%s: batch entity resolver cannot set keyField or responseField", rctx)
+		}
+		bv := v.validateBatch(method, er.Batch, rctx)
+		if bv.entityMsg != nil && o.Message != "" && string(bv.entityMsg.FullName()) != o.Message {
+			v.addError("%s: batch entity field message %s does not match object message %q", rctx, bv.entityMsg.FullName(), o.Message)
+		}
+		if keyField != nil {
+			if bv.keyFD != nil {
+				v.checkScalarUsage(keyField.Type, bv.keyFD, fmt.Sprintf("%s entity key field %q", rctx, keyField.Name))
+			}
+			if keyProtoFD != nil {
+				if bv.keyFD != nil && keyProtoFD.Kind() != bv.keyFD.Kind() {
+					v.addError("%s: entity key field %s kind %s does not match batch key field %s kind %s; use matching proto kinds", rctx, keyProtoFD.FullName(), keyProtoFD.Kind(), bv.keyFD.FullName(), bv.keyFD.Kind())
+				}
+				if bv.entityKeyFD != nil && keyProtoFD.Number() != bv.entityKeyFD.Number() {
+					v.addError("%s: entity key field %s does not match batch entity key field %s", rctx, keyProtoFD.FullName(), bv.entityKeyFD.FullName())
+				}
+			}
+		}
+		return
+	}
+	req := method.Input()
+	var reqFD protoreflect.FieldDescriptor
+	if er.KeyField == 0 {
+		v.addError("%s: entity resolver key field number is missing on Get-form resolver", rctx)
+	} else {
+		reqFD = req.Fields().ByNumber(protoreflect.FieldNumber(er.KeyField))
+		if reqFD == nil {
+			v.addError("%s: entity resolver key field number %d is not found on request message %s", rctx, er.KeyField, req.FullName())
+		} else if reqFD.IsList() || reqFD.IsMap() || !isBatchKeyProtoKind(reqFD.Kind()) {
+			v.addError("%s: entity resolver key field %s must be a single string or integer field", rctx, reqFD.FullName())
+		} else if keyField != nil {
+			v.checkScalarUsage(keyField.Type, reqFD, fmt.Sprintf("%s entity key field %q", rctx, keyField.Name))
+			if keyProtoFD != nil && keyProtoFD.Kind() != reqFD.Kind() {
+				v.addError("%s: entity key field %s kind %s does not match lookup request field %s kind %s; use matching proto kinds", rctx, keyProtoFD.FullName(), keyProtoFD.Kind(), reqFD.FullName(), reqFD.Kind())
+			}
+		}
+	}
+	rpc := &ir.RPCSource{Procedure: er.Procedure, ResponseField: er.ResponseField}
+	v.checkResponseField(rctx, rpc, method.Output(), ir.TypeRef{Name: o.Name, Kind: ir.KindObject, Nullable: true})
+}
+
 func (v *mountValidator) checkInputs() {
 	for _, in := range v.irDoc.Inputs {
 		ctx := fmt.Sprintf("input type %q", in.Name)
@@ -1204,7 +1295,7 @@ func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
 			v.addError("%s: lookup field return type %q is not defined in the IR", ctx, f.Type.Name)
 		}
 	} else {
-		if target.Lookup != f.Name {
+		if target.Lookup != f.Name && (v.irDoc.Federation != ir.FederationApollo2 || target.Lookup != "") {
 			v.addError("%s: lookup field is not named by object type %q (lookup field %q)", ctx, target.Name, target.Lookup)
 		}
 		if len(target.Key) != 1 {
@@ -1235,6 +1326,9 @@ func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
 	switch {
 	case f.Source.KeyObject != nil:
 		src := f.Source.KeyObject
+		if v.irDoc.Federation == ir.FederationApollo2 {
+			v.addError("%s: keyObject source is not supported in the apollo2 dialect; resolve the type through _entities", ctx)
+		}
 		if target != nil {
 			if target.Message != "" {
 				v.addError("%s: keyObject source is only valid for a type defined by another subgraph", ctx)

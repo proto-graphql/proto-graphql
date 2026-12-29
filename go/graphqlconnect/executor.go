@@ -248,6 +248,24 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 	if name == "__schema" || name == "__type" {
 		return nil, false, []*graphQLError{errAt(path, prefixPath(path, "introspection is not supported"), nil)}
 	}
+	if parent.typeName == "Query" && name == "_service" && ex.c.ir.Federation == ir.FederationApollo2 {
+		tr := ex.fieldTypeRef(astField)
+		c := ex.completeSingle(objectValue{typeName: "_Service"}, tr, false, cf.selection, path)
+		return c.value, c.fatal, c.errors
+	}
+	if parent.typeName == "Query" && name == "_entities" && ex.c.ir.Federation == ir.FederationApollo2 && ex.c.hasEntities {
+		tr := ex.fieldTypeRef(astField)
+		raw, repErrs, ferr := ex.resolveEntities(astField, path)
+		if ferr != nil {
+			errs := append(repErrs, errorsAt(path, ferr)...)
+			if tr.Nullable {
+				return nil, false, errs
+			}
+			return nil, true, errs
+		}
+		c := ex.completeSingle(raw, tr, true, cf.selection, path)
+		return c.value, c.fatal, mergeEntityErrors(repErrs, c.errors)
+	}
 	if parent.typeName == "Query" || parent.typeName == "Mutation" {
 		fields := ex.c.query
 		if parent.typeName == "Mutation" {
@@ -301,6 +319,39 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 	}
 	errs := []*graphQLError{errAt(path, prefixPath(path, fmt.Sprintf("unknown object type %q", parent.typeName)), nil)}
 	return nil, false, errs
+}
+
+// mergeEntityErrors combines representation-level errors with selection
+// errors under _entities in representation order.
+func mergeEntityErrors(repErrs, selErrs []*graphQLError) []*graphQLError {
+	if len(repErrs) == 0 {
+		return selErrs
+	}
+	if len(selErrs) == 0 {
+		return repErrs
+	}
+	index := func(err *graphQLError) int {
+		if err != nil && len(err.Path) >= 2 {
+			if i, ok := err.Path[1].(int); ok {
+				return i
+			}
+		}
+		return -1
+	}
+	out := make([]*graphQLError, 0, len(repErrs)+len(selErrs))
+	i, j := 0, 0
+	for i < len(repErrs) && j < len(selErrs) {
+		if index(repErrs[i]) <= index(selErrs[j]) {
+			out = append(out, repErrs[i])
+			i++
+			continue
+		}
+		out = append(out, selErrs[j])
+		j++
+	}
+	out = append(out, repErrs[i:]...)
+	out = append(out, selErrs[j:]...)
+	return out
 }
 
 func (ex *executor) completeSingle(raw any, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet, path []any) completion {
@@ -1036,6 +1087,18 @@ func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, c
 		tr := ex.fieldTypeRef(astField)
 		for i, p := range parents {
 			results[i].raw = literalValue{v: p.obj.typeName}
+		}
+		return tr, results
+	}
+	if typeName == "_Service" {
+		tr := ex.fieldTypeRef(astField)
+		for i, p := range parents {
+			path := appendPath(p.path, cf.responseKey)
+			if name == "sdl" {
+				results[i].raw = literalValue{v: ex.c.sdl}
+			} else {
+				results[i].err = &fieldError{message: prefixPath(path, fmt.Sprintf("unknown field %q on _Service", name))}
+			}
 		}
 		return tr, results
 	}

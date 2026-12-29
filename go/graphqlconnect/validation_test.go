@@ -385,7 +385,8 @@ func TestMountScalarOptionErrors(t *testing.T) {
 
 func TestMountSchemaBuildError(t *testing.T) {
 	doc := &ir.Subgraph{
-		Version: ir.Version,
+		Version:    ir.Version,
+		Federation: ir.FederationGraphQL,
 		Objects: []*ir.Object{
 			{
 				Name:    "Dup",
@@ -452,19 +453,19 @@ func TestMountNullIRListElements(t *testing.T) {
 		name string
 		doc  *ir.Subgraph
 	}{
-		{name: "query", doc: &ir.Subgraph{Version: ir.Version, Query: []*ir.Field{nil}}},
-		{name: "mutation", doc: &ir.Subgraph{Version: ir.Version, Mutation: []*ir.Field{nil}}},
-		{name: "objects", doc: &ir.Subgraph{Version: ir.Version, Objects: []*ir.Object{nil}}},
-		{name: "object fields", doc: &ir.Subgraph{Version: ir.Version, Objects: []*ir.Object{{Name: "X", Fields: []*ir.Field{nil}}}}},
-		{name: "inputs", doc: &ir.Subgraph{Version: ir.Version, Inputs: []*ir.Input{nil}}},
-		{name: "input fields", doc: &ir.Subgraph{Version: ir.Version, Inputs: []*ir.Input{{Name: "X", Fields: []*ir.InputField{nil}}}}},
-		{name: "enums", doc: &ir.Subgraph{Version: ir.Version, Enums: []*ir.Enum{nil}}},
-		{name: "enum values", doc: &ir.Subgraph{Version: ir.Version, Enums: []*ir.Enum{{Name: "X", Values: []*ir.EnumValue{nil}}}}},
-		{name: "unions", doc: &ir.Subgraph{Version: ir.Version, Unions: []*ir.Union{nil}}},
-		{name: "union members", doc: &ir.Subgraph{Version: ir.Version, Unions: []*ir.Union{{Name: "X", Members: []*ir.UnionMember{nil}}}}},
+		{name: "query", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Query: []*ir.Field{nil}}},
+		{name: "mutation", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Mutation: []*ir.Field{nil}}},
+		{name: "objects", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Objects: []*ir.Object{nil}}},
+		{name: "object fields", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Objects: []*ir.Object{{Name: "X", Fields: []*ir.Field{nil}}}}},
+		{name: "inputs", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Inputs: []*ir.Input{nil}}},
+		{name: "input fields", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Inputs: []*ir.Input{{Name: "X", Fields: []*ir.InputField{nil}}}}},
+		{name: "enums", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Enums: []*ir.Enum{nil}}},
+		{name: "enum values", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Enums: []*ir.Enum{{Name: "X", Values: []*ir.EnumValue{nil}}}}},
+		{name: "unions", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Unions: []*ir.Union{nil}}},
+		{name: "union members", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Unions: []*ir.Union{{Name: "X", Members: []*ir.UnionMember{nil}}}}},
 		{
 			name: "field args",
-			doc: &ir.Subgraph{Version: ir.Version, Query: []*ir.Field{{
+			doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Query: []*ir.Field{{
 				Name:   "x",
 				Args:   []*ir.Argument{nil},
 				Source: ir.FieldSource{RPC: &ir.RPCSource{Procedure: "/x.S/M"}},
@@ -472,7 +473,7 @@ func TestMountNullIRListElements(t *testing.T) {
 		},
 		{
 			name: "rpc bindings",
-			doc: &ir.Subgraph{Version: ir.Version, Query: []*ir.Field{{
+			doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationGraphQL, Query: []*ir.Field{{
 				Name: "x",
 				Source: ir.FieldSource{RPC: &ir.RPCSource{
 					Procedure: "/x.S/M",
