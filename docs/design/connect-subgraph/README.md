@@ -1086,9 +1086,9 @@ plugin の引数の `federation` には、既定値が無い。
 | runtime が使う型 | `_Any`、`_Entity`、`_Service`、`federation__FieldSet`、`link__Import`、`link__Purpose` |
 | `Query` の field | `_service`、`_entities` |
 
-- 検査するのは、実際に SDL に出る名前だけである。例えば、入力だけに使う message `Query` は、`QueryInput` という名前になるので、使える。
+- proto から作る型の名前（message、enum、oneof などから作る名前）は、変換のときに、その subgraph の SDL に実際に出る名前だけを検査する。例えば、入力だけに使う message `Query` は、`QueryInput` という名前になるので、使える。
 - `_service` と `_entities` は、`Mutation` の field や、型の field の名前には使える。
-- 型の名前として使えない名前は、plugin の引数 `scalar=` で対応づける先にも使えない。ただし、組み込みの scalar（`Int`、`Float`、`String`、`Boolean`、`ID`）には、対応づけられる。対応づける先の名前は、SDL に scalar として出るので、予約された名前と同じだと、生成は通っても、mount か合成で失敗するからである。
+- 型の名前として使えない名前は、plugin の引数 `scalar=` で対応づける先にも使えない。ただし、組み込みの scalar（`Int`、`Float`、`String`、`Boolean`、`ID`）には、対応づけられる。対応づける先の名前は、SDL に scalar として出るので、予約された名前と同じだと、生成は通っても、mount か合成で失敗するからである。この検査は、変換の前に、引数の値だけを見て行う。そのため、対応づけた scalar を subgraph が使わない場合でも、エラーになる。
 
 ### 導入と移行の注意
 
