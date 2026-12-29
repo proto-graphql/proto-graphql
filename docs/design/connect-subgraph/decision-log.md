@@ -2,11 +2,13 @@
 
 [設計の本文](./README.md) の付録である。本文には決まった形だけを書き、ここには、採らなかった案とその理由を残す。
 
-- 期間: 2026-12-23 〜 2026-12-28
+- 期間: 2026-12-23 〜 2026-12-29
 - 決定者: maintainer
 - 関連する以前の設計: JS 版の [gRPC/Connect の service から GraphQL を作る設計](https://github.com/proto-graphql/proto-graphql-js/tree/main/docs/design/grpc-service-to-graphql)（2026-07）
 
 46 で、基準の仕様を Apollo Federation 2 から GraphQL Federation 仕様に切り替えた。それより前の決定のうち、置き換わったものには、項目の先頭に注記を付けてある。注記のある項目の「entity を解決する RPC」や `_entities` は、切り替えの前の用語である。
+
+57 で、Apollo Federation 2 の方式も出せるようにした。46 から 56 までの決定は、GraphQL Federation 仕様の方式の決まりとして読む。Apollo の方式で変わる点は、注記と 57 以降に書く。
 
 ## 決定の一覧
 
@@ -37,19 +39,19 @@
 | 23 | BatchGet 形の list の field は、null を許さない | 4 |
 | 24 | 結果の一覧の null の指定は、型の field に関係させない | 4 |
 | 25 | 入力の oneof を OneOf Input Object にする | 6 |
-| 26 | Federation 2.0 を宣言する（46・54 で置き換え） | 3 |
+| 26 | Federation 2.0 を宣言する（46・54 で置き換え、`apollo2` は 57・61） | 3 |
 | 27 | 標準の scalar の書式を決める | 6 |
 | 28 | plugin・runtime・生成物の名前を決める | 3 |
 | 29 | 変換結果をバージョン付きの JSON にする | 3 |
 | 30 | 変換結果と server を mount のときに照合する | 7 |
-| 31 | plugin が知らない引数はエラーにする | 8 |
+| 31 | plugin が知らない引数はエラーにする（58 で追加） | 8 |
 | 32 | HTTP は POST の JSON だけを受ける（理由の一部を 53 で置き換え） | 3 |
 | 33 | まとめて呼ぶ単位を、field の位置にする（48 で追加） | 3 |
 | 34 | 応答とエラーを、実行の順に依らせない | 3 |
 | 35 | RPC のエラーの見せ方を、Connect の HTTP に合わせる（48 で例外を追加） | 3 |
 | 36 | response のヘッダを、GraphQL の応答に載せない | 3 |
 | 37 | `float` は 32-bit の最短の表記で出す | 6 |
-| 38 | entity の解決の誤りは、その位置だけに留める（48・54 で置き換え） | 5 |
+| 38 | entity の解決の誤りは、その位置だけに留める（48・54 で置き換え、`apollo2` は 61） | 5 |
 | 39 | 1 件を返す RPC の重複した結果は、エラーにする（用語を 48 で置き換え） | 4、5 |
 | 40 | 未設定のキーとゼロ値のキーの扱い（一部を 48 で置き換え） | 4、5 |
 | 41 | 繰り返しの参照は、要素の null を許さない | 5 |
@@ -57,17 +59,24 @@
 | 43 | 名指しする field の条件を、request と response で分ける | 4、8 |
 | 44 | すべてのオプションの扱いを決める | 8 |
 | 45 | 値を作れない入力の型は、コード生成のエラーにする | 6、7 |
-| 46 | GraphQL Federation 仕様を基準にする | 2、付録 B |
+| 46 | GraphQL Federation 仕様を基準にする（57 で変更） | 2、付録 B |
 | 47 | entity の入口を、lookup の指定を付けた Query の field にする | 5 |
 | 48 | lookup に使える RPC を、Get 形と BatchGet 形の 2 つにする | 5 |
 | 49 | lookup の引数と戻り値の形を決める | 5 |
-| 50 | field を足す型には、lookup を自動で足す | 5 |
+| 50 | field を足す型には、lookup を自動で足す（`apollo2` は 61） | 5 |
 | 51 | 他の subgraph の型のキーは、proto の型もそろえる | 5 |
-| 52 | Query の field が無い service は、コード生成のエラーにする | 3 |
-| 53 | SDL を、plugin がファイルで出す | 2、3 |
-| 54 | runtime から、Apollo Federation の専用の field と型を無くす | 2、3 |
+| 52 | Query の field が無い service は、コード生成のエラーにする（60 で理由を追加） | 3 |
+| 53 | SDL を、plugin がファイルで出す（中身は 61） | 2、3 |
+| 54 | runtime から、Apollo Federation の専用の field と型を無くす（57・61 で変更） | 2、3 |
 | 55 | lookup の切り替えに合わせて、入れないものを決める | 9 |
 | 56 | 出力のパスの重なりを、コード生成のエラーにする | 3、7 |
+| 57 | 出力の方式を 2 つにする | 2、5 |
+| 58 | 方式は、plugin の引数で指定する | 2、8 |
+| 59 | 方式の指定を必須にし、既定を置かない | 2、7、8 |
+| 60 | proto のオプションと検査を、方式によらず同じにする | 2、5、7 |
+| 61 | 方式で変えるのは、SDL の形と、runtime の専用の field だけにする | 5 |
+| 62 | 方式を変換結果に載せ、runtime はそれに従う | 2、3 |
+| 63 | runtime が使う名前は、どちらの方式でも使えないようにする | 7、8 |
 
 ## 1. subgraph を Go の server と同じプロセスに置く
 
@@ -233,6 +242,8 @@
 ## 26. Federation 2.0 を宣言する
 
 > **置き換え（2026-12-28）**: 46 と 54 で置き換わった。`@link` の宣言は出さない。
+>
+> **追記（2026-12-29）**: `apollo2` の方式では、57 と 61 で、2.0 の `@link` の宣言をまた出すようにした。
 
 - スキーマの先頭の `@link` で宣言するバージョンは、2.0 にする。
 - **理由**: 使う directive は `@key` と `@shareable` だけで、どちらも 2.0 にある。新しいバージョンを宣言する必要が無い。
@@ -260,12 +271,16 @@
 
 ## 31. plugin が知らない引数はエラーにする
 
+> **追記（2026-12-29）**: 受ける引数に、58 で `federation` が加わった。
+
 - 受ける引数は、`scalar`・`shareable` と、標準の `paths`・`module`・`M` に限る。
 - **理由**: 書き間違えた引数を黙って無視すると、意図と違うスキーマができる。「暗黙的な挙動を置かない」という原則に合わせる。
 
 ## 32. HTTP は POST の JSON だけを受ける
 
 > **置き換え（2026-12-28）**: 理由のうち、スキーマを `_service { sdl }` で渡すという部分は、53 で置き換わった。スキーマは SDL のファイルで渡す。HTTP で受けるものは、変わらない。
+>
+> **追記（2026-12-29）**: `apollo2` の方式では、SDL のファイルと同じスキーマを、`_service { sdl }` でも読める（61）。
 
 - GET、introspection、複数の操作をまとめたリクエストは扱わない。
 - **理由**: subgraph を呼ぶのは Router であり、Router は POST の JSON で呼ぶ。スキーマは `_service { sdl }` で渡せる。
@@ -285,6 +300,8 @@
 ## 35. RPC のエラーの見せ方を、Connect の HTTP に合わせる
 
 > **追記（2026-12-28）**: runtime が Get 形の RPC で entity を取り出すときの `NOT_FOUND` は、48 で例外になった。Get 形の lookup の field と、Get 形の lookup の RPC で取る参照先の、2 つの場合である。
+>
+> **追記（2026-12-29）**: `apollo2` の `_entities` を、Get 形の lookup の RPC で解決するときの `NOT_FOUND` も、61 で例外に加わった。
 
 - 自分で作った Connect のエラーだけ、code と文面を出す。上流の RPC のエラーと、Connect のエラーでないエラーの文面は出さない。エラーの details も載せない。
 - **理由**: Connect で呼んだときに隠れる情報が、GraphQL を経由して出るのを防ぐ。RPC の実装は、GraphQL のためにエラーを書き分けなくてよい。
@@ -302,6 +319,8 @@
 ## 38. entity の解決の誤りは、その位置だけに留める
 
 > **置き換え（2026-12-28）**: 48 と 54 で置き換わった。`_entities` は無くなり、キーは lookup の引数で受け取る。存在しないキーを null にすることは、lookup でも変わらない。
+>
+> **追記（2026-12-29）**: `apollo2` の方式では、61 で `_entities` が戻った。誤りをその位置だけに留める規則も、同じである。
 
 - 未知の型やキーの欠落があっても、その位置だけを null にして、エラーを付ける。ほかの位置は解決する。存在しないキーは、エラーにせず null にする。
 - **理由**: Router は、多くのキーを 1 回のリクエストにまとめて送る。1 件の誤りで、ほかのキーの結果を失わせない。
@@ -353,6 +372,8 @@
 
 ## 46. GraphQL Federation 仕様を基準にする
 
+> **追記（2026-12-29）**: 57 で変わった。Apollo Federation 2 の出力も、選べる方式の 1 つとして残す（採らなかった案 B）。1 つの SDL には 1 つの方式だけを出すので、2 つの方式が混ざることは無い。GraphQL Federation 仕様の方式を中立の標準とする考えは、変わらない。
+
 - Federation の決まりは、GraphQL Foundation の [GraphQL Federation 仕様](https://graphql.github.io/graphql-federation-spec/draft/)（旧 Composite Schemas 仕様）に従う。
 - **採らなかった案 A**: それまでの基準だった Apollo Federation 2 を続ける形。特定のベンダーの決まりである。
 - **採らなかった案 B**: Apollo Federation 2 の出力も残し、両方に対応する形。1 つの SDL に 2 つの方式を混ぜることは、合成する道具が受け付けない。
@@ -382,6 +403,8 @@
 
 ## 50. field を足す型には、lookup を自動で足す
 
+> **追記（2026-12-29）**: `apollo2` の方式では、自動の lookup を出さない。field を足した型には、`_entities` で入る（61）。名前の衝突の検査は、方式によらず行う（60）。
+
 - 他の subgraph の型に field を足すと、`userById(id: ID!): User @lookup @internal` の形の field を、`Query` に自動で足す。RPC は呼ばず、引数のキーだけを持つ object を返す。引数の値は、キーを運ぶ proto の field の型で、scalar の変換を通す。
 - 参照するだけの型には、lookup を足さない。
 - **理由**: 仕様では、field を足す側の subgraph にも、その型に入るための lookup が要る。この lookup は、field を足す宣言から一意に決まり、`@internal` なので、合成後のスキーマに出ない。
@@ -393,10 +416,14 @@
 
 ## 52. Query の field が無い service は、コード生成のエラーにする
 
+> **追記（2026-12-29）**: 60 で、理由が加わった。`apollo2` の方式だけなら、runtime が `Query` に `_service` を足すので、`Query` の field が無い service も通せる。方式によらず同じ結果にするため、同じエラーにする。
+
 - `resolvers` を 1 つ以上持つのに、`Query` の field が 1 つも無い service は、エラーにする。`resolvers` を 1 つも持たない service は、何も生成せず、エラーにもしない。
 - **理由**: GraphQL のスキーマには、`Query` の型が要る。切り替えの前は、runtime が `Query` に `_service` を足していたので、宣言に `Query` の field が無くてもスキーマになった。
 
 ## 53. SDL を、plugin がファイルで出す
+
+> **追記（2026-12-29）**: ファイルの名前、場所、directive の定義を含めないことは、方式によらない。中身は、61 で方式によって変わるようになった。SDL を取り出す決まりが無いという理由は、GraphQL Federation 仕様の方式のものである。`apollo2` の方式では、`_service { sdl }` でも取り出せる。
 
 - plugin は、service ごとに `<service の完全修飾名>.graphql` を、Go の生成物と同じディレクトリに出す。directive の定義は、仕様の例と同じく、含めない。合成の道具が文書の中に定義を求める場合は、合成を行う側（gateway を組む側）が、ファイルのコピーに定義を足す。ツールの責務はファイルを出すところまでなので、ツールは定義を足さない。生成されたファイルは、生成し直すと上書きされるので、書き換えない。出力を止める引数と、場所を変える引数は置かない。
 - 7 のうち、「スキーマのファイル出力をツールは持たない」という部分を変える。ファイルをレジストリに送ること、合成、検査は、引き続き扱わない。
@@ -404,10 +431,14 @@
 
 ## 54. runtime から、Apollo Federation の専用の field と型を無くす
 
+> **追記（2026-12-29）**: 57 と 61 で変わった。削除したままなのは、`graphql` の方式である。`apollo2` の方式では、runtime が専用の field と型を足し、SDL に `@link` を書く。変換結果の形式のバージョンは、62 で 3 に上げた。
+
 - `_service`、`_entities`、`_Any`、`_Entity`、`_Service` を削除した。SDL の `@link` の宣言も外した。変換結果の形式のバージョンは 2 に上げた。
 - **理由**: 46 のとおり、subgraph を、通常の GraphQL のスキーマと directive だけで成り立つものにするため。
 
 ## 55. lookup の切り替えに合わせて、入れないものを決める
+
+> **追記（2026-12-29）**: `apollo2` の方式で使う directive は、`@link`、`@key`、`@shareable` だけである（61）。
 
 - variable batching は入れない。**理由**: GraphQL over HTTP の提案が、まだマージされていない。
 - `@is`、`@require`、`@provides`、`@external`、`@override`、`@inaccessible`、`@interfaceObject` は扱わない。
@@ -418,3 +449,48 @@
 - plugin は、ファイルを書き出す前に、1 回の実行で出す Go のファイルと SDL のファイルのパスを検査する。同じパスが 2 つ以上あれば、エラーにして、ファイルを 1 つも出さない。
 - パスは、どの環境でも、大文字と小文字を区別せずに比べる。大文字と小文字だけが違うパスも、エラーにする。
 - **理由**: 黙って上書きしないため。大文字と小文字を区別しないファイルシステムでは、大文字と小文字だけが違うパスも同じファイルになり、片方が黙って上書きされる。
+
+## 57. 出力の方式を 2 つにする
+
+- GraphQL Federation 仕様の方式と、Apollo Federation 2 の subgraph の決まりの方式の、2 つを出せるようにする。
+- **採らなかった案**: GraphQL Federation 仕様の方式だけを出す形（46）。
+- **理由**:
+  - 広く使われている gateway の部品には、Apollo Federation の subgraph の決まりしか扱わないものがある（本文の付録 B）。仕様の方式だけを出す subgraph は、それらにぶら下がらない。
+  - 仕様の方式を残すのは、中立の標準に合わせるという方針を保つためである。gateway の側が仕様に対応したときに、proto を変えずに切り替えられる。
+
+## 58. 方式は、plugin の引数で指定する
+
+- `federation=graphql` か `federation=apollo2` を指定する。
+- **採らなかった案**: proto のオプションで指定する形。同じ proto を、別の gateway に向けて使えなくなる。
+- **理由**: 方式は、スキーマの内容ではなく、どの gateway にぶら下げるかで決まる。
+
+## 59. 方式の指定を必須にし、既定を置かない
+
+- 指定が無ければ、選び方を案内する、コード生成のエラーにする。
+- **採らなかった案**: どちらかの方式を既定にする形。その方式を扱わない gateway に渡したときに、合成の段階で初めてエラーになる。
+- **理由**: 「暗黙的な挙動を置かない」という原則に合わせる。設定を読めば、方式が分かる。
+
+## 60. proto のオプションと検査を、方式によらず同じにする
+
+- 同じ proto は、どちらの方式でも同じ結果になる。通るか、同じエラーになるかのどちらかである。
+- Apollo の方式だけなら通せる proto（例: `Query` の field が無い service）も、同じエラーにする。
+- **理由**: 方式を切り替えたときに、proto を直す必要が出ないようにするため。
+
+## 61. 方式で変えるのは、SDL の形と、runtime の専用の field だけにする
+
+- `apollo2` の SDL は、先頭に 2.0 の `@link` の宣言を書く。宣言した lookup は、directive の無い `Query` の field になる。`internal` の lookup と自動の lookup は、`Query` に出さない。参照するだけの型の `@key` には、`resolvable: false` を付ける。
+- `apollo2` の runtime は、`_service { sdl }` と `_entities`、そのための型（`_Any`、`_Entity`、`_Service`）を足す。
+- `_entities` は、lookup に宣言した RPC で解決する。BatchGet 形は、型ごとにまとめて呼ぶ。Get 形は、キー 1 つにつき 1 回呼び、`NOT_FOUND` は null にする。field を足している他の subgraph の型は、キーだけの object を返す。
+
+## 62. 方式を変換結果に載せ、runtime はそれに従う
+
+- runtime の側の option では、方式を選ばせない。1 つの subgraph が出す方式は 1 つである。変換結果の形式のバージョンは 3 に上げた。
+- **採らなかった案**: runtime の option で方式を選ぶ形。
+- **理由**: plugin が出す SDL のファイルと、runtime が出すスキーマを、必ず同じ方式にするため。
+
+## 63. runtime が使う名前は、どちらの方式でも使えないようにする
+
+- 型の名前 `_Any`、`_Entity`、`_Service`、`federation__FieldSet`、`link__Import`、`link__Purpose` と、`Query` の field の名前 `_service`、`_entities` を予約する。`FieldSelectionSet` と `FieldSelectionMap` の予約は、これまでどおりである。
+- runtime が使う型の名前と `FieldSelectionSet` は、`scalar=` で対応づける先にも使えない。組み込みの scalar には、対応づけられる。
+- 検査するのは、実際に SDL に出る名前だけである。入力だけに使う message `Query` は、`QueryInput` になるので通る。
+- **理由**: 60 と同じく、方式によらず同じ結果にするため。
