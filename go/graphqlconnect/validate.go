@@ -3,6 +3,7 @@ package graphqlconnect
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -15,13 +16,14 @@ const emptyMessageFullName = "google.protobuf.Empty"
 
 type compiled struct {
 	ir     *ir.Subgraph
-	sdl    string
 	schema *ast.Schema
+	sdl    string
 	server *connect.Server
 
-	specs   map[string]connect.Spec
-	methods map[string]protoreflect.MethodDescriptor
-	scalars map[string]ScalarCodec
+	specs    map[string]connect.Spec
+	methods  map[string]protoreflect.MethodDescriptor
+	messages map[string]protoreflect.MessageDescriptor
+	scalars  map[string]ScalarCodec
 
 	objects  map[string]*ir.Object
 	inputs   map[string]*ir.Input
@@ -30,7 +32,6 @@ type compiled struct {
 	query    map[string]*ir.Field
 	mutation map[string]*ir.Field
 
-	entityTypes  []*ir.Object
 	entityByName map[string]*ir.Object
 	hasEntities  bool
 }
@@ -79,6 +80,10 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 		errs = append(errs, nilErrs...)
 		return nil, errors.Join(errs...)
 	}
+	if !ir.ValidFederation(irDoc.Federation) {
+		errs = append(errs, fmt.Errorf("unsupported federation dialect %q (want %q)", irDoc.Federation, ir.FederationApollo2))
+		return nil, errors.Join(errs...)
+	}
 	c := &compiled{
 		ir:           irDoc,
 		server:       server,
@@ -95,12 +100,11 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 	}
 	for _, o := range irDoc.Objects {
 		c.objects[o.Name] = o
-		if len(o.Key) > 0 && o.Resolvable {
-			c.entityTypes = append(c.entityTypes, o)
-			c.entityByName[o.Name] = o
-		}
 	}
-	c.hasEntities = len(c.entityTypes) > 0
+	for _, o := range entityObjects(irDoc) {
+		c.entityByName[o.Name] = o
+	}
+	c.hasEntities = len(c.entityByName) > 0
 	for _, in := range irDoc.Inputs {
 		c.inputs[in.Name] = in
 	}
@@ -139,17 +143,19 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 		}
 		v.checkProcedures()
 		v.buildIndex()
+		c.messages = v.index.messages
 	}
 	v.checkObjects()
 	v.checkInputs()
 	v.checkEnums()
 	v.checkUnions()
 	v.checkRootFields()
+	v.checkReservedRuntimeNames()
 	v.checkTypeRefs()
 	v.checkScalarList()
 	errs = append(errs, v.errs...)
 
-	schema, printed, schemaErr := buildSchema(irDoc, c.entityTypes)
+	schema, printed, schemaErr := buildSchema(irDoc)
 	if schemaErr != nil {
 		errs = append(errs, schemaErr)
 	} else {
@@ -308,16 +314,27 @@ func (v *mountValidator) buildIndex() {
 }
 
 func (v *mountValidator) checkObjects() {
-	referenceTargets := map[string]bool{}
-	for _, o := range v.irDoc.Objects {
-		for _, f := range o.Fields {
-			if f.Source.Reference != nil {
-				referenceTargets[f.Type.Name] = true
-			}
-		}
-	}
 	for _, o := range v.irDoc.Objects {
 		ctx := fmt.Sprintf("object type %q", o.Name)
+		if o.EntityResolver != nil && !o.Resolvable {
+			v.addError("%s: entity resolver requires resolvable = true", ctx)
+		}
+		if o.Message != "" && len(o.Key) == 0 {
+			if o.Resolvable {
+				v.addError("%s: resolvable requires a key", ctx)
+			}
+			if o.EntityResolver != nil {
+				v.addError("%s: entity resolver requires a key", ctx)
+			}
+		}
+		if o.Message == "" && !o.Resolvable {
+			for _, f := range o.Fields {
+				if f.Source.RPC != nil {
+					v.addError("%s: object type from another subgraph with RPC fields must be resolvable = true", ctx)
+					break
+				}
+			}
+		}
 		var md protoreflect.MessageDescriptor
 		if o.Message != "" && len(v.methods) > 0 {
 			if found, ok := v.index.messages[o.Message]; ok {
@@ -327,6 +344,9 @@ func (v *mountValidator) checkObjects() {
 			}
 		}
 		if o.Message == "" {
+			if o.EntityResolver != nil {
+				v.addError("%s: entity resolver is only valid on an object type with a message", ctx)
+			}
 			if len(o.Key) != 1 {
 				v.addError("%s: object type defined by another subgraph must have exactly one key, got %d", ctx, len(o.Key))
 			} else if kf := objectFieldByName(o, o.Key[0]); kf == nil {
@@ -337,52 +357,51 @@ func (v *mountValidator) checkObjects() {
 				v.addError("%s: key field %q must have a scalar, non-list type", ctx, o.Key[0])
 			}
 		}
-		if o.Message != "" && len(o.Key) > 0 && o.EntityResolver == nil && (o.Resolvable || referenceTargets[o.Name]) {
-			v.addError("%s: object type with a message and key must have an entity resolver when resolvable or referenced", ctx)
+		if o.Lookup != "" {
+			f := v.query[o.Lookup]
+			if f == nil {
+				v.addError("%s: lookup field %q named by the object type is not defined on Query", ctx, o.Lookup)
+			} else {
+				if !f.Lookup {
+					v.addError("%s: Query field %q named by the object type is not marked as a lookup field", ctx, o.Lookup)
+				}
+				if f.Type.Kind != ir.KindObject || f.Type.Name != o.Name || f.Type.List || !f.Type.Nullable {
+					v.addError("%s: Query field %q named by the object type must return nullable object type %q, got %s list=%t nullable=%t", ctx, o.Lookup, o.Name, f.Type.Name, f.Type.List, f.Type.Nullable)
+				}
+				if o.Message == "" {
+					v.addError("%s: lookup field %q is only valid on an object type with a message", ctx, o.Lookup)
+				} else if f.Source.RPC == nil {
+					v.addError("%s: lookup field %q must use an RPC source", ctx, o.Lookup)
+				}
+			}
 		}
-		var entityKeyField *ir.Field
-		if o.EntityResolver != nil {
-			if o.Message == "" {
-				v.addError("%s: an entity resolver requires a message-backed object type", ctx)
+		if o.Message == "" && o.Resolvable && len(o.Key) == 1 {
+			if kf := objectFieldByName(o, o.Key[0]); kf != nil && kf.Source.Key != nil {
+				v.checkKeyTransportField(kf, ctx)
+			}
+		}
+		if o.Message != "" && len(o.Key) > 0 {
+			if o.EntityResolver == nil {
+				v.addError("%s: object type with a message and key must have an entity resolver", ctx)
+			} else {
+				v.checkEntityResolver(o, md, ctx)
 			}
 			if len(o.Key) != 1 {
-				v.addError("%s: entity resolver requires exactly one key, got %d", ctx, len(o.Key))
+				v.addError("%s: entity object type requires exactly one key, got %d", ctx, len(o.Key))
 			} else if kf := objectFieldByName(o, o.Key[0]); kf == nil {
 				v.addError("%s: entity key field %q is not defined on the object type", ctx, o.Key[0])
 			} else if kf.Source.ProtoField == nil {
 				v.addError("%s: entity key field %q must use a proto field source", ctx, o.Key[0])
 			} else if kf.Type.Kind != ir.KindScalar || kf.Type.List {
 				v.addError("%s: entity key field %q must have a scalar, non-list type", ctx, o.Key[0])
-			} else {
-				entityKeyField = kf
-			}
-			if m := v.methods[o.EntityResolver.Procedure]; m != nil {
-				bv := v.validateBatch(m, &o.EntityResolver.Batch, ctx+" entity resolver")
-				if bv.keyFD != nil && entityKeyField != nil {
-					v.checkScalarUsage(entityKeyField.Type, bv.keyFD, fmt.Sprintf("%s entity key field %q", ctx, entityKeyField.Name))
-				}
-				if bv.entityMsg != nil && o.Message != "" && string(bv.entityMsg.FullName()) != o.Message {
-					v.addError("%s: batch entity field message %s does not match object message %s", ctx, bv.entityMsg.FullName(), o.Message)
-				}
-				if md != nil && entityKeyField != nil && entityKeyField.Source.ProtoField != nil {
-					pfd := md.Fields().ByNumber(protoreflect.FieldNumber(entityKeyField.Source.ProtoField.Number))
-					if pfd != nil {
-						if bv.keyFD != nil && !sameKeyCategory(pfd.Kind(), bv.keyFD.Kind()) {
-							v.addError("%s: entity key field %s kind %s does not match batch key field %s kind %s", ctx, pfd.FullName(), pfd.Kind(), bv.keyFD.FullName(), bv.keyFD.Kind())
-						}
-						if bv.entityKeyFD != nil && pfd.Number() != bv.entityKeyFD.Number() {
-							v.addError("%s: entity key field %s does not match batch entity key field %s", ctx, pfd.FullName(), bv.entityKeyFD.FullName())
-						}
-					}
-				}
-			}
-			if o.EntityResolver.Batch.Group {
-				v.addError("%s: entity resolver batch cannot use group", ctx)
 			}
 		}
 		for _, f := range o.Fields {
 			fctx := fmt.Sprintf("%s field %q", ctx, f.Name)
 			src := f.Source
+			if f.Lookup {
+				v.addError("%s: lookup fields must be defined on Query", fctx)
+			}
 			if o.Message == "" {
 				if src.ProtoField != nil || src.Oneof != nil || src.Reference != nil {
 					v.addError("%s: field on a type defined by another subgraph cannot use a proto field, oneof, or reference source", fctx)
@@ -819,6 +838,151 @@ func (v *mountValidator) checkUnionForOneof(tr ir.TypeRef, o *ir.Object, od prot
 	}
 }
 
+func (v *mountValidator) checkEntityResolver(o *ir.Object, md protoreflect.MessageDescriptor, ctx string) {
+	er := o.EntityResolver
+	rctx := ctx + " entity resolver"
+	method := v.methods[er.Procedure]
+	if method == nil {
+		return
+	}
+	var keyField *ir.Field
+	var keyProtoFD protoreflect.FieldDescriptor
+	if len(o.Key) == 1 {
+		keyField = objectFieldByName(o, o.Key[0])
+		if keyField != nil && keyField.Source.ProtoField != nil && md != nil {
+			keyProtoFD = md.Fields().ByNumber(protoreflect.FieldNumber(keyField.Source.ProtoField.Number))
+		}
+	}
+	if er.Batch != nil {
+		if er.KeyField != 0 || er.ResponseField != 0 {
+			v.addError("%s: batch entity resolver cannot set keyField or responseField", rctx)
+		}
+		if er.Batch.Group {
+			v.addError("%s: batch entity resolver cannot use group", rctx)
+		}
+		bv := v.validateBatch(method, er.Batch, rctx)
+		if bv.entityMsg != nil && o.Message != "" && string(bv.entityMsg.FullName()) != o.Message {
+			v.addError("%s: batch entity field message %s does not match object message %q", rctx, bv.entityMsg.FullName(), o.Message)
+		}
+		if keyField != nil {
+			if bv.keyFD != nil {
+				v.checkScalarUsage(keyField.Type, bv.keyFD, fmt.Sprintf("%s entity key field %q", rctx, keyField.Name))
+			}
+			if keyProtoFD != nil {
+				if bv.keyFD != nil && keyProtoFD.Kind() != bv.keyFD.Kind() {
+					v.addError("%s: entity key field %s kind %s does not match batch key field %s kind %s; use matching proto kinds", rctx, keyProtoFD.FullName(), keyProtoFD.Kind(), bv.keyFD.FullName(), bv.keyFD.Kind())
+				}
+				if bv.entityKeyFD != nil && keyProtoFD.Number() != bv.entityKeyFD.Number() {
+					v.addError("%s: entity key field %s does not match batch entity key field %s", rctx, keyProtoFD.FullName(), bv.entityKeyFD.FullName())
+				}
+			}
+		}
+		return
+	}
+	req := method.Input()
+	var reqFD protoreflect.FieldDescriptor
+	if er.KeyField == 0 {
+		v.addError("%s: entity resolver key field number is missing on Get-form resolver", rctx)
+	} else {
+		reqFD = req.Fields().ByNumber(protoreflect.FieldNumber(er.KeyField))
+		if reqFD == nil {
+			v.addError("%s: entity resolver key field number %d is not found on request message %s", rctx, er.KeyField, req.FullName())
+		} else if reqFD.IsList() || reqFD.IsMap() || !isBatchKeyProtoKind(reqFD.Kind()) {
+			v.addError("%s: entity resolver key field %s must be a single string or integer field", rctx, reqFD.FullName())
+		} else if keyField != nil {
+			v.checkScalarUsage(keyField.Type, reqFD, fmt.Sprintf("%s entity key field %q", rctx, keyField.Name))
+			if keyProtoFD != nil && keyProtoFD.Kind() != reqFD.Kind() {
+				v.addError("%s: entity key field %s kind %s does not match lookup request field %s kind %s; use matching proto kinds", rctx, keyProtoFD.FullName(), keyProtoFD.Kind(), reqFD.FullName(), reqFD.Kind())
+			}
+		}
+	}
+	rpc := &ir.RPCSource{Procedure: er.Procedure, ResponseField: er.ResponseField}
+	v.checkResponseField(rctx, rpc, method.Output(), ir.TypeRef{Name: o.Name, Kind: ir.KindObject, Nullable: true})
+}
+
+var runtimeReservedTypeNames = map[string]bool{
+	"FieldSelectionSet":    true,
+	"federation__FieldSet": true,
+	"link__Import":         true,
+	"link__Purpose":        true,
+	"_Any":                 true,
+	"_Entity":              true,
+	"_Service":             true,
+}
+
+var runtimeReservedQueryFields = map[string]bool{
+	"_service":  true,
+	"_entities": true,
+}
+
+func (v *mountValidator) checkReservedRuntimeNames() {
+	addType := func(name, kind string) {
+		if runtimeReservedTypeNames[name] {
+			v.addError("%s type name %q is reserved for the runtime; rename the type", kind, name)
+		}
+	}
+	for _, o := range v.irDoc.Objects {
+		addType(o.Name, "object")
+	}
+	for _, in := range v.irDoc.Inputs {
+		addType(in.Name, "input")
+	}
+	for _, e := range v.irDoc.Enums {
+		addType(e.Name, "enum")
+	}
+	for _, u := range v.irDoc.Unions {
+		addType(u.Name, "union")
+	}
+	for _, sc := range v.irDoc.Scalars {
+		addType(sc, "scalar")
+	}
+	for _, f := range v.irDoc.Query {
+		if runtimeReservedQueryFields[f.Name] {
+			v.addError("query field %q is reserved for the runtime; rename the field", f.Name)
+		}
+	}
+}
+
+func (v *mountValidator) checkLookupMatchesEntityResolver(f *ir.Field, rpc *ir.RPCSource, target *ir.Object, ctx string) {
+	er := target.EntityResolver
+	var diffs []string
+	if rpc.Procedure != er.Procedure {
+		diffs = append(diffs, fmt.Sprintf("procedure %q does not match %q", rpc.Procedure, er.Procedure))
+	}
+	if (rpc.Batch == nil) != (er.Batch == nil) {
+		form := func(batch bool) string {
+			if batch {
+				return "BatchGet"
+			}
+			return "Get"
+		}
+		diffs = append(diffs, fmt.Sprintf("lookup form %s does not match %s", form(rpc.Batch != nil), form(er.Batch != nil)))
+	} else if rpc.Batch != nil {
+		if rpc.Batch.KeyField != er.Batch.KeyField {
+			diffs = append(diffs, fmt.Sprintf("batch key field %d does not match %d", rpc.Batch.KeyField, er.Batch.KeyField))
+		}
+		if rpc.Batch.EntityField != er.Batch.EntityField {
+			diffs = append(diffs, fmt.Sprintf("batch entity field %d does not match %d", rpc.Batch.EntityField, er.Batch.EntityField))
+		}
+		if rpc.Batch.EntityKey != er.Batch.EntityKey {
+			diffs = append(diffs, fmt.Sprintf("batch entity key field %d does not match %d", rpc.Batch.EntityKey, er.Batch.EntityKey))
+		}
+		if rpc.Batch.MaxBatchSize != er.Batch.MaxBatchSize {
+			diffs = append(diffs, fmt.Sprintf("max batch size %d does not match %d", rpc.Batch.MaxBatchSize, er.Batch.MaxBatchSize))
+		}
+	} else if len(f.Args) == 1 {
+		if f.Args[0].RequestField != er.KeyField {
+			diffs = append(diffs, fmt.Sprintf("key request field %d does not match %d", f.Args[0].RequestField, er.KeyField))
+		}
+		if rpc.ResponseField != er.ResponseField {
+			diffs = append(diffs, fmt.Sprintf("response field %d does not match %d", rpc.ResponseField, er.ResponseField))
+		}
+	}
+	if len(diffs) > 0 {
+		v.addError("%s: lookup field RPC does not match the entity resolver of object type %q: %s", ctx, target.Name, strings.Join(diffs, "; "))
+	}
+}
+
 func (v *mountValidator) checkInputs() {
 	for _, in := range v.irDoc.Inputs {
 		ctx := fmt.Sprintf("input type %q", in.Name)
@@ -1118,6 +1282,14 @@ func (v *mountValidator) checkRootFields() {
 			if count := fieldSourceCount(f.Source); count != 1 {
 				v.addError("%s: field has %d sources, want exactly one", ctx, count)
 			}
+			if f.Lookup {
+				if isMutation {
+					v.addError("%s: lookup fields must be defined on Query", ctx)
+				} else {
+					v.checkLookupField(f, ctx)
+				}
+				continue
+			}
 			rpc := f.Source.RPC
 			if rpc == nil {
 				v.addError("%s: root fields must have an RPC source", ctx)
@@ -1128,6 +1300,7 @@ func (v *mountValidator) checkRootFields() {
 			}
 			if rpc.Batch != nil {
 				v.addError("%s: root field RPC source cannot have batch", ctx)
+				continue
 			}
 			md := v.methods[rpc.Procedure]
 			if md == nil {
@@ -1193,6 +1366,197 @@ func (v *mountValidator) checkRootFields() {
 	}
 	check("query", v.irDoc.Query, false)
 	check("mutation", v.irDoc.Mutation, true)
+}
+
+func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
+	if f.Type.Kind != ir.KindObject || f.Type.List || !f.Type.Nullable {
+		v.addError("%s: lookup field must return a nullable object type, got %s (kind %s, list=%t, nullable=%t)", ctx, f.Type.Name, f.Type.Kind, f.Type.List, f.Type.Nullable)
+	}
+	target := v.objects[f.Type.Name]
+	var keyField *ir.Field
+	if target == nil {
+		if f.Type.Kind == ir.KindObject {
+			v.addError("%s: lookup field return type %q is not defined in the IR", ctx, f.Type.Name)
+		}
+	} else {
+		if target.Lookup != f.Name && target.Lookup != "" {
+			v.addError("%s: lookup field is not named by object type %q (lookup field %q)", ctx, target.Name, target.Lookup)
+		}
+		if len(target.Key) != 1 {
+			v.addError("%s: lookup field target object type %q must have exactly one key, got %d", ctx, target.Name, len(target.Key))
+		} else if keyField = objectFieldByName(target, target.Key[0]); keyField == nil {
+			v.addError("%s: lookup field target object type %q has no key field %q", ctx, target.Name, target.Key[0])
+		} else if keyField.Type.Kind != ir.KindScalar || keyField.Type.List {
+			v.addError("%s: lookup field target key field %q must have a scalar, non-list type", ctx, keyField.Name)
+			keyField = nil
+		}
+	}
+	if len(f.Args) != 1 {
+		v.addError("%s: lookup field must have exactly one argument, got %d", ctx, len(f.Args))
+	} else {
+		arg := f.Args[0]
+		if arg.Oneof != "" {
+			v.addError("%s: lookup argument cannot be a oneof argument", ctx)
+		}
+		if target != nil && len(target.Key) == 1 && keyField != nil {
+			if arg.Name != target.Key[0] {
+				v.addError("%s: lookup argument %q must be named %q to match key field %q of object type %q", ctx, arg.Name, target.Key[0], target.Key[0], target.Name)
+			}
+			if arg.Type.Name != keyField.Type.Name || arg.Type.Kind != keyField.Type.Kind || arg.Type.List || arg.Type.Nullable {
+				v.addError("%s: lookup argument %q must have type %s! matching key field %q of object type %q", ctx, arg.Name, keyField.Type.Name, keyField.Name, target.Name)
+			}
+		}
+	}
+	if target != nil && f.Source.RPC != nil && target.EntityResolver != nil {
+		v.checkLookupMatchesEntityResolver(f, f.Source.RPC, target, ctx)
+	}
+	switch {
+	case f.Source.RPC != nil:
+		rpc := f.Source.RPC
+		md := v.methods[rpc.Procedure]
+		if md == nil {
+			return
+		}
+		if rpc.Batch != nil {
+			v.checkLookupBatchRPC(f, rpc, md, target, ctx)
+		} else {
+			v.checkLookupGetRPC(f, rpc, md, target, ctx)
+		}
+	default:
+		v.addError("%s: lookup field must have an RPC source", ctx)
+	}
+}
+
+func (v *mountValidator) checkKeyTransportField(keyField *ir.Field, ctx string) {
+	ks := keyField.Source.Key
+	if ks.Message == "" || ks.Number == 0 {
+		v.addError("%s: key field %q must name the proto field carrying the key for a keyed type from another subgraph", ctx, keyField.Name)
+		return
+	}
+	md, ok := v.index.messages[ks.Message]
+	if !ok {
+		v.addError("%s: key transport message %q for key field %q is not reachable from the RPC descriptors on the server", ctx, ks.Message, keyField.Name)
+		return
+	}
+	fd := md.Fields().ByNumber(protoreflect.FieldNumber(ks.Number))
+	if fd == nil {
+		v.addError("%s: key transport field number %d is not found on %s for key field %q", ctx, ks.Number, ks.Message, keyField.Name)
+		return
+	}
+	if fd.IsMap() || !isBatchKeyProtoKind(fd.Kind()) {
+		v.addError("%s: key transport field %s for key field %q must be a string or integer field", ctx, fd.FullName(), keyField.Name)
+		return
+	}
+	v.checkScalarUsage(keyField.Type, fd, fmt.Sprintf("%s key transport field %q", ctx, keyField.Name))
+}
+
+func (v *mountValidator) checkLookupGetRPC(f *ir.Field, rpc *ir.RPCSource, md protoreflect.MethodDescriptor, target *ir.Object, ctx string) {
+	if len(rpc.Bindings) > 0 {
+		v.addError("%s: Get lookup field cannot use bindings", ctx)
+	}
+	if rpc.InputArg {
+		v.addError("%s: lookup field cannot use inputArg", ctx)
+	}
+	if rpc.ReturnsTrue {
+		v.addError("%s: lookup field cannot set returnsTrue", ctx)
+	}
+	req := md.Input()
+	if len(f.Args) == 1 && !rpc.InputArg {
+		arg := f.Args[0]
+		actx := fmt.Sprintf("%s argument %q", ctx, arg.Name)
+		if arg.RequestField == 0 {
+			v.addError("%s: request field number 0 is not valid for a lookup argument", actx)
+		} else if fd := req.Fields().ByNumber(protoreflect.FieldNumber(arg.RequestField)); fd == nil {
+			v.addError("%s: proto field number %d is not found on request message %s", actx, arg.RequestField, req.FullName())
+		} else {
+			v.checkFlatOneofMember(actx, fd)
+			v.checkTypeRef(arg.Type, fd, actx)
+			v.checkScalarUsage(arg.Type, fd, actx)
+			if target != nil {
+				if keyFD := v.entityKeyProtoField(target); keyFD != nil && fd.Kind() != keyFD.Kind() {
+					v.addError("%s: request field %s has proto kind %s, but key field %s of entity type %q has proto kind %s; use matching proto kinds", actx, fd.FullName(), fd.Kind(), keyFD.FullName(), target.Name, keyFD.Kind())
+				}
+			}
+		}
+	}
+	v.checkResponseField(ctx, rpc, md.Output(), f.Type)
+}
+
+func (v *mountValidator) entityKeyProtoField(target *ir.Object) protoreflect.FieldDescriptor {
+	if target == nil || target.Message == "" || len(target.Key) != 1 {
+		return nil
+	}
+	keyField := objectFieldByName(target, target.Key[0])
+	if keyField == nil || keyField.Source.ProtoField == nil {
+		return nil
+	}
+	md, ok := v.index.messages[target.Message]
+	if !ok {
+		return nil
+	}
+	return md.Fields().ByNumber(protoreflect.FieldNumber(keyField.Source.ProtoField.Number))
+}
+
+func (v *mountValidator) checkLookupBatchRPC(f *ir.Field, rpc *ir.RPCSource, md protoreflect.MethodDescriptor, target *ir.Object, ctx string) {
+	if rpc.ResponseField != 0 {
+		v.addError("%s: batch lookup field cannot set responseField", ctx)
+	}
+	if rpc.ReturnsTrue {
+		v.addError("%s: batch lookup field cannot set returnsTrue", ctx)
+	}
+	if len(rpc.Bindings) > 0 {
+		v.addError("%s: batch lookup field cannot use bindings", ctx)
+	}
+	if rpc.Batch.Group {
+		v.addError("%s: batch lookup cannot use group", ctx)
+	}
+	bv := v.validateBatch(md, rpc.Batch, ctx)
+	if len(f.Args) == 1 {
+		arg := f.Args[0]
+		actx := fmt.Sprintf("%s argument %q", ctx, arg.Name)
+		if arg.RequestField != 0 {
+			v.addError("%s: batch lookup argument must have requestField 0, got %d", actx, arg.RequestField)
+		}
+		if bv.keyFD != nil {
+			v.checkScalarUsage(arg.Type, bv.keyFD, actx)
+		}
+	}
+	if target == nil {
+		return
+	}
+	if target.Message == "" {
+		v.addError("%s: batch lookup target object type %q must be backed by a message", ctx, target.Name)
+	}
+	if bv.entityMsg != nil && target.Message != "" && string(bv.entityMsg.FullName()) != target.Message {
+		v.addError("%s: batch entity field message %s does not match object type %q message %q", ctx, bv.entityMsg.FullName(), target.Name, target.Message)
+	}
+	if len(target.Key) != 1 {
+		return
+	}
+	keyField := objectFieldByName(target, target.Key[0])
+	if keyField == nil {
+		return
+	}
+	if bv.keyFD != nil {
+		v.checkScalarUsage(keyField.Type, bv.keyFD, fmt.Sprintf("%s entity key field %q", ctx, keyField.Name))
+	}
+	if target.Message == "" || keyField.Source.ProtoField == nil {
+		return
+	}
+	emsg, ok := v.index.messages[target.Message]
+	if !ok {
+		return
+	}
+	pfd := emsg.Fields().ByNumber(protoreflect.FieldNumber(keyField.Source.ProtoField.Number))
+	if pfd == nil {
+		return
+	}
+	if bv.keyFD != nil && pfd.Kind() != bv.keyFD.Kind() {
+		v.addError("%s: entity key field %s kind %s does not match batch key field %s kind %s; use matching proto kinds", ctx, pfd.FullName(), pfd.Kind(), bv.keyFD.FullName(), bv.keyFD.Kind())
+	}
+	if bv.entityKeyFD != nil && pfd.Number() != bv.entityKeyFD.Number() {
+		v.addError("%s: entity key field %s does not match batch entity key field %s", ctx, pfd.FullName(), bv.entityKeyFD.FullName())
+	}
 }
 
 func (v *mountValidator) checkInputArgShape(ctx string, f *ir.Field, req protoreflect.MessageDescriptor) {

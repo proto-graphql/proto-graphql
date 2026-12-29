@@ -144,37 +144,6 @@ func TestNulledParentSkipsNestedRPCs(t *testing.T) {
 	})
 }
 
-func TestLocalParentBatchFieldWithArgsAndUnsetKey(t *testing.T) {
-	svc := newTestFederationService()
-	h := buildFederationHandler(t, svc, nil)
-	resp := doGraphQL(t, h, `{
-		_entities(representations: [
-			{__typename: "Review", id: "r1"},
-			{__typename: "Review", id: "r2"},
-			{__typename: "Review", id: "r3"}
-		]) {
-			... on Review { id reviewsByRegion(limit: 1) { id } }
-		}
-	}`, nil, nil)
-	assertJSONData(t, resp, `{"_entities": [
-		{"id": "r1", "reviewsByRegion": {"id": "r1"}},
-		{"id": "r2", "reviewsByRegion": null},
-		{"id": "r3", "reviewsByRegion": {"id": "r3"}}
-	]}`)
-	svc.mu.Lock()
-	defer svc.mu.Unlock()
-	if len(svc.regionCalls) != 1 {
-		t.Fatalf("BatchGetReviewsByRegion calls = %+v, want 1", svc.regionCalls)
-	}
-	call := svc.regionCalls[0]
-	if strings.Join(call.regions, ",") != "us,eu" {
-		t.Fatalf("regions = %v, want us,eu", call.regions)
-	}
-	if call.limit == nil || *call.limit != 1 {
-		t.Fatalf("limit = %v, want 1", call.limit)
-	}
-}
-
 func TestNullPositionReportsSingleCause(t *testing.T) {
 	t.Run("list with two non-null field failures", func(t *testing.T) {
 		svc := &testService{

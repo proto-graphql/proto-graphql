@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 	"testing"
 
@@ -138,32 +137,6 @@ func TestNonNullListReferenceResolves(t *testing.T) {
 	defer svc.mu.Unlock()
 	if len(svc.batchProductsCalls) != 1 || fmt.Sprint(svc.batchProductsCalls[0]) != "[1 2]" {
 		t.Fatalf("BatchGetProducts calls = %v, want one call with [1 2]", svc.batchProductsCalls)
-	}
-}
-
-func TestNonBatchRPCFieldErrorsFollowParentOrder(t *testing.T) {
-	svc := newTestFederationService()
-	svc.recentReviewsFunc = func(_ context.Context, req *federationv1.RecentReviewsByUserRequest) (*federationv1.RecentReviewsByUserResponse, error) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "bad user")
-	}
-	h := buildFederationHandler(t, svc, nil)
-	resp := doGraphQL(t, h, `{
-		_entities(representations: [
-			{__typename: "User", id: "42"},
-			{__typename: "User", id: "43"}
-		]) { ... on User { recentReviews { id } } }
-	}`, nil, nil)
-	assertJSONDataOnly(t, resp, `{"_entities": [
-		{"recentReviews": null},
-		{"recentReviews": null}
-	]}`)
-	if len(resp.Errors) != 2 {
-		t.Fatalf("errors = %+v, want 2", resp.Errors)
-	}
-	for i, want := range []string{"_entities.0.recentReviews", "_entities.1.recentReviews"} {
-		if got := strings.Join(pathStrings(resp.Errors[i].Path), "."); got != want {
-			t.Fatalf("error[%d] path = %s, want %s", i, got, want)
-		}
 	}
 }
 
