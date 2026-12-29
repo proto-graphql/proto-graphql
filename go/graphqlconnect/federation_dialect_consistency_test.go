@@ -2,6 +2,7 @@ package graphqlconnect_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"reflect"
 	"sort"
@@ -14,6 +15,7 @@ import (
 	catalogv1 "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/catalog/v1"
 	catalogv1connect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/catalog/v1/catalogv1connect"
 	cataloggraphqlconnect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/catalog/v1/catalogv1graphqlconnect"
+	federationv1 "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/federation/v1"
 	catalogapollographqlconnect "github.com/proto-graphql/proto-graphql/go/internal/testproto/genapollo2/catalog/v1/catalogv1graphqlconnect"
 )
 
@@ -320,4 +322,94 @@ func TestDialectReferenceRPCBehaviorMatches(t *testing.T) {
 			}
 		})
 	})
+}
+
+type federationCallSnapshot struct {
+	batchProducts [][]int32
+}
+
+func (s *testFederationService) snapshotBatchProductCalls() federationCallSnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	calls := make([][]int32, len(s.batchProductsCalls))
+	for i, call := range s.batchProductsCalls {
+		calls[i] = append([]int32(nil), call...)
+	}
+	sort.Slice(calls, func(i, j int) bool {
+		return fmt.Sprint(calls[i]) < fmt.Sprint(calls[j])
+	})
+	return federationCallSnapshot{batchProducts: calls}
+}
+
+func buildDialectFederationHandler(t *testing.T, svc *testFederationService, dialect string) http.Handler {
+	t.Helper()
+	if dialect == ir.FederationApollo2 {
+		return buildApollo2FederationHandler(t, svc, nil)
+	}
+	return buildFederationHandler(t, svc, nil)
+}
+
+func TestDialectBatchLookupReferenceMatches(t *testing.T) {
+	dialects := []string{ir.FederationGraphQL, ir.FederationApollo2}
+	const query = `{ team(id: "t1") { members { product { id name } } } }`
+	members := func(productIDs ...int32) func(context.Context, *federationv1.GetTeamRequest) (*federationv1.GetTeamResponse, error) {
+		return func(context.Context, *federationv1.GetTeamRequest) (*federationv1.GetTeamResponse, error) {
+			team := &federationv1.Team{Id: "t1"}
+			for i, id := range productIDs {
+				team.Members = append(team.Members, &federationv1.Member{
+					Id:        fmt.Sprintf("m%d", i+1),
+					ProductId: id,
+				})
+			}
+			return &federationv1.GetTeamResponse{Team: team}, nil
+		}
+	}
+	scenarios := []struct {
+		name  string
+		setup func(*testFederationService)
+	}{
+		{
+			name:  "batched references deduplicate keys",
+			setup: func(s *testFederationService) { s.getTeamFunc = members(1, 2, 1) },
+		},
+		{
+			name:  "split references by max batch size",
+			setup: func(s *testFederationService) { s.getTeamFunc = members(1, 2, 3, 4) },
+		},
+		{
+			name:  "missing key returns null",
+			setup: func(s *testFederationService) { s.getTeamFunc = members(999, 1) },
+		},
+		{
+			name: "batch RPC error marks every parent",
+			setup: func(s *testFederationService) {
+				s.getTeamFunc = members(1, 2)
+				s.batchProductsFunc = func([]int32) ([]*federationv1.Product, error) {
+					return nil, connect.NewError(connect.CodeUnavailable, "products down")
+				}
+			},
+		},
+	}
+	for _, tc := range scenarios {
+		t.Run(tc.name, func(t *testing.T) {
+			run := func(dialect string) (string, federationCallSnapshot) {
+				svc := newTestFederationService()
+				tc.setup(svc)
+				h := buildDialectFederationHandler(t, svc, dialect)
+				resp := doGraphQL(t, h, query, nil, nil)
+				return string(resp.Body), svc.snapshotBatchProductCalls()
+			}
+			graphqlBody, graphqlCalls := run(dialects[0])
+			apollo2Body, apollo2Calls := run(dialects[1])
+			if graphqlBody != apollo2Body {
+				t.Fatalf("response differs between dialects:\ngraphql: %s\napollo2: %s", graphqlBody, apollo2Body)
+			}
+			if !reflect.DeepEqual(graphqlCalls, apollo2Calls) {
+				t.Fatalf("calls differ: graphql=%+v apollo2=%+v", graphqlCalls, apollo2Calls)
+			}
+			if len(graphqlCalls.batchProducts) == 0 {
+				t.Fatal("expected BatchGetProducts calls")
+			}
+		})
+	}
 }
