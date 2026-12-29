@@ -1,6 +1,7 @@
 package graphqlconnect_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -312,6 +313,83 @@ func TestMountApollo2HandBuiltIR(t *testing.T) {
 		}
 		if err := mountApollo2FederationIR(t, doc); err != nil {
 			t.Fatalf("mount hand-built apollo2 extended type IR: %v", err)
+		}
+	})
+	t.Run("Get lookup Query field and entity resolver", func(t *testing.T) {
+		doc := &ir.Subgraph{
+			Version:    ir.Version,
+			Federation: ir.FederationApollo2,
+			Query: []*ir.Field{{
+				Name:   "review",
+				Type:   ir.TypeRef{Name: "Review", Kind: ir.KindObject, Nullable: true},
+				Args:   []*ir.Argument{{Name: "id", Type: ir.TypeRef{Name: "ID", Kind: ir.KindScalar}, RequestField: 1}},
+				Lookup: true,
+				Source: ir.FieldSource{RPC: &ir.RPCSource{
+					Procedure:     "/federation.v1.FederationService/GetReview",
+					ResponseField: 1,
+				}},
+			}},
+			Objects: []*ir.Object{{
+				Name:    "Review",
+				Message: "federation.v1.Review",
+				Fields: []*ir.Field{
+					idField(1),
+					{Name: "body", Type: ir.TypeRef{Name: "String", Kind: ir.KindScalar}, Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 2}}},
+				},
+				Key:            []string{"id"},
+				Lookup:         "review",
+				Resolvable:     true,
+				EntityResolver: &ir.EntityResolver{Procedure: "/federation.v1.FederationService/GetReview", KeyField: 1, ResponseField: 1},
+			}},
+		}
+		svc := newTestFederationService()
+		h := buildApollo2FederationHandlerFromIR(t, doc, svc)
+		resp := doGraphQL(t, h, `{ review(id: "r1") { id body } }`, nil, nil)
+		assertJSONData(t, resp, `{"review": {"id": "r1", "body": "b1"}}`)
+		svc.mu.Lock()
+		defer svc.mu.Unlock()
+		if fmt.Sprint(svc.getReviewCalls) != "[r1]" {
+			t.Fatalf("GetReview calls = %v, want [r1]", svc.getReviewCalls)
+		}
+	})
+	t.Run("BatchGet lookup Query field and entity resolver", func(t *testing.T) {
+		doc := &ir.Subgraph{
+			Version:    ir.Version,
+			Federation: ir.FederationApollo2,
+			Query: []*ir.Field{{
+				Name:   "product",
+				Type:   ir.TypeRef{Name: "Product", Kind: ir.KindObject, Nullable: true},
+				Args:   []*ir.Argument{{Name: "id", Type: ir.TypeRef{Name: "Int", Kind: ir.KindScalar}}},
+				Lookup: true,
+				Source: ir.FieldSource{RPC: &ir.RPCSource{
+					Procedure: "/federation.v1.FederationService/BatchGetProducts",
+					Batch:     &ir.Batch{KeyField: 1, EntityField: 1, EntityKey: 1, MaxBatchSize: 2},
+				}},
+			}},
+			Objects: []*ir.Object{{
+				Name:    "Product",
+				Message: "federation.v1.Product",
+				Fields: []*ir.Field{
+					{Name: "id", Type: ir.TypeRef{Name: "Int", Kind: ir.KindScalar}, Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 1}}},
+					{Name: "name", Type: ir.TypeRef{Name: "String", Kind: ir.KindScalar}, Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 2}}},
+				},
+				Key:        []string{"id"},
+				Lookup:     "product",
+				Resolvable: true,
+				EntityResolver: &ir.EntityResolver{
+					Procedure: "/federation.v1.FederationService/BatchGetProducts",
+					Batch:     &ir.Batch{KeyField: 1, EntityField: 1, EntityKey: 1, MaxBatchSize: 2},
+				},
+			}},
+		}
+		svc := newTestFederationService()
+		h := buildApollo2FederationHandlerFromIR(t, doc, svc)
+		resp := doGraphQL(t, h, `{ a: product(id: 1) { id name } b: product(id: 2) { id name } }`, nil, nil)
+		assertJSONData(t, resp, `{"a": {"id": 1, "name": "p-one"}, "b": {"id": 2, "name": "p-two"}}`)
+		svc.mu.Lock()
+		defer svc.mu.Unlock()
+		if len(svc.batchProductsCalls) != 1 || fmt.Sprint(svc.batchProductsCalls[0]) != "[1 2]" {
+			t.Fatalf("BatchGetProducts calls = %v, want [[1 2]]", svc.batchProductsCalls)
 		}
 	})
 	t.Run("reference-only type without Query field", func(t *testing.T) {
