@@ -240,7 +240,7 @@ plugin は、ファイルを書き出す前に、1 回の実行で出す Go の�
 | 同じ proto のファイルの SDL どうし | service の名前を変える |
 | 別々の proto のファイルの SDL どうし | service の名前か、片方の `go_package` を変える |
 
-GraphQL のスキーマには、`Query` の型が要る。GraphQL の宣言があるのに、`Query` の field が 1 つも無い service は、コード生成のエラーになる。`internal` の lookup と、field を足した他の subgraph の型（[5 章](#他の-subgraph-の型は型名とキーで指す)）は、SDL の `Query` には出ないが、この検査では `Query` の field に数える。それだけを持つ service はエラーにならず、SDL には `Query` の型が出ない。
+GraphQL のスキーマには、`Query` の型が要る。GraphQL の宣言があるのに、`Query` の field が 1 つも無い service は、コード生成のエラーになる。`internal` の lookup と、field を足した他の subgraph の型（[5 章](#他の-subgraph-の型は型名とキーで指す)）は、SDL の `Query` には出ないが、この検査では `Query` の field に数える。それだけを持つ service はエラーにならず、SDL には `Query` の型が出ない。それでも成り立つのは、runtime が `Query` に `_service` を足すので、runtime のスキーマには `Query` の型があるからである。SDL のファイルと `_service { sdl }` には、runtime が足す定義を含めないので、`Query` の型は現れない。
 
 ### 実行時: runtime が RPC を Connect の server 経由で呼ぶ
 
