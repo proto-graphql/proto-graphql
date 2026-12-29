@@ -10,8 +10,9 @@ import (
 
 // FederationServiceSubgraph is the GraphQL subgraph of the federation.v1.FederationService service.
 var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "federation.v1.FederationService",
+  "federation": "apollo2",
   "query": [
     {
       "name": "review",
@@ -30,6 +31,7 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "requestField": 1
         }
       ],
+      "lookup": true,
       "source": {
         "rpc": {
           "procedure": "/federation.v1.FederationService/GetReview",
@@ -99,9 +101,171 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "responseField": 1
         }
       }
+    },
+    {
+      "name": "product",
+      "type": {
+        "name": "Product",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/federation.v1.FederationService/BatchGetProducts",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1,
+            "maxBatchSize": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "bigItem",
+      "type": {
+        "name": "BigItem",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/federation.v1.FederationService/BatchGetBigItems",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "numericRecord",
+      "type": {
+        "name": "NumericRecord",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/federation.v1.FederationService/GetNumericRecord"
+        }
+      }
+    },
+    {
+      "name": "numericBatchRecord",
+      "type": {
+        "name": "NumericBatchRecord",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/federation.v1.FederationService/BatchGetNumericRecords",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "numericRefs",
+      "type": {
+        "name": "NumericRefs",
+        "kind": "object"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/federation.v1.FederationService/GetNumericRefs"
+        }
+      }
     }
   ],
   "objects": [
+    {
+      "name": "Account",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "federation.v1.AccountLabelRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListAccountLabel",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
+    },
     {
       "name": "BigItem",
       "message": "federation.v1.BigItem",
@@ -134,6 +298,7 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "key": [
         "id"
       ],
+      "lookup": "bigItem",
       "resolvable": true,
       "entityResolver": {
         "procedure": "/federation.v1.FederationService/BatchGetBigItems",
@@ -143,6 +308,47 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
           "entityKey": 1
         }
       }
+    },
+    {
+      "name": "Group",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "federation.v1.ListGroupLabelRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListGroupLabel",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
     },
     {
       "name": "Lead",
@@ -266,6 +472,200 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       ]
     },
     {
+      "name": "NumericBatchRecord",
+      "message": "federation.v1.NumericBatchRecord",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "altId",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "numericBatchRecord",
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/federation.v1.FederationService/BatchGetNumericRecords",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    },
+    {
+      "name": "NumericRecord",
+      "message": "federation.v1.NumericRecord",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "altId",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "numericRecord",
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/federation.v1.FederationService/GetNumericRecord",
+        "keyField": 1
+      }
+    },
+    {
+      "name": "NumericRefs",
+      "message": "federation.v1.NumericRefs",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "singleRecord",
+          "type": {
+            "name": "NumericRecord",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 2,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "records",
+          "type": {
+            "name": "NumericRecord",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 3,
+              "key": "id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int64",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "federation.v1.ListOwnerLabelRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListOwnerLabel",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
+    },
+    {
       "name": "Product",
       "message": "federation.v1.Product",
       "fields": [
@@ -318,6 +718,7 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "key": [
         "id"
       ],
+      "lookup": "product",
       "resolvable": true,
       "entityResolver": {
         "procedure": "/federation.v1.FederationService/BatchGetProducts",
@@ -596,15 +997,54 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "key": [
         "id"
       ],
+      "lookup": "review",
       "resolvable": true,
       "entityResolver": {
-        "procedure": "/federation.v1.FederationService/BatchGetReviews",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1
-        }
+        "procedure": "/federation.v1.FederationService/GetReview",
+        "keyField": 1,
+        "responseField": 1
       }
+    },
+    {
+      "name": "Shelf",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "federation.v1.ListShelfLabelRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/federation.v1.FederationService/ListShelfLabel",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
     },
     {
       "name": "Team",
@@ -676,6 +1116,35 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
               "number": 5
             }
           }
+        },
+        {
+          "name": "leadReview",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 6,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "reviewList",
+          "type": {
+            "name": "Review",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 7,
+              "key": "id"
+            }
+          }
         }
       ]
     },
@@ -689,7 +1158,10 @@ var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
             "kind": "scalar"
           },
           "source": {
-            "key": {}
+            "key": {
+              "message": "federation.v1.BatchGetFeaturedReviewRequest",
+              "number": 1
+            }
           }
         },
         {

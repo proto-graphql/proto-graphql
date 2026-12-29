@@ -73,6 +73,27 @@ const (
 	// FederationServiceCheckLeadProcedure is the procedure name of the FederationService's CheckLead
 	// RPC.
 	FederationServiceCheckLeadProcedure = "/federation.v1.FederationService/CheckLead"
+	// FederationServiceListOwnerLabelProcedure is the procedure name of the FederationService's
+	// ListOwnerLabel RPC.
+	FederationServiceListOwnerLabelProcedure = "/federation.v1.FederationService/ListOwnerLabel"
+	// FederationServiceListGroupLabelProcedure is the procedure name of the FederationService's
+	// ListGroupLabel RPC.
+	FederationServiceListGroupLabelProcedure = "/federation.v1.FederationService/ListGroupLabel"
+	// FederationServiceListShelfLabelProcedure is the procedure name of the FederationService's
+	// ListShelfLabel RPC.
+	FederationServiceListShelfLabelProcedure = "/federation.v1.FederationService/ListShelfLabel"
+	// FederationServiceGetNumericRecordProcedure is the procedure name of the FederationService's
+	// GetNumericRecord RPC.
+	FederationServiceGetNumericRecordProcedure = "/federation.v1.FederationService/GetNumericRecord"
+	// FederationServiceBatchGetNumericRecordsProcedure is the procedure name of the FederationService's
+	// BatchGetNumericRecords RPC.
+	FederationServiceBatchGetNumericRecordsProcedure = "/federation.v1.FederationService/BatchGetNumericRecords"
+	// FederationServiceGetNumericRefsProcedure is the procedure name of the FederationService's
+	// GetNumericRefs RPC.
+	FederationServiceGetNumericRefsProcedure = "/federation.v1.FederationService/GetNumericRefs"
+	// FederationServiceListAccountLabelProcedure is the procedure name of the FederationService's
+	// ListAccountLabel RPC.
+	FederationServiceListAccountLabelProcedure = "/federation.v1.FederationService/ListAccountLabel"
 )
 
 var (
@@ -195,6 +216,55 @@ var (
 			Procedure:  FederationServiceCheckLeadProcedure,
 		}
 	})
+	federationServiceListOwnerLabelSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("ListOwnerLabel"),
+			Procedure:  FederationServiceListOwnerLabelProcedure,
+		}
+	})
+	federationServiceListGroupLabelSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("ListGroupLabel"),
+			Procedure:  FederationServiceListGroupLabelProcedure,
+		}
+	})
+	federationServiceListShelfLabelSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("ListShelfLabel"),
+			Procedure:  FederationServiceListShelfLabelProcedure,
+		}
+	})
+	federationServiceGetNumericRecordSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("GetNumericRecord"),
+			Procedure:  FederationServiceGetNumericRecordProcedure,
+		}
+	})
+	federationServiceBatchGetNumericRecordsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("BatchGetNumericRecords"),
+			Procedure:  FederationServiceBatchGetNumericRecordsProcedure,
+		}
+	})
+	federationServiceGetNumericRefsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("GetNumericRefs"),
+			Procedure:  FederationServiceGetNumericRefsProcedure,
+		}
+	})
+	federationServiceListAccountLabelSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_federation_v1_federation_proto.Services().ByName("FederationService").Methods().ByName("ListAccountLabel"),
+			Procedure:  FederationServiceListAccountLabelProcedure,
+		}
+	})
 )
 
 // FederationServiceClient is a client for the federation.v1.FederationService service.
@@ -216,6 +286,13 @@ type FederationServiceClient interface {
 	ListReviewsByPick(context.Context, *v1.ListReviewsByPickRequest) (*v1.ListReviewsByPickResponse, error)
 	ListReviewsByProduct(context.Context, *v1.ListReviewsByProductRequest) (*v1.ListReviewsByProductResponse, error)
 	CheckLead(context.Context, *v1.CheckLeadRequest) (*v1.CheckLeadResponse, error)
+	ListOwnerLabel(context.Context, *v1.ListOwnerLabelRequest) (*v1.LabelResponse, error)
+	ListGroupLabel(context.Context, *v1.ListGroupLabelRequest) (*v1.LabelResponse, error)
+	ListShelfLabel(context.Context, *v1.ListShelfLabelRequest) (*v1.LabelResponse, error)
+	GetNumericRecord(context.Context, *v1.GetNumericRecordRequest) (*v1.NumericRecord, error)
+	BatchGetNumericRecords(context.Context, *v1.BatchGetNumericRecordsRequest) (*v1.BatchGetNumericRecordsResponse, error)
+	GetNumericRefs(context.Context, *v1.GetNumericRefsRequest) (*v1.NumericRefs, error)
+	ListAccountLabel(context.Context, *v1.AccountLabelRequest) (*v1.LabelResponse, error)
 }
 
 // NewFederationServiceClient constructs a client for the federation.v1.FederationService service.
@@ -243,6 +320,13 @@ type FederationServiceHandler interface {
 	ListReviewsByPick(context.Context, *v1.ListReviewsByPickRequest) (*v1.ListReviewsByPickResponse, error)
 	ListReviewsByProduct(context.Context, *v1.ListReviewsByProductRequest) (*v1.ListReviewsByProductResponse, error)
 	CheckLead(context.Context, *v1.CheckLeadRequest) (*v1.CheckLeadResponse, error)
+	ListOwnerLabel(context.Context, *v1.ListOwnerLabelRequest) (*v1.LabelResponse, error)
+	ListGroupLabel(context.Context, *v1.ListGroupLabelRequest) (*v1.LabelResponse, error)
+	ListShelfLabel(context.Context, *v1.ListShelfLabelRequest) (*v1.LabelResponse, error)
+	GetNumericRecord(context.Context, *v1.GetNumericRecordRequest) (*v1.NumericRecord, error)
+	BatchGetNumericRecords(context.Context, *v1.BatchGetNumericRecordsRequest) (*v1.BatchGetNumericRecordsResponse, error)
+	GetNumericRefs(context.Context, *v1.GetNumericRefsRequest) (*v1.NumericRefs, error)
+	ListAccountLabel(context.Context, *v1.AccountLabelRequest) (*v1.LabelResponse, error)
 }
 
 // RegisterFederationServiceHandler registers svc as the federation.v1.FederationService
@@ -267,6 +351,13 @@ func RegisterFederationServiceHandler(server *connect.Server, svc FederationServ
 		connect.Method{Spec: federationServiceListReviewsByPickSpec(), Handler: adapter.listReviewsByPick},
 		connect.Method{Spec: federationServiceListReviewsByProductSpec(), Handler: adapter.listReviewsByProduct},
 		connect.Method{Spec: federationServiceCheckLeadSpec(), Handler: adapter.checkLead},
+		connect.Method{Spec: federationServiceListOwnerLabelSpec(), Handler: adapter.listOwnerLabel},
+		connect.Method{Spec: federationServiceListGroupLabelSpec(), Handler: adapter.listGroupLabel},
+		connect.Method{Spec: federationServiceListShelfLabelSpec(), Handler: adapter.listShelfLabel},
+		connect.Method{Spec: federationServiceGetNumericRecordSpec(), Handler: adapter.getNumericRecord},
+		connect.Method{Spec: federationServiceBatchGetNumericRecordsSpec(), Handler: adapter.batchGetNumericRecords},
+		connect.Method{Spec: federationServiceGetNumericRefsSpec(), Handler: adapter.getNumericRefs},
+		connect.Method{Spec: federationServiceListAccountLabelSpec(), Handler: adapter.listAccountLabel},
 	)
 }
 
@@ -339,6 +430,34 @@ func (UnimplementedFederationServiceHandler) ListReviewsByProduct(context.Contex
 
 func (UnimplementedFederationServiceHandler) CheckLead(context.Context, *v1.CheckLeadRequest) (*v1.CheckLeadResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.CheckLead is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) ListOwnerLabel(context.Context, *v1.ListOwnerLabelRequest) (*v1.LabelResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.ListOwnerLabel is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) ListGroupLabel(context.Context, *v1.ListGroupLabelRequest) (*v1.LabelResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.ListGroupLabel is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) ListShelfLabel(context.Context, *v1.ListShelfLabelRequest) (*v1.LabelResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.ListShelfLabel is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) GetNumericRecord(context.Context, *v1.GetNumericRecordRequest) (*v1.NumericRecord, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.GetNumericRecord is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) BatchGetNumericRecords(context.Context, *v1.BatchGetNumericRecordsRequest) (*v1.BatchGetNumericRecordsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.BatchGetNumericRecords is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) GetNumericRefs(context.Context, *v1.GetNumericRefsRequest) (*v1.NumericRefs, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.GetNumericRefs is not implemented")
+}
+
+func (UnimplementedFederationServiceHandler) ListAccountLabel(context.Context, *v1.AccountLabelRequest) (*v1.LabelResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "federation.v1.FederationService.ListAccountLabel is not implemented")
 }
 
 type federationServiceClient struct {
@@ -476,6 +595,62 @@ func (c *federationServiceClient) ListReviewsByProduct(ctx context.Context, req 
 func (c *federationServiceClient) CheckLead(ctx context.Context, req *v1.CheckLeadRequest) (*v1.CheckLeadResponse, error) {
 	var res v1.CheckLeadResponse
 	if err := c.client.CallUnary(ctx, federationServiceCheckLeadSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) ListOwnerLabel(ctx context.Context, req *v1.ListOwnerLabelRequest) (*v1.LabelResponse, error) {
+	var res v1.LabelResponse
+	if err := c.client.CallUnary(ctx, federationServiceListOwnerLabelSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) ListGroupLabel(ctx context.Context, req *v1.ListGroupLabelRequest) (*v1.LabelResponse, error) {
+	var res v1.LabelResponse
+	if err := c.client.CallUnary(ctx, federationServiceListGroupLabelSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) ListShelfLabel(ctx context.Context, req *v1.ListShelfLabelRequest) (*v1.LabelResponse, error) {
+	var res v1.LabelResponse
+	if err := c.client.CallUnary(ctx, federationServiceListShelfLabelSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) GetNumericRecord(ctx context.Context, req *v1.GetNumericRecordRequest) (*v1.NumericRecord, error) {
+	var res v1.NumericRecord
+	if err := c.client.CallUnary(ctx, federationServiceGetNumericRecordSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) BatchGetNumericRecords(ctx context.Context, req *v1.BatchGetNumericRecordsRequest) (*v1.BatchGetNumericRecordsResponse, error) {
+	var res v1.BatchGetNumericRecordsResponse
+	if err := c.client.CallUnary(ctx, federationServiceBatchGetNumericRecordsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) GetNumericRefs(ctx context.Context, req *v1.GetNumericRefsRequest) (*v1.NumericRefs, error) {
+	var res v1.NumericRefs
+	if err := c.client.CallUnary(ctx, federationServiceGetNumericRefsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *federationServiceClient) ListAccountLabel(ctx context.Context, req *v1.AccountLabelRequest) (*v1.LabelResponse, error) {
+	var res v1.LabelResponse
+	if err := c.client.CallUnary(ctx, federationServiceListAccountLabelSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -681,6 +856,90 @@ func (h federationServiceHandler) checkLead(ctx context.Context, _ connect.Spec,
 		return err
 	}
 	res, err := h.svc.CheckLead(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) listOwnerLabel(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListOwnerLabelRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListOwnerLabel(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) listGroupLabel(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListGroupLabelRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListGroupLabel(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) listShelfLabel(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListShelfLabelRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListShelfLabel(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) getNumericRecord(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetNumericRecordRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetNumericRecord(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) batchGetNumericRecords(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.BatchGetNumericRecordsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.BatchGetNumericRecords(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) getNumericRefs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetNumericRefsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetNumericRefs(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h federationServiceHandler) listAccountLabel(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AccountLabelRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListAccountLabel(ctx, &req)
 	if err != nil {
 		return err
 	}
