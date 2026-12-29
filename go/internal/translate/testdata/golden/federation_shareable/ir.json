@@ -1,6 +1,7 @@
 {
-  "version": 2,
+  "version": 3,
   "service": "translate.testdata.federation.ShareableService",
+  "federation": "graphql",
   "query": [
     {
       "name": "shareableHolder",

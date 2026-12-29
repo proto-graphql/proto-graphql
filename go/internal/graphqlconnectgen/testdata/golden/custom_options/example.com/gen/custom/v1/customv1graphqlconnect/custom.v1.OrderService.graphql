@@ -2,6 +2,7 @@
 #
 # Source: custom/v1/custom.proto
 # Service: custom.v1.OrderService
+# Federation: graphql
 
 type Query {
   getOrder(id: ID!, since: BigInt!): GetOrderResponse!

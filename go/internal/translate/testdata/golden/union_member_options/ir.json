@@ -1,6 +1,7 @@
 {
-  "version": 2,
+  "version": 3,
   "service": "",
+  "federation": "graphql",
   "objects": [
     {
       "name": "UnionMemberA",

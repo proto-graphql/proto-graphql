@@ -2,6 +2,7 @@
 #
 # Source: imports/v1/imports.proto
 # Service: imports.v1.LocalService
+# Federation: graphql
 
 type Query {
   local(id: ID!): Shared

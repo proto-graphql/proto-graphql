@@ -20,7 +20,7 @@ func runGoldenServiceCases(t *testing.T, cases []goldenServiceCase) {
 	data := compileTestdata(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			subgraph, err := translate.Service(data.service(t, tc.service), translate.Options{})
+			subgraph, err := translate.Service(data.service(t, tc.service), translate.Options{Federation: ir.FederationGraphQL})
 			dir := filepath.Join("testdata", "golden", tc.name)
 			if tc.wantErr {
 				if err == nil {

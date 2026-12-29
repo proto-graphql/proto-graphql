@@ -2,6 +2,7 @@
 #
 # Source: root.proto
 # Service: root.v1.RootService
+# Federation: graphql
 
 type Query {
   root(id: ID!): String!

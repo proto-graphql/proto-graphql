@@ -76,7 +76,9 @@ type Translator struct {
 	errSeen            map[string]bool
 	skipResolverErrors map[string]bool
 	service            string
+	federation         string
 	queryFields        []*ir.Field
+	sawQueryFields     bool
 	mutationFields     []*ir.Field
 	rpcFieldNames      map[string]map[string]bool
 	messageDescs       map[string]protoreflect.MessageDescriptor
@@ -107,6 +109,7 @@ func New(opts Options) *Translator {
 	}
 	t := &Translator{
 		scalars:            scalars,
+		federation:         opts.Federation,
 		objects:            map[string]*ir.Object{},
 		inputs:             map[string]*ir.Input{},
 		oneofInputs:        map[string]*ir.Input{},
@@ -231,10 +234,11 @@ func (t *Translator) Build() (*ir.Subgraph, error) {
 	}
 
 	s := &ir.Subgraph{
-		Version:  ir.Version,
-		Service:  t.service,
-		Query:    t.queryFields,
-		Mutation: t.mutationFields,
+		Version:    ir.Version,
+		Service:    t.service,
+		Federation: t.federation,
+		Query:      t.queryFields,
+		Mutation:   t.mutationFields,
 	}
 	s.Objects = t.allObjects()
 	inputs := make(map[string]*ir.Input, len(t.inputs)+len(t.oneofInputs))

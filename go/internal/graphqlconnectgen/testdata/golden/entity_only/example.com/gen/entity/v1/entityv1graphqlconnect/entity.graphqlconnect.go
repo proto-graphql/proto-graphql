@@ -10,8 +10,9 @@ import (
 
 // WidgetServiceSubgraph is the GraphQL subgraph of the entity.v1.WidgetService service.
 var WidgetServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 2,
+  "version": 3,
   "service": "entity.v1.WidgetService",
+  "federation": "graphql",
   "query": [
     {
       "name": "widget",

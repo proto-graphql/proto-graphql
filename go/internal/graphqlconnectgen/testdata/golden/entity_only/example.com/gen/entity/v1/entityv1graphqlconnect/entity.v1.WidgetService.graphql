@@ -2,6 +2,7 @@
 #
 # Source: entity/v1/entity.proto
 # Service: entity.v1.WidgetService
+# Federation: graphql
 
 type Query {
   widget(id: ID!): Widget @lookup

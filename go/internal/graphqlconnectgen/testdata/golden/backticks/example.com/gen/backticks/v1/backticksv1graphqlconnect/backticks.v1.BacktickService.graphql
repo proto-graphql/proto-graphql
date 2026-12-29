@@ -2,6 +2,7 @@
 #
 # Source: backticks/v1/backticks.proto
 # Service: backticks.v1.BacktickService
+# Federation: graphql
 
 type Query {
   """Returns a `Review` for the given `id`."""

@@ -2,6 +2,7 @@
 #
 # Source: mixed/v1/mixed.proto
 # Service: mixed.v1.MixedService
+# Federation: graphql
 
 type Query {
   item(id: ID!): Item

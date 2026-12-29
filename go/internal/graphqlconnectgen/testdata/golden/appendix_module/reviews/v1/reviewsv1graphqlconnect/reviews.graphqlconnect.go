@@ -10,8 +10,9 @@ import (
 
 // ReviewServiceSubgraph is the GraphQL subgraph of the reviews.v1.ReviewService service.
 var ReviewServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 2,
+  "version": 3,
   "service": "reviews.v1.ReviewService",
+  "federation": "graphql",
   "query": [
     {
       "name": "review",

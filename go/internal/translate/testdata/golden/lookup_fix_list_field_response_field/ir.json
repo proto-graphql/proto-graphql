@@ -1,6 +1,7 @@
 {
-  "version": 2,
+  "version": 3,
   "service": "translate.testdata.lookupmultifix.FixedLookupListFieldOnlyResponseService",
+  "federation": "graphql",
   "query": [
     {
       "name": "listFieldLookup",

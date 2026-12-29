@@ -491,6 +491,9 @@ func (t *Translator) finalizeOtherObjects() {
 		}
 		ot.obj.Key = []string{keyName}
 		ot.obj.Shareable = false
+		if t.apollo2Dialect() {
+			ot.obj.Resolvable = ot.extended
+		}
 		ot.obj.Fields = []*ir.Field{{
 			Name:   keyName,
 			Type:   ir.TypeRef{Name: keyType.Name, Kind: keyType.Kind},
@@ -770,7 +773,7 @@ func (t *Translator) checkLookupCorrespondence() {
 }
 
 func (t *Translator) checkQueryPresent() {
-	if t.service == "" || !t.graphqlOptions || len(t.queryFields) > 0 || len(t.errs) > 0 {
+	if t.service == "" || !t.graphqlOptions || len(t.queryFields) > 0 || t.sawQueryFields || len(t.errs) > 0 {
 		return
 	}
 	t.addError(t.service, "%s: service has no Query fields; declare at least one resolver with parent: \"Query\" in (graphql.rpc).resolvers", t.service)
@@ -833,6 +836,74 @@ func (t *Translator) addAutoLookups() {
 			Source:   ir.FieldSource{KeyObject: &ir.KeyObjectSource{Key: keyName}},
 		})
 	}
+}
+
+func (t *Translator) apollo2Dialect() bool {
+	return t.federation == ir.FederationApollo2
+}
+
+// setEntityResolver records the lookup RPC of an entity for the apollo2
+// dialect so _entities can resolve the entity without a Query lookup field.
+func (t *Translator) setEntityResolver(j *resolverJob) {
+	if j.lookupTarget == nil {
+		return
+	}
+	er := &ir.EntityResolver{Procedure: procedureName(j.method)}
+	if b := j.opts.GetBatch(); b != nil {
+		if j.batchKeyField == nil || j.batchEntityField == nil || j.batchEntityKeyField == nil {
+			return
+		}
+		er.Batch = &ir.Batch{
+			KeyField:     int32(j.batchKeyField.Number()),
+			EntityField:  int32(j.batchEntityField.Number()),
+			EntityKey:    int32(j.batchEntityKeyField.Number()),
+			MaxBatchSize: b.GetMaxBatchSize(),
+		}
+	} else {
+		if len(j.args) != 1 {
+			return
+		}
+		er.KeyField = j.args[0].RequestField
+		er.ResponseField = j.responseField
+	}
+	j.lookupTarget.obj.EntityResolver = er
+}
+
+// applyFederationDialect shapes the IR for the apollo2 dialect after all
+// checks have run. Validation stays identical across dialects; only the Query
+// field list and the entity resolution metadata differ.
+func (t *Translator) applyFederationDialect() {
+	if !t.apollo2Dialect() {
+		return
+	}
+	t.sawQueryFields = len(t.queryFields) > 0
+	internalLookups := map[string]bool{}
+	for _, f := range t.queryFields {
+		if f.Internal {
+			internalLookups[f.Name] = true
+		}
+	}
+	for _, obj := range t.objects {
+		if len(obj.Key) > 0 && obj.Message != "" {
+			obj.Resolvable = true
+		}
+		if obj.Lookup != "" && internalLookups[obj.Lookup] {
+			obj.Lookup = ""
+		}
+	}
+	for _, ot := range t.otherObjects {
+		if ot.obj != nil && ot.extended {
+			ot.obj.Lookup = ""
+		}
+	}
+	kept := t.queryFields[:0]
+	for _, f := range t.queryFields {
+		if f.Lookup && (f.Internal || f.Source.KeyObject != nil) {
+			continue
+		}
+		kept = append(kept, f)
+	}
+	t.queryFields = kept
 }
 
 func (t *Translator) resolveOtherParent(j *resolverJob) (*ir.Object, bool) {

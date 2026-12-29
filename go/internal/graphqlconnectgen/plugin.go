@@ -40,7 +40,7 @@ func Generate(req *pluginpb.CodeGeneratorRequest) *pluginpb.CodeGeneratorRespons
 		return errorResponse(err)
 	}
 	gen.SupportedFeatures = supportedFeatures
-	translateOpts := translate.Options{Scalars: opts.scalars, Shareable: opts.shareable}
+	translateOpts := translate.Options{Federation: opts.federation, Scalars: opts.scalars, Shareable: opts.shareable}
 	if err := optionErrors(opts, translateOpts); err != nil {
 		gen.Error(err)
 		return gen.Response()
@@ -68,7 +68,7 @@ func checkSupportedParameters(parameter string) error {
 			continue
 		}
 		switch {
-		case name == "paths", name == "module", name == "scalar", name == "shareable":
+		case name == "paths", name == "module", name == "scalar", name == "shareable", name == "federation":
 		case strings.HasPrefix(name, "M"):
 		default:
 			errs = append(errs, fmt.Sprintf("unsupported plugin argument %q", name))
@@ -81,9 +81,11 @@ func checkSupportedParameters(parameter string) error {
 }
 
 type pluginOptions struct {
-	scalars   map[string]string
-	shareable []string
-	errs      []string
+	scalars       map[string]string
+	shareable     []string
+	federation    string
+	federationSet bool
+	errs          []string
 }
 
 func (o *pluginOptions) setParam(name, value string) error {
@@ -105,6 +107,18 @@ func (o *pluginOptions) setParam(name, value string) error {
 		o.scalars[protoType] = scalarName
 	case "shareable":
 		o.shareable = append(o.shareable, value)
+	case "federation":
+		if value == "" {
+			o.errs = append(o.errs, "federation=: value is empty; set federation=graphql for the GraphQL Federation specification or federation=apollo2 for the Apollo Federation 2 subgraph protocol")
+			o.federationSet = true
+			return nil
+		}
+		if o.federationSet && o.federation != value {
+			o.errs = append(o.errs, fmt.Sprintf("federation=%s: federation dialect is already set to %q", value, o.federation))
+			return nil
+		}
+		o.federation = value
+		o.federationSet = true
 	default:
 		o.errs = append(o.errs, fmt.Sprintf("unsupported plugin argument %q", name))
 	}
@@ -127,6 +141,17 @@ func optionErrors(opts *pluginOptions, translateOpts translate.Options) error {
 		add(msg)
 	}
 	for _, problem := range translate.ValidateOptions(translateOpts) {
+		if problem.Option == "federation" && opts.federationSet && opts.federation == "" {
+			continue
+		}
+		if problem.Option == "federation" {
+			if problem.Value == "" {
+				add("federation: " + problem.Reason)
+			} else {
+				add(fmt.Sprintf("federation=%s: %s", problem.Value, problem.Reason))
+			}
+			continue
+		}
 		add(fmt.Sprintf("%s=%s: %s", problem.Option, problem.Value, problem.Reason))
 	}
 	if len(errs) == 0 {
@@ -145,10 +170,11 @@ type outputFile struct {
 }
 
 type outputService struct {
-	goName   string
-	fullName string
-	json     string
-	sdl      string
+	goName     string
+	fullName   string
+	federation string
+	json       string
+	sdl        string
 }
 
 func generate(gen *protogen.Plugin, opts translate.Options) error {
@@ -178,10 +204,11 @@ func generate(gen *protogen.Plugin, opts translate.Options) error {
 				return err
 			}
 			services = append(services, outputService{
-				goName:   svc.GoName,
-				fullName: string(svc.Desc.FullName()),
-				json:     encoded,
-				sdl:      sdl.Print(embedded),
+				goName:     svc.GoName,
+				fullName:   string(svc.Desc.FullName()),
+				federation: subgraph.Federation,
+				json:       encoded,
+				sdl:        sdl.Print(embedded),
 			})
 		}
 		if len(services) == 0 {
@@ -357,6 +384,7 @@ func writeSDLFile(gen *protogen.Plugin, out outputFile, svc outputService) {
 		"#",
 		"# Source: " + out.sourcePath,
 		"# Service: " + svc.fullName,
+		"# Federation: " + svc.federation,
 		"",
 		svc.sdl,
 	}, "\n")

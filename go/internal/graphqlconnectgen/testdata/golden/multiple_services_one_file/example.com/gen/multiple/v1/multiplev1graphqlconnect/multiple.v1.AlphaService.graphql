@@ -2,6 +2,7 @@
 #
 # Source: multiple/v1/multiple.proto
 # Service: multiple.v1.AlphaService
+# Federation: graphql
 
 type Query {
   alpha(id: ID!): String!

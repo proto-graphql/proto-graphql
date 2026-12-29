@@ -102,6 +102,9 @@ func Service(svc protoreflect.ServiceDescriptor, opts Options) (*ir.Subgraph, er
 					field.Internal = j.internal
 					if j.lookupTarget != nil {
 						j.lookupTarget.obj.Lookup = field.Name
+						if t.apollo2Dialect() {
+							t.setEntityResolver(j)
+						}
 					}
 				}
 				pending = append(pending, pendingField{jobIndex: i, root: parent, field: field})
@@ -143,6 +146,7 @@ func Service(svc protoreflect.ServiceDescriptor, opts Options) (*ir.Subgraph, er
 	t.checkDuplicateFields(jobs)
 	t.applyPendingFields(jobs, pending)
 	t.addAutoLookups()
+	t.applyFederationDialect()
 	return t.Build()
 }
 

@@ -1,0 +1,13 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+"""Field added to a type from another subgraph (non-batch)."""
+type ParentReview {
+  id: ID!
+  body: String!
+}
+
+type ParentUser @key(fields: "id") {
+  id: ID!
+  reviews(pageSize: Int): [ParentReview!]
+}

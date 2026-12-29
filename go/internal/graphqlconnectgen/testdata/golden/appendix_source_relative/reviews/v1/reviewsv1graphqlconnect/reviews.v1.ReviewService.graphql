@@ -2,6 +2,7 @@
 #
 # Source: reviews/v1/reviews.proto
 # Service: reviews.v1.ReviewService
+# Federation: graphql
 
 type Query {
   """Query.review"""

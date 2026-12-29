@@ -2,6 +2,7 @@
 #
 # Source: nogo/v1/nogo.proto
 # Service: nogo.v1.NogoService
+# Federation: graphql
 
 type Query {
   nogo(id: ID!): String!

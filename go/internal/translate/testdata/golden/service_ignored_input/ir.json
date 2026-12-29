@@ -1,6 +1,7 @@
 {
-  "version": 2,
+  "version": 3,
   "service": "translate.testdata.serviceerrors.IgnoredInputService",
+  "federation": "graphql",
   "query": [
     {
       "name": "queryArg",

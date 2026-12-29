@@ -1,0 +1,46 @@
+{
+  "version": 3,
+  "service": "translate.testdata.lookuprules.ArchivedItemService",
+  "federation": "apollo2",
+  "objects": [
+    {
+      "name": "ArchivedItem",
+      "description": "Deprecated internal lookup.",
+      "message": "translate.testdata.lookuprules.ArchivedItem",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "title",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.lookuprules.ArchivedItemService/GetArchivedItem",
+        "keyField": 1
+      }
+    }
+  ]
+}

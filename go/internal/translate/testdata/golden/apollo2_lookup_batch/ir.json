@@ -1,0 +1,83 @@
+{
+  "version": 3,
+  "service": "translate.testdata.lookuprules.EntryService",
+  "federation": "apollo2",
+  "query": [
+    {
+      "name": "entry",
+      "type": {
+        "name": "Entry",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookuprules.EntryService/BatchGetEntries",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1,
+            "maxBatchSize": 10
+          }
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Entry",
+      "description": "Batch-form lookup with an extra optional request field and a batch limit.",
+      "message": "translate.testdata.lookuprules.Entry",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "entry",
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.lookuprules.EntryService/BatchGetEntries",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1,
+          "maxBatchSize": 10
+        }
+      }
+    }
+  ]
+}

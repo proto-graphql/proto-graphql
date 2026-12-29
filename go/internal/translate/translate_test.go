@@ -35,6 +35,15 @@ directive @internal on OBJECT | FIELD_DEFINITION
 scalar FieldSelectionSet
 `
 
+const apollo2SchemaValidationBase = `
+directive @link(url: String!, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
+directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
+directive @shareable repeatable on OBJECT | FIELD_DEFINITION
+scalar FieldSet
+scalar link__Import
+enum link__Purpose { SECURITY EXECUTION }
+`
+
 type compiled struct {
 	messages map[protoreflect.FullName]protoreflect.MessageDescriptor
 	services map[protoreflect.FullName]protoreflect.ServiceDescriptor
@@ -224,7 +233,7 @@ func TestTypesGolden(t *testing.T) {
 			name:    "scalar_overrides",
 			outputs: []string{p + "scalaroverrides.Overridden"},
 			inputs:  []string{p + "scalaroverrides.Overridden"},
-			opts: translate.Options{Scalars: map[string]string{
+			opts: translate.Options{Federation: ir.FederationGraphQL, Scalars: map[string]string{
 				"int64":                      "BigInt",
 				"int32":                      "SmallInt",
 				p + "scalaroverrides.Custom": "Date",
@@ -314,7 +323,7 @@ func TestTypesGolden(t *testing.T) {
 		},
 		{
 			name: "scalar_options_invalid",
-			opts: translate.Options{Scalars: map[string]string{
+			opts: translate.Options{Federation: ir.FederationGraphQL, Scalars: map[string]string{
 				"int64":        "",
 				"string":       "bad-name",
 				"not_a_scalar": "Custom",
@@ -330,7 +339,7 @@ func TestTypesGolden(t *testing.T) {
 			name:    "root_scalar",
 			outputs: []string{"google.protobuf.Timestamp"},
 			inputs:  []string{p + "scalaroverrides.Custom"},
-			opts: translate.Options{Scalars: map[string]string{
+			opts: translate.Options{Federation: ir.FederationGraphQL, Scalars: map[string]string{
 				p + "scalaroverrides.Custom": "Date",
 			}},
 		},
@@ -436,7 +445,7 @@ func TestTypesGolden(t *testing.T) {
 		{
 			name:    "shareable_scalar_mapped",
 			outputs: []string{p + "shareableoptions.ScalarShareable"},
-			opts: translate.Options{Scalars: map[string]string{
+			opts: translate.Options{Federation: ir.FederationGraphQL, Scalars: map[string]string{
 				p + "shareableoptions.ScalarShareable": "Money",
 			}},
 			wantErr: true,
@@ -450,7 +459,7 @@ func TestTypesGolden(t *testing.T) {
 			name:    "scalar_ignored_fields",
 			outputs: []string{p + "scalarignored.Root"},
 			inputs:  []string{p + "scalarignored.Root"},
-			opts: translate.Options{Scalars: map[string]string{
+			opts: translate.Options{Federation: ir.FederationGraphQL, Scalars: map[string]string{
 				p + "scalarignored.ScalarInputIgnored":  "Money",
 				p + "scalarignored.ScalarObjectIgnored": "Money",
 			}},
@@ -576,7 +585,11 @@ func TestTypesGolden(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			outputs := data.messagesFor(t, tc.outputs)
 			inputs := data.messagesFor(t, tc.inputs)
-			subgraph, err := translate.Types(outputs, inputs, tc.opts)
+			opts := tc.opts
+			if opts.Federation == "" {
+				opts.Federation = ir.FederationGraphQL
+			}
+			subgraph, err := translate.Types(outputs, inputs, opts)
 			dir := filepath.Join("testdata", "golden", tc.name)
 			if tc.wantErr {
 				if err == nil {
@@ -625,6 +638,9 @@ func checkGoldenSDL(name, schema string) error {
 		}
 	}
 	base := schemaValidationBase
+	if strings.Contains(schema, "@link(") {
+		base = apollo2SchemaValidationBase
+	}
 	if !hasQuery {
 		base += "\ntype Query { _placeholder: Boolean }\n"
 	}
@@ -679,7 +695,7 @@ func TestServiceGolden(t *testing.T) {
 		{
 			name:    "federation_shareable",
 			service: fedPkg + "ShareableService",
-			opts: translate.Options{Shareable: []string{
+			opts: translate.Options{Federation: ir.FederationGraphQL, Shareable: []string{
 				fedPkg + "ShareableByArgument",
 				fedPkg + "NotInService",
 			}},
@@ -687,7 +703,7 @@ func TestServiceGolden(t *testing.T) {
 		{
 			name:    "federation_shareable_option_invalid",
 			service: fedPkg + "SimpleFederationQueryService",
-			opts: translate.Options{Shareable: []string{
+			opts: translate.Options{Federation: ir.FederationGraphQL, Shareable: []string{
 				"",
 				"bad-name",
 				".Leading",
@@ -815,14 +831,28 @@ func TestServiceGolden(t *testing.T) {
 		{name: "lookup_ignored_request", service: "translate.testdata.ignoredfielderrors.LookupIgnoredRequestService", wantErr: true},
 		{name: "lookup_ignored_response", service: "translate.testdata.ignoredfielderrors.LookupIgnoredResponseService", wantErr: true},
 		{name: "lookup_ignored_field", service: "translate.testdata.ignoredfielderrors.LookupIgnoredFieldService", wantErr: true},
-		{name: "service_scalar_ignored_fields", service: "translate.testdata.scalarignored.ScalarIgnoredService", opts: translate.Options{Scalars: map[string]string{
+		{name: "apollo2_query_service", service: svcPkg + "QueryService", opts: translate.Options{Federation: ir.FederationApollo2}},
+		{name: "apollo2_lookup_get", service: "translate.testdata.lookuprules.WidgetGetService", opts: translate.Options{Federation: ir.FederationApollo2}},
+		{name: "apollo2_lookup_batch", service: "translate.testdata.lookuprules.EntryService", opts: translate.Options{Federation: ir.FederationApollo2}},
+		{name: "apollo2_lookup_internal", service: "translate.testdata.lookuprules.ArchivedItemService", opts: translate.Options{Federation: ir.FederationApollo2}},
+		{name: "apollo2_reference_other", service: fedPkg + "ExternalReviewService", opts: translate.Options{Federation: ir.FederationApollo2}},
+		{name: "apollo2_other_parent", service: fedPkg + "ParentReviewService", opts: translate.Options{Federation: ir.FederationApollo2}},
+		{name: "apollo2_shareable", service: fedPkg + "ShareableService", opts: translate.Options{Federation: ir.FederationApollo2, Shareable: []string{
+			fedPkg + "ShareableByArgument",
+			fedPkg + "NotInService",
+		}}},
+		{name: "service_scalar_ignored_fields", service: "translate.testdata.scalarignored.ScalarIgnoredService", opts: translate.Options{Federation: ir.FederationGraphQL, Scalars: map[string]string{
 			"translate.testdata.scalarignored.ScalarInputIgnored":  "Money",
 			"translate.testdata.scalarignored.ScalarObjectIgnored": "Money",
 		}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			subgraph, err := translate.Service(data.service(t, tc.service), tc.opts)
+			opts := tc.opts
+			if opts.Federation == "" {
+				opts.Federation = ir.FederationGraphQL
+			}
+			subgraph, err := translate.Service(data.service(t, tc.service), opts)
 			dir := filepath.Join("testdata", "golden", tc.name)
 			if tc.wantErr {
 				if err == nil {
@@ -854,7 +884,7 @@ func TestServiceGolden(t *testing.T) {
 
 func TestServiceWithoutGraphQLOptionsIsSkipped(t *testing.T) {
 	data := compileTestdata(t)
-	subgraph, err := translate.Service(data.service(t, "translate.testdata.lookuprules.NoGraphQLOptionsService"), translate.Options{})
+	subgraph, err := translate.Service(data.service(t, "translate.testdata.lookuprules.NoGraphQLOptionsService"), translate.Options{Federation: ir.FederationGraphQL})
 	if err != nil {
 		t.Fatalf("Service() error = %v, want nil", err)
 	}
@@ -865,11 +895,11 @@ func TestServiceWithoutGraphQLOptionsIsSkipped(t *testing.T) {
 
 func TestIgnoreRequestsResponsesDoesNotChangeOutput(t *testing.T) {
 	data := compileTestdata(t)
-	withOption, err := translate.Service(data.service(t, "translate.testdata.schemaignorereqresp.NormalService"), translate.Options{})
+	withOption, err := translate.Service(data.service(t, "translate.testdata.schemaignorereqresp.NormalService"), translate.Options{Federation: ir.FederationGraphQL})
 	if err != nil {
 		t.Fatalf("Service(ignore_requests/responses) error = %v", err)
 	}
-	withoutOption, err := translate.Service(data.service(t, "translate.testdata.schemakeepreqresp.NormalService"), translate.Options{})
+	withoutOption, err := translate.Service(data.service(t, "translate.testdata.schemakeepreqresp.NormalService"), translate.Options{Federation: ir.FederationGraphQL})
 	if err != nil {
 		t.Fatalf("Service(no ignore_requests/responses) error = %v", err)
 	}
@@ -893,7 +923,7 @@ func TestIgnoreRequestsResponsesDoesNotChangeOutput(t *testing.T) {
 
 func TestServiceAppendixMatchesDesignSchema(t *testing.T) {
 	data := compileTestdata(t)
-	subgraph, err := translate.Service(data.service(t, "reviews.v1.ReviewService"), translate.Options{})
+	subgraph, err := translate.Service(data.service(t, "reviews.v1.ReviewService"), translate.Options{Federation: ir.FederationGraphQL})
 	if err != nil {
 		t.Fatalf("Service() error = %v", err)
 	}
@@ -1009,7 +1039,7 @@ func TestTranslatorAPI(t *testing.T) {
 	data := compileTestdata(t)
 	const p = "translate.testdata."
 
-	tr := translate.New(translate.Options{})
+	tr := translate.New(translate.Options{Federation: ir.FederationGraphQL})
 	fields := data.message(t, p+"fieldnames.Fields")
 	ref, ok := tr.AddOutputMessage(fields)
 	if !ok || ref.Name != "Fields" || ref.Kind != ir.KindObject {
@@ -1029,7 +1059,7 @@ func TestTranslatorAPI(t *testing.T) {
 		t.Fatalf("AddInputField() = %+v, %v; want plainName String", inField, ok)
 	}
 	ignoredField := data.message(t, p+"ignore.Root").Fields().ByName("ignored_field")
-	if _, ok := translate.New(translate.Options{}).AddOutputField(ignoredField); ok {
+	if _, ok := translate.New(translate.Options{Federation: ir.FederationGraphQL}).AddOutputField(ignoredField); ok {
 		t.Fatal("AddOutputField() produced ignored field")
 	}
 	sub, err := tr.Build()
@@ -1040,11 +1070,11 @@ func TestTranslatorAPI(t *testing.T) {
 		t.Fatalf("Build() objects = %v", sub.Objects)
 	}
 
-	scalarRef, ok := translate.New(translate.Options{}).AddOutputMessage(data.message(t, "google.protobuf.Timestamp"))
+	scalarRef, ok := translate.New(translate.Options{Federation: ir.FederationGraphQL}).AddOutputMessage(data.message(t, "google.protobuf.Timestamp"))
 	if !ok || scalarRef.Name != "DateTime" || scalarRef.Kind != ir.KindScalar {
 		t.Fatalf("scalar root = %+v, %v; want DateTime scalar", scalarRef, ok)
 	}
-	squashRef, ok := translate.New(translate.Options{}).AddOutputMessage(data.message(t, p+"squash.Content"))
+	squashRef, ok := translate.New(translate.Options{Federation: ir.FederationGraphQL}).AddOutputMessage(data.message(t, p+"squash.Content"))
 	if !ok || squashRef.Name != "Content" || squashRef.Kind != ir.KindUnion {
 		t.Fatalf("squash root = %+v, %v; want Content union", squashRef, ok)
 	}
@@ -1055,7 +1085,7 @@ func TestTypesErrorsAreDeterministic(t *testing.T) {
 	root := data.message(t, "translate.testdata.multipleerrors.Root")
 	var first string
 	for i := 0; i < 5; i++ {
-		_, err := translate.Types([]protoreflect.MessageDescriptor{root}, nil, translate.Options{})
+		_, err := translate.Types([]protoreflect.MessageDescriptor{root}, nil, translate.Options{Federation: ir.FederationGraphQL})
 		if err == nil {
 			t.Fatal("Types() error = nil, want error")
 		}
@@ -1099,7 +1129,7 @@ func TestServiceErrorsAreDeterministic(t *testing.T) {
 			svc := data.service(t, tc.service)
 			var first string
 			for i := 0; i < 5; i++ {
-				_, err := translate.Service(svc, translate.Options{})
+				_, err := translate.Service(svc, translate.Options{Federation: ir.FederationGraphQL})
 				if err == nil {
 					t.Fatal("Service() error = nil, want error")
 				}
@@ -1124,7 +1154,7 @@ func TestServiceErrorsAreDeterministic(t *testing.T) {
 func TestErrorsJoined(t *testing.T) {
 	data := compileTestdata(t)
 	root := data.message(t, "translate.testdata.multipleerrors.Root")
-	_, err := translate.Types([]protoreflect.MessageDescriptor{root}, nil, translate.Options{})
+	_, err := translate.Types([]protoreflect.MessageDescriptor{root}, nil, translate.Options{Federation: ir.FederationGraphQL})
 	if err == nil {
 		t.Fatal("Types() error = nil, want error")
 	}
@@ -1219,7 +1249,7 @@ service OrderService {
 	}
 	translateAndEncode := func(svc protoreflect.ServiceDescriptor) (string, string) {
 		t.Helper()
-		doc, err := translate.Service(svc, translate.Options{})
+		doc, err := translate.Service(svc, translate.Options{Federation: ir.FederationGraphQL})
 		if err != nil {
 			t.Fatalf("Service() error = %v", err)
 		}
@@ -1317,7 +1347,7 @@ service OrderService {
 		if svc == nil {
 			t.Fatal("OrderService not found")
 		}
-		doc, err := translate.Service(svc, translate.Options{})
+		doc, err := translate.Service(svc, translate.Options{Federation: ir.FederationGraphQL})
 		if err != nil {
 			t.Fatalf("Service() error = %v", err)
 		}
