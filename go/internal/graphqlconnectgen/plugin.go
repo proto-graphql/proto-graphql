@@ -105,13 +105,13 @@ func (o *pluginOptions) setParam(name, value string) error {
 	case "shareable":
 		o.shareable = append(o.shareable, value)
 	case "federation":
-		if o.federationSet && o.federation != value {
-			o.errs = append(o.errs, fmt.Sprintf("federation=%s: federation dialect is already set to %q", value, o.federation))
+		if value == "" {
+			o.errs = append(o.errs, "federation=: value is empty; set federation=apollo2 for the Apollo Federation 2 subgraph protocol")
+			o.federationSet = true
 			return nil
 		}
-		if value == "" {
-			o.errs = append(o.errs, `federation=: unknown federation dialect ""; set federation=apollo2 for the Apollo Federation 2 subgraph protocol`)
-			o.federationSet = true
+		if o.federationSet && o.federation != value {
+			o.errs = append(o.errs, fmt.Sprintf("federation=%s: federation dialect is already set to %q", value, o.federation))
 			return nil
 		}
 		o.federation = value
@@ -161,7 +161,6 @@ type outputFile struct {
 	sourcePath  string
 	packageName string
 	importPath  protogen.GoImportPath
-	dir         string
 	filename    string
 	services    []outputService
 }
@@ -209,7 +208,6 @@ func generate(gen *protogen.Plugin, opts translate.Options) error {
 			sourcePath:  file.Desc.Path(),
 			packageName: packageName,
 			importPath:  protogen.GoImportPath(path.Join(string(file.GoImportPath), packageName)),
-			dir:         dir,
 			filename:    path.Join(dir, path.Base(prefix)) + generatedFileSuffix,
 			services:    services,
 		})
@@ -225,9 +223,8 @@ func generate(gen *protogen.Plugin, opts translate.Options) error {
 }
 
 type outputPathClaim struct {
-	path       string
-	owner      string
-	sourcePath string
+	path  string
+	owner string
 }
 
 // outputPathCollisionErrors reports output paths shared by Go files, comparing
@@ -238,9 +235,8 @@ func outputPathCollisionErrors(outputs []outputFile) []string {
 	var claims []outputPathClaim
 	for _, out := range outputs {
 		claims = append(claims, outputPathClaim{
-			path:       out.filename,
-			owner:      "proto file " + out.sourcePath,
-			sourcePath: out.sourcePath,
+			path:  out.filename,
+			owner: "proto file " + out.sourcePath,
 		})
 	}
 	sort.SliceStable(claims, func(i, j int) bool {
@@ -299,10 +295,10 @@ func outputPathCollisionMessage(claims []outputPathClaim) string {
 			collision = fmt.Sprintf("output files %s differ only in case (output paths are compared case-insensitively)", strings.Join(entries, " and "))
 		}
 	}
-	return collision + "; " + outputPathCollisionGuidance(claims) + " so the output paths differ"
+	return collision + "; " + outputPathCollisionGuidance() + " so the output paths differ"
 }
 
-func outputPathCollisionGuidance(claims []outputPathClaim) string {
+func outputPathCollisionGuidance() string {
 	return "rename one of the proto files or change its go_package"
 }
 

@@ -939,7 +939,7 @@ func TestGenerateArgumentErrors(t *testing.T) {
 		{
 			name:       "federation_empty",
 			parameter:  "federation=",
-			wantSubstr: []string{"federation=", `unknown federation dialect ""`, "federation=apollo2"},
+			wantSubstr: []string{"federation=", "value is empty", "federation=apollo2"},
 		},
 		{
 			name:       "federation_unknown",
@@ -1506,19 +1506,16 @@ func TestOutputPathCollisionErrorsReportsSharedGoFilePath(t *testing.T) {
 	outputs := []outputFile{
 		{
 			sourcePath: "b/v1/service.proto",
-			dir:        "example.com/gen/api/apigraphqlconnect",
 			filename:   "example.com/gen/api/apigraphqlconnect/service.graphqlconnect.go",
 			services:   []outputService{{fullName: "b.v1.BService"}},
 		},
 		{
 			sourcePath: "a/v1/service.proto",
-			dir:        "example.com/gen/api/apigraphqlconnect",
 			filename:   "example.com/gen/api/apigraphqlconnect/service.graphqlconnect.go",
 			services:   []outputService{{fullName: "a.v1.AService"}},
 		},
 		{
 			sourcePath: "c/v1/service.proto",
-			dir:        "example.com/gen/api/apigraphqlconnect",
 			filename:   "example.com/gen/api/apigraphqlconnect/service.graphqlconnect.go",
 			services:   []outputService{{fullName: "c.v1.CService"}},
 		},
