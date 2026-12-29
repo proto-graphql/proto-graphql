@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package translate.testdata.runtimereserved;
+
+import "graphql/schema.proto";
+
+message AnyType {
+  option (graphql.object_type).name = "_Any";
+
+  string body = 1;
+}
+
+message EntityType {
+  option (graphql.object_type).name = "_Entity";
+
+  string body = 1;
+}
+
+message ServiceType {
+  option (graphql.object_type).name = "_Service";
+
+  string body = 1;
+}
+
+message FederationFieldSetType {
+  option (graphql.object_type).name = "federation__FieldSet";
+
+  string body = 1;
+}
+
+message LinkImportType {
+  option (graphql.object_type).name = "link__Import";
+
+  string body = 1;
+}
+
+message LinkPurposeType {
+  option (graphql.object_type).name = "link__Purpose";
+
+  string body = 1;
+}
+
+message ReservedRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message ReservedResponse {
+  AnyType any = 1;
+  EntityType entity = 2;
+  ServiceType service = 3;
+  FederationFieldSetType field_set = 4;
+  LinkImportType link_import = 5;
+  LinkPurposeType link_purpose = 6;
+}
+
+service ReservedService {
+  rpc GetAny(ReservedRequest) returns (ReservedResponse) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "_service"
+        }
+      ]
+    };
+  }
+
+  rpc GetEntities(ReservedRequest) returns (ReservedResponse) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "_entities"
+        }
+      ]
+    };
+  }
+}

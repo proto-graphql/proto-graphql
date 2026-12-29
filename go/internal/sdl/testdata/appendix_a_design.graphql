@@ -1,5 +1,5 @@
 extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.x", import: ["@key"])
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
 
 type Query {
   review(id: ID!): Review
@@ -21,11 +21,11 @@ type User @key(fields: "id") {
   reviews(pageSize: Int): [Review!]
 }
 
+type CreateReviewResponse {
+  review: Review
+}
+
 input CreateReviewRequestInput {
   body: String!
   authorId: ID!
-}
-
-type CreateReviewResponse {
-  review: Review
 }

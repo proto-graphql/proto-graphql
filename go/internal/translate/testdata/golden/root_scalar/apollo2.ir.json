@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "service": "",
+  "federation": "apollo2",
+  "scalars": [
+    "Date",
+    "DateTime"
+  ]
+}

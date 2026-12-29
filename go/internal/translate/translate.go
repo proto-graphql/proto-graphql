@@ -76,24 +76,26 @@ type Translator struct {
 	errSeen            map[string]bool
 	skipResolverErrors map[string]bool
 	service            string
+	federation         string
 	queryFields        []*ir.Field
+	sawQueryFields     bool
 	mutationFields     []*ir.Field
 	rpcFieldNames      map[string]map[string]bool
 	messageDescs       map[string]protoreflect.MessageDescriptor
 	inputFieldProtos   map[string]map[string]string
 
-	shareableOptions      map[string]bool
-	entityKeys            map[string]*entityKeyInfo
-	references            map[string]*referenceInfo
-	pendingReferences     []*pendingReference
-	referencesResolved    bool
-	otherObjects          map[string]*otherSubgraphObject
-	otherFinalized        bool
-	entityResolvers       map[string]*entityResolverInfo
-	entityResolverClaimed map[string]bool
-	entityResolverDecls   map[string][]string
-	entityRoots           []protoreflect.MessageDescriptor
-	entityRootSeen        map[string]bool
+	shareableOptions   map[string]bool
+	entityKeys         map[string]*entityKeyInfo
+	references         map[string]*referenceInfo
+	pendingReferences  []*pendingReference
+	referencesResolved bool
+	otherObjects       map[string]*otherSubgraphObject
+	otherFinalized     bool
+
+	lookupClaimed  map[string]bool
+	lookupDecls    map[string][]string
+	graphqlOptions bool
+	queryOrigins   map[string]string
 }
 
 // New creates a Translator with the given options.
@@ -107,6 +109,7 @@ func New(opts Options) *Translator {
 	}
 	t := &Translator{
 		scalars:            scalars,
+		federation:         opts.Federation,
 		objects:            map[string]*ir.Object{},
 		inputs:             map[string]*ir.Input{},
 		oneofInputs:        map[string]*ir.Input{},
@@ -125,14 +128,13 @@ func New(opts Options) *Translator {
 		messageDescs:       map[string]protoreflect.MessageDescriptor{},
 		inputFieldProtos:   map[string]map[string]string{},
 
-		shareableOptions:      map[string]bool{},
-		entityKeys:            map[string]*entityKeyInfo{},
-		references:            map[string]*referenceInfo{},
-		otherObjects:          map[string]*otherSubgraphObject{},
-		entityResolvers:       map[string]*entityResolverInfo{},
-		entityResolverClaimed: map[string]bool{},
-		entityResolverDecls:   map[string][]string{},
-		entityRootSeen:        map[string]bool{},
+		shareableOptions: map[string]bool{},
+		entityKeys:       map[string]*entityKeyInfo{},
+		references:       map[string]*referenceInfo{},
+		otherObjects:     map[string]*otherSubgraphObject{},
+		lookupClaimed:    map[string]bool{},
+		lookupDecls:      map[string][]string{},
+		queryOrigins:     map[string]string{},
 	}
 	t.validateOptions(opts)
 	return t
@@ -220,8 +222,9 @@ func (t *Translator) AddInputField(fd protoreflect.FieldDescriptor) (*ir.InputFi
 func (t *Translator) Build() (*ir.Subgraph, error) {
 	t.resolvePendingReferences()
 	t.finalizeOtherObjects()
-	t.checkEntityResolverDecls()
-	t.checkEntityCorrespondence()
+	t.checkLookupDecls()
+	t.checkLookupCorrespondence()
+	t.checkQueryPresent()
 	t.addNameValidationErrors()
 	t.addCollisionErrors()
 	t.flushSkipResolverErrors()
@@ -231,10 +234,11 @@ func (t *Translator) Build() (*ir.Subgraph, error) {
 	}
 
 	s := &ir.Subgraph{
-		Version:  ir.Version,
-		Service:  t.service,
-		Query:    t.queryFields,
-		Mutation: t.mutationFields,
+		Version:    ir.Version,
+		Service:    t.service,
+		Federation: t.federation,
+		Query:      t.queryFields,
+		Mutation:   t.mutationFields,
 	}
 	s.Objects = t.allObjects()
 	inputs := make(map[string]*ir.Input, len(t.inputs)+len(t.oneofInputs))

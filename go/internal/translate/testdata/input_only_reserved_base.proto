@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package translate.testdata.inputreservedbase;
+
+import "graphql/schema.proto";
+
+message Query {
+  string text = 1;
+}
+
+message Mutation {
+  string text = 1;
+}
+
+message ID {
+  string text = 1;
+}
+
+message _Entity {
+  string text = 1;
+}
+
+message _Any {
+  string text = 1;
+}
+
+message Subscription {
+  option (graphql.object_type).squash_union = true;
+
+  oneof choice {
+    TextItem text = 1;
+    NumberItem number = 2;
+  }
+}
+
+message TextItem {
+  string body = 1;
+}
+
+message NumberItem {
+  int32 value = 1;
+}
+
+message Field {
+  oneof selection_set {
+    string text = 1;
+    int32 count = 2;
+  }
+}
+
+message InputFilter {
+  Query query = 1;
+  Mutation mutation = 2;
+  ID id = 3;
+  _Entity entity = 4;
+  _Any any = 5;
+  Subscription subscription = 6;
+  Field field = 7;
+}
+
+message GetResultRequest {
+  InputFilter filter = 1;
+}
+
+message Result {
+  string value = 1;
+}
+
+message OutputHolder {
+  Query query = 1;
+  Mutation mutation = 2;
+  ID id = 3;
+  _Entity entity = 4;
+  _Any any = 5;
+}
+
+message GetOutputRequest {}
+
+service InputNamesService {
+  rpc GetResult(GetResultRequest) returns (Result) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "getResult"
+        }
+      ]
+    };
+  }
+}
+
+service OutputReservedService {
+  rpc GetOutput(GetOutputRequest) returns (OutputHolder) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "output"
+        }
+      ]
+    };
+  }
+}

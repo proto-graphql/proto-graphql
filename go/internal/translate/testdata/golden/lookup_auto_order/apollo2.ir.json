@@ -1,0 +1,89 @@
+{
+  "version": 2,
+  "service": "translate.testdata.lookuprules.MultiParentService",
+  "federation": "apollo2",
+  "objects": [
+    {
+      "name": "AlphaParent",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "translate.testdata.lookuprules.AlphaRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.lookuprules.MultiParentService/Alpha",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
+    },
+    {
+      "name": "ZetaParent",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "translate.testdata.lookuprules.ZetaRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.lookuprules.MultiParentService/Zeta",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
+    }
+  ]
+}

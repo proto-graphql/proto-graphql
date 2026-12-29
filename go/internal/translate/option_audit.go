@@ -60,12 +60,12 @@ var optionAuditTable = []optionAuditEntry{
 	{message: "graphql.GraphqlFieldOptions", field: "skip_resolver", handling: optionHandlingError, note: "Rejected when the field is translated into the output schema (object field, union member, response_field target, federation reference field, or batch.entity_field) because the Go implementation cannot call a resolver written by hand; one error is reported per field. Remove the option, and for response_field, entity key, and batch.entity_field fields ignore = true does not fix it; for regular object and union member fields, ignore = true omits the field."},
 	{message: "graphql.GraphqlFieldOptions", field: "id", handling: optionHandlingUsed, note: "Maps the field to the GraphQL ID scalar in output and input types."},
 	{message: "graphql.GraphqlFieldOptions", field: "output_nullability", handling: optionHandlingUsed, note: "Controls whether the field is non-null in GraphQL output types and reference fields; oneof member fields that become union members have no nullability, so the option does not apply there."},
-	{message: "graphql.GraphqlFieldOptions", field: "input_nullability", handling: optionHandlingUsed, note: "Controls whether the field is non-null in GraphQL input types and entity resolver requests; NON_NULL is rejected on members of OneOf Input Objects, whose fields are always nullable, while NULLABLE is accepted."},
+	{message: "graphql.GraphqlFieldOptions", field: "input_nullability", handling: optionHandlingUsed, note: "Controls whether the field is non-null in GraphQL input types and lookup request fields; NON_NULL is rejected on members of OneOf Input Objects, whose fields are always nullable, while NULLABLE is accepted."},
 	{message: "graphql.GraphqlFieldOptions", field: "partial_input_nullability", handling: optionHandlingNoop, note: "Partial input types are never generated, so partial input nullability cannot change the output."},
 	{message: "graphql.GraphqlFieldOptions", field: "federation", handling: optionHandlingUsed, note: "Reads the nested federation options (reference) for the field."},
 
 	// GraphqlFieldFederationOptions
-	{message: "graphql.GraphqlFieldFederationOptions", field: "reference", handling: optionHandlingUsed, note: "Replaces the output field with a field that returns a referenced federation entity."},
+	{message: "graphql.GraphqlFieldFederationOptions", field: "reference", handling: optionHandlingUsed, note: "Replaces the output field with a field that returns a referenced federation entity, resolved through the entity lookup field or as a key-only value for a type from another subgraph."},
 
 	// GraphqlReferenceOptions
 	{message: "graphql.GraphqlReferenceOptions", field: "type", handling: optionHandlingUsed, note: "Sets the GraphQL type of the referenced federation entity."},
@@ -84,22 +84,23 @@ var optionAuditTable = []optionAuditEntry{
 
 	// GraphqlRpcOptions
 	{message: "graphql.GraphqlRpcOptions", field: "ignore", handling: optionHandlingUsed, note: "Keeps the RPC out of the GraphQL schema."},
-	{message: "graphql.GraphqlRpcOptions", field: "batch", handling: optionHandlingUsed, note: "Declares the RPC as a batch loader for entity resolution and object-type fields; a Query or Mutation field on the same RPC calls the RPC directly with normal arguments and return values, so it does not use batch."},
-	{message: "graphql.GraphqlRpcOptions", field: "resolvers", handling: optionHandlingUsed, note: "Declares the GraphQL fields the RPC resolves."},
-	{message: "graphql.GraphqlRpcOptions", field: "federation", handling: optionHandlingUsed, note: "Reads the nested federation options (entity_resolver) for the RPC."},
+	{message: "graphql.GraphqlRpcOptions", field: "batch", handling: optionHandlingUsed, note: "Declares the RPC as a batch loader for lookup fields and object-type fields; a Query or Mutation field on the same RPC without federation.lookup calls the RPC directly with normal arguments and return values, so it does not use batch."},
+	{message: "graphql.GraphqlRpcOptions", field: "resolvers", handling: optionHandlingUsed, note: "Declares the GraphQL fields the RPC resolves, including lookup fields declared with federation.lookup."},
 
 	// GraphqlRpcResolver
 	{message: "graphql.GraphqlRpcResolver", field: "parent", handling: optionHandlingUsed, note: "Selects Query, Mutation, or the object type the field is added to."},
 	{message: "graphql.GraphqlRpcResolver", field: "field", handling: optionHandlingUsed, note: "Sets the GraphQL field name; defaults to the camelCase RPC name."},
 	{message: "graphql.GraphqlRpcResolver", field: "bindings", handling: optionHandlingUsed, note: "Maps parent field values to request fields and hides bound request fields from arguments; a named request_field is runtime wiring and does not need to be exposed as input, so ignore, Output only, or an ignored input type is allowed."},
-	{message: "graphql.GraphqlRpcResolver", field: "response_field", handling: optionHandlingUsed, note: "Selects the response message field whose type or value the GraphQL field returns; it must be exposed as an output field and is rejected when its field or type is ignored."},
+	{message: "graphql.GraphqlRpcResolver", field: "response_field", handling: optionHandlingUsed, note: "Selects the response message field whose type or value the GraphQL field returns, including the entity of a Get-form lookup; it must be exposed as an output field and is rejected when its field or type is ignored."},
+	{message: "graphql.GraphqlRpcResolver", field: "federation", handling: optionHandlingUsed, note: "Reads the nested federation options (lookup and internal) for the resolver."},
 
 	// GraphqlRpcBinding
 	{message: "graphql.GraphqlRpcBinding", field: "request_field", handling: optionHandlingUsed, note: "Names the request field filled from the parent value."},
 	{message: "graphql.GraphqlRpcBinding", field: "parent_field", handling: optionHandlingUsed, note: "Names the parent field whose value fills the request field."},
 
-	// GraphqlRpcFederationOptions
-	{message: "graphql.GraphqlRpcFederationOptions", field: "entity_resolver", handling: optionHandlingUsed, note: "Declares the RPC as the entity resolver for the returned federation entity."},
+	// GraphqlRpcResolverFederationOptions
+	{message: "graphql.GraphqlRpcResolverFederationOptions", field: "lookup", handling: optionHandlingUsed, note: "Declares the Query field as a lookup of the returned entity; the RPC is validated as a Get-form or BatchGet-form lookup."},
+	{message: "graphql.GraphqlRpcResolverFederationOptions", field: "internal", handling: optionHandlingUsed, note: "Marks a lookup field as internal; rejected when lookup is false."},
 
 	// GraphqlRpcBatchOptions
 	{message: "graphql.GraphqlRpcBatchOptions", field: "key_field", handling: optionHandlingUsed, note: "Names the repeated request field carrying the batch keys; it is runtime wiring and does not need to be exposed as input, so ignore, Output only, or an ignored input type is allowed."},

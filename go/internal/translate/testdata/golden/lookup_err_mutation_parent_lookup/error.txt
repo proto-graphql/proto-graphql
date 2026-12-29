@@ -1,0 +1,1 @@
+translate.testdata.lookuperrors.LookupMutationParentService.Get: a lookup field must have parent "Query"; set resolvers.parent to "Query" or remove federation.lookup from this resolver

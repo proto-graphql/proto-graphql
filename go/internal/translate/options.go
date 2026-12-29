@@ -10,10 +10,14 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	"github.com/proto-graphql/proto-graphql/go/graphqlpb"
+	"github.com/proto-graphql/proto-graphql/go/internal/ir"
 )
 
 // Options are the plugin parameters that affect type translation.
 type Options struct {
+	// Federation selects the subgraph protocol: "apollo2" for the Apollo
+	// Federation 2 subgraph protocol. It is required.
+	Federation string
 	// Scalars overrides the scalar mapping. Keys are proto scalar type names
 	// ("int64", ...) or message full names ("google.type.Date", ...); values are
 	// GraphQL scalar names.
@@ -26,7 +30,7 @@ type Options struct {
 
 // OptionError describes one invalid value in Options.
 type OptionError struct {
-	// Option is "scalar" or "shareable".
+	// Option is "scalar", "shareable", or "federation".
 	Option string
 	// Key is the proto scalar type name for a scalar mapping or the message
 	// full name for shareable.
@@ -74,7 +78,28 @@ func ValidateOptions(opts Options) []OptionError {
 				Value:  key + "=" + value,
 				Reason: fmt.Sprintf("value %q for %q %s; use a valid GraphQL scalar name", value, key, reason),
 			})
+		} else if category, ok := scalarReservedTypeNames[value]; ok {
+			problems = append(problems, OptionError{
+				Option: "scalar",
+				Key:    key,
+				Value:  key + "=" + value,
+				Reason: fmt.Sprintf("value %q for %q collides with a %s; use a different GraphQL scalar name", value, key, category),
+			})
 		}
+	}
+	switch opts.Federation {
+	case ir.FederationApollo2:
+	case "":
+		problems = append(problems, OptionError{
+			Option: "federation",
+			Reason: "federation is required; set federation=apollo2 for the Apollo Federation 2 subgraph protocol",
+		})
+	default:
+		problems = append(problems, OptionError{
+			Option: "federation",
+			Value:  opts.Federation,
+			Reason: fmt.Sprintf("unknown federation dialect %q; set federation=apollo2 for the Apollo Federation 2 subgraph protocol", opts.Federation),
+		})
 	}
 	shareable := append([]string(nil), opts.Shareable...)
 	sort.Strings(shareable)
@@ -95,17 +120,25 @@ func ValidateOptions(opts Options) []OptionError {
 }
 
 func (e OptionError) errorKey() string {
-	if e.Option == "scalar" {
+	switch e.Option {
+	case "scalar":
 		return fmt.Sprintf("Options.Scalars[%q]", e.Key)
+	case "federation":
+		return "Options.Federation"
+	default:
+		return fmt.Sprintf("Options.Shareable[%q]", e.Key)
 	}
-	return fmt.Sprintf("Options.Shareable[%q]", e.Key)
 }
 
 func (e OptionError) translationMessage() string {
-	if e.Option == "scalar" {
+	switch e.Option {
+	case "scalar":
 		return "Options.Scalars: " + e.Reason
+	case "federation":
+		return "Options.Federation: " + e.Reason
+	default:
+		return "Options.Shareable: " + e.Reason
 	}
-	return "Options.Shareable: " + e.Reason
 }
 
 // validateOptions records invalid option values and builds the shareable

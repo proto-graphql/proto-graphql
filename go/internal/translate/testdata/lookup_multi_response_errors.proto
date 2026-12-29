@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+package translate.testdata.lookuperrors;
+
+import "graphql/schema.proto";
+import "lookup_errors.proto";
+
+message MultiGetRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message MultiLookupResponse {
+  LookupItem author = 1;
+  LookupItem book = 2;
+}
+
+service LookupMultipleResponseFieldsService {
+  rpc Get(MultiGetRequest) returns (MultiLookupResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "multiLookup"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+message ListLookupResponse {
+  repeated LookupItem items = 1;
+}
+
+service LookupListOnlyResponseService {
+  rpc Get(MultiGetRequest) returns (ListLookupResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "listLookup"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+
+message MixedListResponse {
+  repeated LookupItem items = 1;
+  LookupItem item = 2;
+}
+
+service LookupListFieldOnlyResponseService {
+  rpc Get(MultiGetRequest) returns (ListLookupResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "listFieldLookup"
+        response_field: "items"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+service LookupListAndSingleFieldResponseService {
+  rpc Get(MultiGetRequest) returns (MixedListResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "mixedFieldLookup"
+        response_field: "items"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}

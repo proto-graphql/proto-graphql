@@ -1,0 +1,231 @@
+syntax = "proto3";
+
+package translate.testdata.lookupfixes;
+
+import "google/protobuf/empty.proto";
+import "graphql/schema.proto";
+
+message Item {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message EmptyRequest {}
+
+message WrapperResponse {
+  Item review_item = 1;
+}
+
+message Book {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  Item author = 2;
+}
+
+message BatchRequest {
+  repeated string ids = 1;
+  optional int32 limit = 2;
+  oneof pick {
+    string text = 3;
+  }
+}
+
+message BatchResponse {
+  repeated Item items = 1;
+}
+
+message AutoRequest {
+  string owner_id = 1 [(graphql.field).id = true];
+}
+
+message AutoResponse {
+  string value = 1;
+}
+
+message Plain {
+  string value = 1;
+}
+
+message PlainRequest {}
+
+service FixedGetLookupService {
+  rpc Get(GetRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+service LookupRenamedResponseFieldService {
+  rpc Get(GetRequest) returns (WrapperResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "wrapped"
+        response_field: "review_item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+service LookupResponseMessageNotEntityService {
+  rpc GetItem(GetRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "bookAuthor"
+        federation: { lookup: true }
+      }]
+    };
+  }
+
+  rpc Get(GetRequest) returns (Book) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "book"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+service FixedInternalLookupService {
+  rpc Get(GetRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "internalItem"
+        federation: { lookup: true internal: true }
+      }]
+    };
+  }
+}
+
+service FixedBatchLookupService {
+  rpc BatchGet(BatchRequest) returns (BatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      resolvers: [{
+        parent: "Query"
+        field: "batchItem"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+service FixedAutoLookupService {
+  rpc GetDeclared(EmptyRequest) returns (AutoResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "declaredAlpha" }]
+    };
+  }
+
+  rpc ListAlpha(AutoRequest) returns (AutoResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "AlphaAutoUser"
+        field: "value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListZeta(AutoRequest) returns (AutoResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ZetaAutoUser"
+        field: "value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+service FixedStreamingService {
+  rpc Stream(PlainRequest) returns (stream Plain);
+
+  rpc Ping(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ping" }] };
+  }
+}
+
+service FixedPlainQueryService {
+  rpc Get(PlainRequest) returns (Plain) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "plain" }]
+    };
+  }
+}
+
+
+message RenamedArgRequest {
+  string item_id = 1 [(graphql.field) = {
+    id: true
+    name: "id"
+  }];
+  string extra = 2 [(graphql.field).ignore = true];
+}
+
+message StringIDRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+service FixedLookupArgumentNameService {
+  rpc Get(RenamedArgRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "namedItem"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+service FixedLookupArgumentTypeService {
+  rpc Get(StringIDRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "typedItem"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+
+message InputNullabilityRequest {
+  optional string id = 1 [(graphql.field) = {
+    id: true
+    input_nullability: NON_NULL
+  }];
+}
+
+service FixedLookupInputNullabilityService {
+  rpc Get(InputNullabilityRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "nonNullItem"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}

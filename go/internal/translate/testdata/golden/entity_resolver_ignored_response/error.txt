@@ -1,1 +1,0 @@
-translate.testdata.ignoredfielderrors.IgnoredEntityResolverResponse: ignored message cannot be used as a translation root; remove the ignore option or stop using it as a root

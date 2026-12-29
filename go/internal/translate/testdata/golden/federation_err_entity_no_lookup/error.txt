@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.OrphanEntity: entity "OrphanEntity" is returned by this service but has no lookup field; add a Query resolver with (graphql.rpc).resolvers.federation.lookup = true returning "OrphanEntity", or replace the entity with an ID field and a reference

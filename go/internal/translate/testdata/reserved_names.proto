@@ -16,10 +16,8 @@ message Root {
   QueryType query = 4;
   MutationType mutation = 5;
   SubscriptionType subscription = 6;
-  AnyType any = 7;
-  ServiceType service = 8;
-  EntityType entity = 9;
-  FieldSetType field_set = 10;
+  FieldSelectionSetType field_selection_set = 10;
+  FieldSelectionMapType field_selection_map = 15;
 }
 
 message ScalarName {
@@ -76,26 +74,14 @@ message SubscriptionType {
   string body = 1;
 }
 
-message AnyType {
-  option (graphql.object_type).name = "_Any";
+message FieldSelectionSetType {
+  option (graphql.object_type).name = "FieldSelectionSet";
 
   string body = 1;
 }
 
-message ServiceType {
-  option (graphql.object_type).name = "_Service";
-
-  string body = 1;
-}
-
-message EntityType {
-  option (graphql.object_type).name = "_Entity";
-
-  string body = 1;
-}
-
-message FieldSetType {
-  option (graphql.object_type).name = "FieldSet";
+message FieldSelectionMapType {
+  option (graphql.object_type).name = "FieldSelectionMap";
 
   string body = 1;
 }
