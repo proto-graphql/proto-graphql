@@ -248,12 +248,12 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 	if name == "__schema" || name == "__type" {
 		return nil, false, []*graphQLError{errAt(path, prefixPath(path, "introspection is not supported"), nil)}
 	}
-	if parent.typeName == "Query" && name == "_service" {
+	if parent.typeName == "Query" && name == "_service" && ex.c.ir.Federation == ir.FederationApollo2 {
 		tr := ex.fieldTypeRef(astField)
 		c := ex.completeSingle(objectValue{typeName: "_Service"}, tr, false, cf.selection, path)
 		return c.value, c.fatal, c.errors
 	}
-	if parent.typeName == "Query" && name == "_entities" && ex.c.hasEntities {
+	if parent.typeName == "Query" && name == "_entities" && ex.c.ir.Federation == ir.FederationApollo2 && ex.c.hasEntities {
 		tr := ex.fieldTypeRef(astField)
 		raw, repErrs, ferr := ex.resolveEntities(astField, path)
 		if ferr != nil {
@@ -1090,7 +1090,7 @@ func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, c
 		}
 		return tr, results
 	}
-	if typeName == "_Service" {
+	if ex.c.ir.Federation == ir.FederationApollo2 && typeName == "_Service" {
 		tr := ex.fieldTypeRef(astField)
 		for i, p := range parents {
 			path := appendPath(p.path, cf.responseKey)
@@ -1167,6 +1167,42 @@ func (c *compiled) keyTransportField(keyField *ir.Field) (protoreflect.FieldDesc
 }
 
 func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, path []any) (any, *fieldError) {
+	if src := irField.Source.KeyObject; src != nil {
+		args, err := ex.resolveArguments(astField, irField.Args)
+		if err != nil {
+			return nil, &fieldError{message: prefixPath(path, "argument error: "+err.Error())}
+		}
+		if len(irField.Args) != 1 {
+			return nil, &fieldError{message: prefixPath(path, "lookup field must have exactly one argument")}
+		}
+		argDef := irField.Args[0]
+		arg, ok := args[argDef.Name]
+		if !ok || !arg.present || arg.value == nil {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: non-null argument is missing or null", argDef.Name))}
+		}
+		target := ex.c.objects[irField.Type.Name]
+		if target == nil || len(target.Key) != 1 {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("lookup target type %q is not an entity", irField.Type.Name))}
+		}
+		keyName := src.Key
+		keyField := objectFieldIR(target, keyName)
+		if keyField == nil || keyField.Type.Kind != ir.KindScalar {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("key field %q of %s must have a scalar type", keyName, target.Name))}
+		}
+		keyFD, err := ex.c.keyTransportField(keyField)
+		if err != nil {
+			return nil, &fieldError{message: prefixPath(path, err.Error())}
+		}
+		decoded, err := ex.c.convertNonListInput(keyField.Type, keyFD, normalizeInputValue(arg.value))
+		if err != nil {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: %v", argDef.Name, err))}
+		}
+		encoded, err := ex.c.encodeScalar(keyField.Type, protoValue{fd: keyFD, v: decoded})
+		if err != nil {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: %v", argDef.Name, err))}
+		}
+		return objectValue{typeName: irField.Type.Name, keys: map[string]any{keyName: encoded}}, nil
+	}
 	rpc := irField.Source.RPC
 	if rpc == nil {
 		return nil, &fieldError{message: prefixPath(path, "root field has no RPC source")}
