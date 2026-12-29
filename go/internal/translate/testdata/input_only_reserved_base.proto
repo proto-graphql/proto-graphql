@@ -24,12 +24,38 @@ message _Any {
   string text = 1;
 }
 
+message Subscription {
+  option (graphql.object_type).squash_union = true;
+
+  oneof choice {
+    TextItem text = 1;
+    NumberItem number = 2;
+  }
+}
+
+message TextItem {
+  string body = 1;
+}
+
+message NumberItem {
+  int32 value = 1;
+}
+
+message Field {
+  oneof selection_set {
+    string text = 1;
+    int32 count = 2;
+  }
+}
+
 message InputFilter {
   Query query = 1;
   Mutation mutation = 2;
   ID id = 3;
   _Entity entity = 4;
   _Any any = 5;
+  Subscription subscription = 6;
+  Field field = 7;
 }
 
 message GetResultRequest {

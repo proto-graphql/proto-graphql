@@ -49,6 +49,48 @@
   ],
   "inputs": [
     {
+      "name": "FieldInput",
+      "message": "translate.testdata.inputreservedbase.Field",
+      "fields": [
+        {
+          "name": "selectionSet",
+          "type": {
+            "name": "FieldSelectionSetInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "selection_set"
+        }
+      ]
+    },
+    {
+      "name": "FieldSelectionSetInput",
+      "message": "translate.testdata.inputreservedbase.Field",
+      "oneOf": true,
+      "oneof": "selection_set",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
       "name": "IDInput",
       "message": "translate.testdata.inputreservedbase.ID",
       "fields": [
@@ -110,6 +152,24 @@
             "nullable": true
           },
           "number": 5
+        },
+        {
+          "name": "subscription",
+          "type": {
+            "name": "SubscriptionInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 6
+        },
+        {
+          "name": "field",
+          "type": {
+            "name": "FieldInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 7
         }
       ]
     },
@@ -128,11 +188,65 @@
       ]
     },
     {
+      "name": "NumberItemInput",
+      "message": "translate.testdata.inputreservedbase.NumberItem",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
       "name": "QueryInput",
       "message": "translate.testdata.inputreservedbase.Query",
       "fields": [
         {
           "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "SubscriptionInput",
+      "message": "translate.testdata.inputreservedbase.Subscription",
+      "oneOf": true,
+      "oneof": "choice",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "TextItemInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "number",
+          "type": {
+            "name": "NumberItemInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "TextItemInput",
+      "message": "translate.testdata.inputreservedbase.TextItem",
+      "fields": [
+        {
+          "name": "body",
           "type": {
             "name": "String",
             "kind": "scalar"

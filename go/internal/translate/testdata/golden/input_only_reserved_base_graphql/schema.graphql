@@ -6,6 +6,15 @@ type Result {
   value: String!
 }
 
+input FieldInput {
+  selectionSet: FieldSelectionSetInput
+}
+
+input FieldSelectionSetInput @oneOf {
+  text: String
+  count: Int
+}
+
 input IDInput {
   text: String!
 }
@@ -16,14 +25,29 @@ input InputFilterInput {
   id: IDInput
   entity: _EntityInput
   any: _AnyInput
+  subscription: SubscriptionInput
+  field: FieldInput
 }
 
 input MutationInput {
   text: String!
 }
 
+input NumberItemInput {
+  value: Int!
+}
+
 input QueryInput {
   text: String!
+}
+
+input SubscriptionInput @oneOf {
+  text: TextItemInput
+  number: NumberItemInput
+}
+
+input TextItemInput {
+  body: String!
 }
 
 input _AnyInput {
