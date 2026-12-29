@@ -65,6 +65,10 @@ type testFederationService struct {
 	pickRequests        []*federationv1.ListReviewsByPickRequest
 	productReviewsCalls []int32
 	checkLeadCalls      []int
+	accountLabelCalls   []int64
+	ownerLabelCalls     []int64
+	groupLabelCalls     []string
+	shelfLabelCalls     []int32
 
 	getReviewFunc       func(context.Context, *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error)
 	getTeamFunc         func(context.Context, *federationv1.GetTeamRequest) (*federationv1.GetTeamResponse, error)
@@ -268,18 +272,30 @@ func (s *testFederationService) GetNumericRefs(_ context.Context, _ *federationv
 }
 
 func (s *testFederationService) ListAccountLabel(_ context.Context, req *federationv1.AccountLabelRequest) (*federationv1.LabelResponse, error) {
+	s.mu.Lock()
+	s.accountLabelCalls = append(s.accountLabelCalls, req.GetAccountId())
+	s.mu.Unlock()
 	return &federationv1.LabelResponse{Label: fmt.Sprintf("account-%d", req.GetAccountId())}, nil
 }
 
 func (s *testFederationService) ListOwnerLabel(_ context.Context, req *federationv1.ListOwnerLabelRequest) (*federationv1.LabelResponse, error) {
+	s.mu.Lock()
+	s.ownerLabelCalls = append(s.ownerLabelCalls, req.GetOwnerId())
+	s.mu.Unlock()
 	return &federationv1.LabelResponse{Label: fmt.Sprintf("owner-%d", req.GetOwnerId())}, nil
 }
 
 func (s *testFederationService) ListGroupLabel(_ context.Context, req *federationv1.ListGroupLabelRequest) (*federationv1.LabelResponse, error) {
+	s.mu.Lock()
+	s.groupLabelCalls = append(s.groupLabelCalls, req.GetGroupName())
+	s.mu.Unlock()
 	return &federationv1.LabelResponse{Label: "group-" + req.GetGroupName()}, nil
 }
 
 func (s *testFederationService) ListShelfLabel(_ context.Context, req *federationv1.ListShelfLabelRequest) (*federationv1.LabelResponse, error) {
+	s.mu.Lock()
+	s.shelfLabelCalls = append(s.shelfLabelCalls, req.GetShelfNo())
+	s.mu.Unlock()
 	return &federationv1.LabelResponse{Label: fmt.Sprintf("shelf-%d", req.GetShelfNo())}, nil
 }
 

@@ -556,6 +556,140 @@ func TestApollo2EntitiesOtherSubgraphType(t *testing.T) {
 	})
 }
 
+func TestApollo2EntitiesOtherSubgraphKeyScalars(t *testing.T) {
+	t.Run("Int64 key normalizes number and string", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildApollo2FederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `query($reps: [_Any!]!) {
+			_entities(representations: $reps) {
+				... on Owner { id label }
+			}
+		}`, map[string]any{"reps": []any{
+			map[string]any{"__typename": "Owner", "id": "7"},
+			map[string]any{"__typename": "Owner", "id": 7},
+			map[string]any{"__typename": "Owner", "id": "abc"},
+		}}, nil)
+		assertJSONDataOnly(t, resp, `{"_entities": [
+			{"id": "7", "label": "owner-7"},
+			{"id": "7", "label": "owner-7"},
+			null
+		]}`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.2" {
+			t.Fatalf("error path = %s, want _entities.2", got)
+		}
+		if !strings.Contains(resp.Errors[0].Message, "64-bit") {
+			t.Fatalf("error = %+v, want Int64 decode error", resp.Errors[0])
+		}
+		svc.mu.Lock()
+		defer svc.mu.Unlock()
+		calls := append([]int64(nil), svc.ownerLabelCalls...)
+		sort.Slice(calls, func(i, j int) bool { return calls[i] < calls[j] })
+		if len(calls) != 2 || calls[0] != 7 || calls[1] != 7 {
+			t.Fatalf("ListOwnerLabel calls = %v, want [7 7]", calls)
+		}
+	})
+
+	t.Run("ID key normalizes number and string", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildApollo2FederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `query($reps: [_Any!]!) {
+			_entities(representations: $reps) {
+				... on Account { id label }
+			}
+		}`, map[string]any{"reps": []any{
+			map[string]any{"__typename": "Account", "id": 42},
+			map[string]any{"__typename": "Account", "id": "42"},
+			map[string]any{"__typename": "Account", "id": 1.5},
+		}}, nil)
+		assertJSONDataOnly(t, resp, `{"_entities": [
+			{"id": "42", "label": "account-42"},
+			{"id": "42", "label": "account-42"},
+			null
+		]}`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.2" {
+			t.Fatalf("error path = %s, want _entities.2", got)
+		}
+		if !strings.Contains(resp.Errors[0].Message, "integer") {
+			t.Fatalf("error = %+v, want ID integer conversion error", resp.Errors[0])
+		}
+		svc.mu.Lock()
+		defer svc.mu.Unlock()
+		calls := append([]int64(nil), svc.accountLabelCalls...)
+		sort.Slice(calls, func(i, j int) bool { return calls[i] < calls[j] })
+		if len(calls) != 2 || calls[0] != 42 || calls[1] != 42 {
+			t.Fatalf("ListAccountLabel calls = %v, want [42 42]", calls)
+		}
+	})
+
+	t.Run("String key rejects number", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildApollo2FederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `query($reps: [_Any!]!) {
+			_entities(representations: $reps) {
+				... on Group { id label }
+			}
+		}`, map[string]any{"reps": []any{
+			map[string]any{"__typename": "Group", "id": "g1"},
+			map[string]any{"__typename": "Group", "id": 42},
+		}}, nil)
+		assertJSONDataOnly(t, resp, `{"_entities": [
+			{"id": "g1", "label": "group-g1"},
+			null
+		]}`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.1" {
+			t.Fatalf("error path = %s, want _entities.1", got)
+		}
+		if !strings.Contains(resp.Errors[0].Message, "String") {
+			t.Fatalf("error = %+v, want String conversion error", resp.Errors[0])
+		}
+		svc.mu.Lock()
+		defer svc.mu.Unlock()
+		if fmt.Sprint(svc.groupLabelCalls) != "[g1]" {
+			t.Fatalf("ListGroupLabel calls = %v, want [g1]", svc.groupLabelCalls)
+		}
+	})
+
+	t.Run("Int key accepts number and rejects string", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildApollo2FederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `query($reps: [_Any!]!) {
+			_entities(representations: $reps) {
+				... on Shelf { id label }
+			}
+		}`, map[string]any{"reps": []any{
+			map[string]any{"__typename": "Shelf", "id": 5},
+			map[string]any{"__typename": "Shelf", "id": "5"},
+		}}, nil)
+		assertJSONDataOnly(t, resp, `{"_entities": [
+			{"id": 5, "label": "shelf-5"},
+			null
+		]}`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.1" {
+			t.Fatalf("error path = %s, want _entities.1", got)
+		}
+		if !strings.Contains(resp.Errors[0].Message, "Int") {
+			t.Fatalf("error = %+v, want Int conversion error", resp.Errors[0])
+		}
+		svc.mu.Lock()
+		defer svc.mu.Unlock()
+		if fmt.Sprint(svc.shelfLabelCalls) != "[5]" {
+			t.Fatalf("ListShelfLabel calls = %v, want [5]", svc.shelfLabelCalls)
+		}
+	})
+}
+
 func TestApollo2EntitiesRepresentationErrors(t *testing.T) {
 	svc := newTestFederationService()
 	h := buildApollo2FederationHandler(t, svc, nil)
