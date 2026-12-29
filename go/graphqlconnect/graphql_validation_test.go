@@ -235,6 +235,11 @@ func TestMountGraphqlKeyMessageCombinationChecks(t *testing.T) {
 		findObject(doc, "Product").Lookup = ""
 		requireMountErrorContains(t, mountFederationIR(t, doc), "must declare a lookup field on Query")
 	})
+	t.Run("other subgraph key field is list", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGraphqlGeneratedIRPath)
+		findField(findObject(doc, "User"), "id").Type.List = true
+		requireMountErrorContains(t, mountFederationIR(t, doc), `lookup field target key field "id" must have a scalar, non-list type`)
+	})
 }
 
 func TestMountGraphqlReservedRuntimeNames(t *testing.T) {

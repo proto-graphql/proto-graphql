@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"path/filepath"
 	"sort"
-	"strings"
 	"testing"
 
 	"github.com/bufbuild/protocompile"
@@ -122,17 +121,17 @@ func TestValidateOptionsFederation(t *testing.T) {
 	cases := []struct {
 		name       string
 		federation string
-		wantSubstr []string
+		want       string
 	}{
 		{
 			name:       "missing",
 			federation: "",
-			wantSubstr: []string{"federation is required", "federation=apollo2", "Apollo Federation 2 subgraph protocol", "federation=graphql", "GraphQL Federation specification", "experimental"},
+			want:       "federation is required; set federation=apollo2 for the Apollo Federation 2 subgraph protocol or federation=graphql for the GraphQL Federation specification (experimental)",
 		},
 		{
 			name:       "unknown",
 			federation: "apollo1",
-			wantSubstr: []string{`unknown federation dialect "apollo1"`, "federation=apollo2", "federation=graphql", "experimental"},
+			want:       `unknown federation dialect "apollo1"; set federation=apollo2 for the Apollo Federation 2 subgraph protocol or federation=graphql for the GraphQL Federation specification (experimental)`,
 		},
 	}
 	for _, tc := range cases {
@@ -144,14 +143,8 @@ func TestValidateOptionsFederation(t *testing.T) {
 			if problems[0].Option != "federation" {
 				t.Fatalf("Option = %q, want federation", problems[0].Option)
 			}
-			got := problems[0].Reason
-			for _, want := range tc.wantSubstr {
-				if !strings.Contains(got, want) {
-					t.Errorf("problem %q missing %q", got, want)
-				}
-			}
-			if strings.Index(got, "federation=apollo2") > strings.Index(got, "federation=graphql") {
-				t.Errorf("problem %q must mention federation=apollo2 before federation=graphql", got)
+			if got := problems[0].Reason; got != tc.want {
+				t.Errorf("problem reason = %q, want %q", got, tc.want)
 			}
 		})
 	}

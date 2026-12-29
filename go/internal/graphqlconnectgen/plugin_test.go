@@ -942,46 +942,35 @@ func findSubgraphObject(doc *ir.Subgraph, name string) *ir.Object {
 
 func TestGenerateScalarOptionReservedRuntimeNames(t *testing.T) {
 	set := compileFixtures(t)
-	for _, name := range translate.RuntimeReservedTypeNames() {
-		t.Run(name, func(t *testing.T) {
-			parameter := "federation=apollo2,scalar=int64=" + name
-			resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, parameter)
-			errText := resp.GetError()
-			if errText == "" {
-				t.Fatalf("response error = empty, want reserved runtime name error")
-			}
-			for _, substr := range []string{"scalar=int64=" + name, name, "collides with"} {
-				if !strings.Contains(errText, substr) {
-					t.Errorf("response error = %q, want substring %q", errText, substr)
+	for _, dialect := range []string{ir.FederationGraphQL, ir.FederationApollo2} {
+		for _, name := range translate.RuntimeReservedTypeNames() {
+			t.Run(dialect+"/"+name, func(t *testing.T) {
+				parameter := "federation=" + dialect + ",scalar=int64=" + name
+				resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, parameter)
+				errText := resp.GetError()
+				if errText == "" {
+					t.Fatalf("response error = empty, want reserved runtime name error")
 				}
-			}
-			if len(resp.GetFile()) != 0 {
-				t.Errorf("output files = %d, want 0 on option error", len(resp.GetFile()))
-			}
-		})
+				for _, substr := range []string{"scalar=int64=" + name, name, "collides with"} {
+					if !strings.Contains(errText, substr) {
+						t.Errorf("response error = %q, want substring %q", errText, substr)
+					}
+				}
+				if len(resp.GetFile()) != 0 {
+					t.Errorf("output files = %d, want 0 on option error", len(resp.GetFile()))
+				}
+			})
+		}
 	}
 }
 
 func TestGenerateScalarOptionFieldSelectionMapRejected(t *testing.T) {
 	set := compileFixtures(t)
-	parameter := "federation=apollo2,scalar=int64=FieldSelectionMap"
-	resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, parameter)
-	want := `scalar=int64=FieldSelectionMap: value "FieldSelectionMap" for "int64" collides with a federation reserved name; use a different GraphQL scalar name`
-	if got := resp.GetError(); got != want {
-		t.Errorf("response error = %q, want %q", got, want)
-	}
-	if len(resp.GetFile()) != 0 {
-		t.Errorf("output files = %d, want 0 on option error", len(resp.GetFile()))
-	}
-}
-
-func TestGenerateScalarOptionRootTypeNamesRejected(t *testing.T) {
-	set := compileFixtures(t)
-	for _, name := range []string{"Query", "Mutation", "Subscription"} {
-		t.Run(name, func(t *testing.T) {
-			parameter := "federation=apollo2,scalar=int64=" + name
+	for _, dialect := range []string{ir.FederationGraphQL, ir.FederationApollo2} {
+		t.Run(dialect, func(t *testing.T) {
+			parameter := "federation=" + dialect + ",scalar=int64=FieldSelectionMap"
 			resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, parameter)
-			want := fmt.Sprintf("scalar=int64=%s: value %q for %q collides with a root operation type; use a different GraphQL scalar name", name, name, "int64")
+			want := `scalar=int64=FieldSelectionMap: value "FieldSelectionMap" for "int64" collides with a federation reserved name; use a different GraphQL scalar name`
 			if got := resp.GetError(); got != want {
 				t.Errorf("response error = %q, want %q", got, want)
 			}
@@ -992,12 +981,32 @@ func TestGenerateScalarOptionRootTypeNamesRejected(t *testing.T) {
 	}
 }
 
+func TestGenerateScalarOptionRootTypeNamesRejected(t *testing.T) {
+	set := compileFixtures(t)
+	for _, dialect := range []string{ir.FederationGraphQL, ir.FederationApollo2} {
+		for _, name := range []string{"Query", "Mutation", "Subscription"} {
+			t.Run(dialect+"/"+name, func(t *testing.T) {
+				parameter := "federation=" + dialect + ",scalar=int64=" + name
+				resp := runPlugin(t, set, []string{"reviews/v1/reviews.proto"}, parameter)
+				want := fmt.Sprintf("scalar=int64=%s: value %q for %q collides with a root operation type; use a different GraphQL scalar name", name, name, "int64")
+				if got := resp.GetError(); got != want {
+					t.Errorf("response error = %q, want %q", got, want)
+				}
+				if len(resp.GetFile()) != 0 {
+					t.Errorf("output files = %d, want 0 on option error", len(resp.GetFile()))
+				}
+			})
+		}
+	}
+}
+
 func TestGenerateArgumentErrors(t *testing.T) {
 	set := compileFixtures(t)
 	cases := []struct {
 		name       string
 		parameter  string
 		wantSubstr []string
+		wantExact  string
 	}{
 		{
 			name:       "unknown_argument",
@@ -1040,19 +1049,19 @@ func TestGenerateArgumentErrors(t *testing.T) {
 			wantSubstr: []string{"shareable=", "not a valid proto message full name"},
 		},
 		{
-			name:       "federation_missing",
-			parameter:  "",
-			wantSubstr: []string{"federation is required", "federation=apollo2", "Apollo Federation 2 subgraph protocol", "federation=graphql", "GraphQL Federation specification", "experimental"},
+			name:      "federation_missing",
+			parameter: "",
+			wantExact: "federation: federation is required; set federation=apollo2 for the Apollo Federation 2 subgraph protocol or federation=graphql for the GraphQL Federation specification (experimental)",
 		},
 		{
-			name:       "federation_empty",
-			parameter:  "federation=",
-			wantSubstr: []string{"federation=", "value is empty", "federation=apollo2", "federation=graphql", "experimental"},
+			name:      "federation_empty",
+			parameter: "federation=",
+			wantExact: "federation=: value is empty; set federation=apollo2 for the Apollo Federation 2 subgraph protocol or federation=graphql for the GraphQL Federation specification (experimental)",
 		},
 		{
-			name:       "federation_unknown",
-			parameter:  "federation=bogus",
-			wantSubstr: []string{"federation=bogus", `unknown federation dialect "bogus"`, "federation=apollo2", "federation=graphql", "experimental"},
+			name:      "federation_unknown",
+			parameter: "federation=bogus",
+			wantExact: `federation=bogus: unknown federation dialect "bogus"; set federation=apollo2 for the Apollo Federation 2 subgraph protocol or federation=graphql for the GraphQL Federation specification (experimental)`,
 		},
 		{
 			name:       "federation_conflicting_twice",
@@ -1075,14 +1084,14 @@ func TestGenerateArgumentErrors(t *testing.T) {
 			if errText == "" {
 				t.Fatalf("response error = empty, want error")
 			}
+			if tc.wantExact != "" {
+				if errText != tc.wantExact {
+					t.Errorf("response error = %q, want %q", errText, tc.wantExact)
+				}
+			}
 			for _, substr := range tc.wantSubstr {
 				if !strings.Contains(errText, substr) {
 					t.Errorf("response error = %q, want substring %q", errText, substr)
-				}
-			}
-			if strings.Contains(errText, "Apollo Federation 2 subgraph protocol") && strings.Contains(errText, "GraphQL Federation specification") {
-				if strings.Index(errText, "federation=apollo2") > strings.Index(errText, "federation=graphql") {
-					t.Errorf("response error = %q, must mention federation=apollo2 before federation=graphql", errText)
 				}
 			}
 			if len(resp.GetFile()) != 0 {
@@ -1095,14 +1104,9 @@ func TestGenerateArgumentErrors(t *testing.T) {
 func TestGenerateFederationRequiredWithoutServices(t *testing.T) {
 	set := compileFixtures(t)
 	resp := runPlugin(t, set, []string{"empty/v1/empty.proto"}, "")
-	errText := resp.GetError()
-	for _, substr := range []string{"federation is required", "federation=apollo2", "Apollo Federation 2 subgraph protocol", "federation=graphql", "GraphQL Federation specification", "experimental"} {
-		if !strings.Contains(errText, substr) {
-			t.Errorf("response error = %q, want substring %q", errText, substr)
-		}
-	}
-	if strings.Index(errText, "federation=apollo2") > strings.Index(errText, "federation=graphql") {
-		t.Errorf("response error = %q, must mention federation=apollo2 before federation=graphql", errText)
+	const want = "federation: federation is required; set federation=apollo2 for the Apollo Federation 2 subgraph protocol or federation=graphql for the GraphQL Federation specification (experimental)"
+	if errText := resp.GetError(); errText != want {
+		t.Errorf("response error = %q, want %q", errText, want)
 	}
 	if len(resp.GetFile()) != 0 {
 		t.Errorf("output files = %d, want 0", len(resp.GetFile()))
