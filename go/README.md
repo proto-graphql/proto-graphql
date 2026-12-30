@@ -1108,12 +1108,14 @@ generated `XxxSubgraph` variable.
 
 Each handler caches the parsed and validated query document for each query
 string, keyed by the exact query text; operation selection, variable coercion,
-and execution still run per request. The cache is per handler and holds up to
-1 MiB (`1 << 20` bytes) of query strings by default, evicting the least
-recently used entries first. Queries that fail to parse or validate are not
-cached, and a single query longer than 1/16 of the limit is not cached.
-`WithQueryCacheSize(bytes)` changes the limit in bytes; `WithQueryCacheSize(0)`
-disables the cache.
+and execution still run per request. The cache is per handler and its limit is
+the estimated memory of the cached documents, counting each query string and
+its AST, including slice backing arrays and allocator overhead. The default
+limit is 16 MiB (`16 << 20` bytes), and the least recently used entries are
+evicted first. Queries that fail to parse or validate are not cached, and a
+document heavier than 1/16 of the limit is not cached, so a small limit leaves
+most queries uncached. `WithQueryCacheSize(bytes)` changes the limit in bytes;
+`WithQueryCacheSize(0)` disables the cache.
 
 The module bundles three codecs:
 
