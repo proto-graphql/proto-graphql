@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"runtime/debug"
 	"strconv"
-	"sync"
 
 	"github.com/vektah/gqlparser/v2/ast"
 	"google.golang.org/protobuf/proto"
@@ -159,14 +158,13 @@ func (ex *executor) resolveSingleRPCGroup(parents []*selInstance, objDef *ir.Obj
 		slots[i].prepared = true
 		slots[i].req = req
 	}
-	var wg sync.WaitGroup
+	var tasks []task
 	for i := range slots {
 		if !slots[i].prepared {
 			continue
 		}
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+		i := i
+		tasks = append(tasks, task{concurrent: true, run: func() {
 			defer func() {
 				if r := recover(); r != nil {
 					slots[i].panicked = true
@@ -175,9 +173,9 @@ func (ex *executor) resolveSingleRPCGroup(parents []*selInstance, objDef *ir.Obj
 				}
 			}()
 			slots[i].resp, slots[i].ferr = ex.callProcedure(rpc.Procedure, slots[i].req)
-		}(i)
+		}})
 	}
-	wg.Wait()
+	runTasks(tasks)
 	for i := range slots {
 		if !slots[i].panicked {
 			continue
@@ -550,11 +548,10 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 			chunkByToken[tok] = co
 		}
 	}
-	var wg sync.WaitGroup
+	tasks := make([]task, 0, len(chunks))
 	for _, co := range chunks {
-		wg.Add(1)
-		go func(co *chunkOutcome) {
-			defer wg.Done()
+		co := co
+		tasks = append(tasks, task{concurrent: true, run: func() {
 			defer func() {
 				if r := recover(); r != nil {
 					co.panicked = true
@@ -578,9 +575,9 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 				return
 			}
 			co.byToken = byToken
-		}(co)
+		}})
 	}
-	wg.Wait()
+	runTasks(tasks)
 	panicChunk := -1
 	for ci, co := range chunks {
 		if !co.panicked {
@@ -897,11 +894,10 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 				chunkByToken[tok] = co
 			}
 		}
-		var wg sync.WaitGroup
+		tasks := make([]task, 0, len(chunks))
 		for _, co := range chunks {
-			wg.Add(1)
-			go func(co *chunkOutcome) {
-				defer wg.Done()
+			co := co
+			tasks = append(tasks, task{concurrent: true, run: func() {
 				defer func() {
 					if r := recover(); r != nil {
 						co.panicked = true
@@ -925,9 +921,9 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 					return
 				}
 				co.byToken = byToken
-			}(co)
+			}})
 		}
-		wg.Wait()
+		runTasks(tasks)
 		panicChunk := -1
 		for ci, co := range chunks {
 			if !co.panicked {
@@ -1001,13 +997,12 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 			}
 		}
 		outcomes := make(map[string]*keyOutcome, len(uniqueTokens))
-		var wg sync.WaitGroup
+		tasks := make([]task, 0, len(uniqueTokens))
 		for _, tok := range uniqueTokens {
 			oc := &keyOutcome{}
 			outcomes[tok] = oc
-			wg.Add(1)
-			go func(tok string, oc *keyOutcome) {
-				defer wg.Done()
+			tok, oc := tok, oc
+			tasks = append(tasks, task{concurrent: true, run: func() {
 				defer func() {
 					if r := recover(); r != nil {
 						oc.panicked = true
@@ -1040,9 +1035,9 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 					return
 				}
 				oc.raw = obj
-			}(tok, oc)
+			}})
 		}
-		wg.Wait()
+		runTasks(tasks)
 		panicToken := ""
 		panicParent := -1
 		for _, tok := range uniqueTokens {
@@ -1121,8 +1116,7 @@ func (ex *executor) rootBatchLookupField(cf *collectedField) *ir.Field {
 	return f
 }
 
-func (ex *executor) startRootBatchLookups(cfs []*collectedField) ([]<-chan rootLookupOutcome, *sync.WaitGroup) {
-	wg := &sync.WaitGroup{}
+func (ex *executor) rootBatchLookupTasks(cfs []*collectedField) ([]<-chan rootLookupOutcome, []task) {
 	var groups []*rootLookupGroup
 	byName := map[string]*rootLookupGroup{}
 	outChans := make([]chan rootLookupOutcome, len(cfs))
@@ -1140,10 +1134,10 @@ func (ex *executor) startRootBatchLookups(cfs []*collectedField) ([]<-chan rootL
 		g.indices = append(g.indices, i)
 		outChans[i] = make(chan rootLookupOutcome, 1)
 	}
+	tasks := make([]task, 0, len(groups))
 	for _, g := range groups {
-		wg.Add(1)
-		go func(g *rootLookupGroup) {
-			defer wg.Done()
+		g := g
+		tasks = append(tasks, task{concurrent: true, run: func() {
 			outcomes := make([]rootLookupOutcome, len(g.indices))
 			func() {
 				defer func() {
@@ -1159,7 +1153,7 @@ func (ex *executor) startRootBatchLookups(cfs []*collectedField) ([]<-chan rootL
 			for k, idx := range g.indices {
 				outChans[idx] <- outcomes[k]
 			}
-		}(g)
+		}})
 	}
 	chans := make([]<-chan rootLookupOutcome, len(cfs))
 	for i, ch := range outChans {
@@ -1167,7 +1161,7 @@ func (ex *executor) startRootBatchLookups(cfs []*collectedField) ([]<-chan rootL
 			chans[i] = ch
 		}
 	}
-	return chans, wg
+	return chans, tasks
 }
 
 func (ex *executor) fetchRootBatchLookup(irField *ir.Field, cfs []*collectedField, indices []int) []rootLookupOutcome {
@@ -1266,11 +1260,10 @@ func (ex *executor) fetchRootBatchLookup(irField *ir.Field, cfs []*collectedFiel
 			chunkByToken[tok] = co
 		}
 	}
-	var wg sync.WaitGroup
+	tasks := make([]task, 0, len(chunks))
 	for _, co := range chunks {
-		wg.Add(1)
-		go func(co *chunkOutcome) {
-			defer wg.Done()
+		co := co
+		tasks = append(tasks, task{concurrent: true, run: func() {
 			defer func() {
 				if r := recover(); r != nil {
 					co.panicked = true
@@ -1294,9 +1287,9 @@ func (ex *executor) fetchRootBatchLookup(irField *ir.Field, cfs []*collectedFiel
 				return
 			}
 			co.byToken = byToken
-		}(co)
+		}})
 	}
-	wg.Wait()
+	runTasks(tasks)
 	panicChunk := -1
 	for ci, co := range chunks {
 		if !co.panicked {
@@ -1542,65 +1535,64 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 		}
 		taskByGroupToken[group] = byToken
 	}
-	var wg sync.WaitGroup
-	for _, task := range tasks {
-		wg.Add(1)
-		go func(task *entityTask) {
-			defer wg.Done()
+	taskRuns := make([]task, 0, len(tasks))
+	for _, et := range tasks {
+		et := et
+		taskRuns = append(taskRuns, task{concurrent: true, run: func() {
 			defer func() {
 				if r := recover(); r != nil {
-					task.panicked = true
-					task.panicValue = r
-					task.panicStack = debug.Stack()
+					et.panicked = true
+					et.panicValue = r
+					et.panicStack = debug.Stack()
 				}
 			}()
-			er := task.group.resolver
-			req := dynamicpb.NewMessage(task.group.method.Input())
-			if task.batch {
-				list := req.Mutable(task.group.reqKeyFD).List()
-				for _, tok := range task.keys {
-					list.Append(task.group.uniqueVals[tok])
+			er := et.group.resolver
+			req := dynamicpb.NewMessage(et.group.method.Input())
+			if et.batch {
+				list := req.Mutable(et.group.reqKeyFD).List()
+				for _, tok := range et.keys {
+					list.Append(et.group.uniqueVals[tok])
 				}
 				resp, ferr := ex.callProcedure(er.Procedure, req)
 				if ferr != nil {
-					task.ferr = ferr
+					et.ferr = ferr
 					return
 				}
 				byToken, err := batchResponseByKey(resp, er.Batch.EntityField, er.Batch.EntityKey)
 				if err != nil {
-					task.localErr = &fieldError{message: err.Error()}
+					et.localErr = &fieldError{message: err.Error()}
 					return
 				}
-				task.byToken = byToken
+				et.byToken = byToken
 				return
 			}
-			req.Set(task.group.reqKeyFD, task.group.uniqueVals[task.keys[0]])
+			req.Set(et.group.reqKeyFD, et.group.uniqueVals[et.keys[0]])
 			resp, ferr := ex.callProcedure(er.Procedure, req)
 			if ferr != nil {
 				if isNotFoundFieldError(ferr) {
-					task.raw = nil
+					et.raw = nil
 					return
 				}
-				task.ferr = ferr
+				et.ferr = ferr
 				return
 			}
-			field := &ir.Field{Type: ir.TypeRef{Name: task.group.obj.Name, Kind: ir.KindObject, Nullable: true}}
+			field := &ir.Field{Type: ir.TypeRef{Name: et.group.obj.Name, Kind: ir.KindObject, Nullable: true}}
 			rpc := &ir.RPCSource{Procedure: er.Procedure, ResponseField: er.ResponseField}
 			raw, rerr := ex.readRPCResponse(field, rpc, resp, nil)
 			if rerr != nil {
-				task.localErr = rerr
+				et.localErr = rerr
 				return
 			}
 			if raw != nil {
 				if _, ok := raw.(objectValue); !ok {
-					task.localErr = &fieldError{message: fmt.Sprintf("lookup RPC returned %T instead of an object", raw)}
+					et.localErr = &fieldError{message: fmt.Sprintf("lookup RPC returned %T instead of an object", raw)}
 					return
 				}
 			}
-			task.raw = raw
-		}(task)
+			et.raw = raw
+		}})
 	}
-	wg.Wait()
+	runTasks(taskRuns)
 	panicTask := -1
 	for ti, task := range tasks {
 		if !task.panicked {
