@@ -368,6 +368,11 @@ func (t *Translator) nonObjectTypeKind(name string) string {
 			return "input type"
 		}
 	}
+	for _, in := range t.oneofInputs {
+		if in.Name == name {
+			return "input type"
+		}
+	}
 	for _, e := range t.enums {
 		if e.Name == name {
 			return "enum type"
