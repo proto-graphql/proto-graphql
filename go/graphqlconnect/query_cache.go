@@ -2,16 +2,18 @@ package graphqlconnect
 
 import (
 	"sync"
+	"unsafe"
 
 	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
-const defaultQueryCacheSize = 1 << 20
+const defaultQueryCacheSize = 16 << 20
 
 // queryCache keeps validated query documents keyed by the raw query string.
-// The limit counts query string bytes because request bodies are unbounded.
+// The limit counts the estimated memory of cached documents, including their
+// query strings.
 type queryCache struct {
 	mu      sync.Mutex
 	limit   int
@@ -23,10 +25,11 @@ type queryCache struct {
 }
 
 type queryCacheEntry struct {
-	query string
-	doc   *ast.QueryDocument
-	prev  *queryCacheEntry
-	next  *queryCacheEntry
+	query  string
+	doc    *ast.QueryDocument
+	weight int
+	prev   *queryCacheEntry
+	next   *queryCacheEntry
 }
 
 func newQueryCache(limit int) *queryCache {
@@ -51,21 +54,26 @@ func (c *queryCache) get(query string) (*ast.QueryDocument, bool) {
 	return entry.doc, true
 }
 
-func (c *queryCache) put(query string, doc *ast.QueryDocument) {
-	// A single large query must not occupy most of the cache.
-	if doc == nil || len(query) > c.limit/16 {
+func (c *queryCache) put(query string, doc *ast.QueryDocument, weight int) {
+	// A single large document must not occupy most of the cache.
+	if doc == nil || weight > c.limit/16 {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if entry, ok := c.entries[query]; ok {
+		c.size += weight - entry.weight
 		entry.doc = doc
+		entry.weight = weight
 		c.moveToTail(entry)
+		for c.size > c.limit && c.head != nil {
+			c.removeHead()
+		}
 		return
 	}
-	entry := &queryCacheEntry{query: query, doc: doc}
+	entry := &queryCacheEntry{query: query, doc: doc, weight: weight}
 	c.entries[query] = entry
-	c.size += len(query)
+	c.size += weight
 	c.pushTail(entry)
 	for c.size > c.limit && c.head != nil {
 		c.removeHead()
@@ -113,7 +121,7 @@ func (c *queryCache) removeHead() {
 	}
 	c.unlink(entry)
 	delete(c.entries, entry.query)
-	c.size -= len(entry.query)
+	c.size -= entry.weight
 }
 
 func (c *compiled) loadQuery(query string) (*ast.QueryDocument, gqlerror.List) {
@@ -127,7 +135,202 @@ func (c *compiled) loadQuery(query string) (*ast.QueryDocument, gqlerror.List) {
 		return nil, errs
 	}
 	if c.queryCache != nil {
-		c.queryCache.put(query, doc)
+		c.queryCache.put(query, doc, queryDocumentWeight(query, doc))
 	}
 	return doc, nil
+}
+
+// queryDocumentWeight estimates the memory held by a cached query string and
+// its validated document. It deliberately rounds up for allocator overhead and
+// for slice capacity, while leaving schema-owned pointers out.
+func queryDocumentWeight(query string, doc *ast.QueryDocument) int {
+	weight := uint64(len(query))
+	if doc == nil {
+		return int(weight)
+	}
+	var astBytes uint64
+	astBytes += uint64(unsafe.Sizeof(ast.QueryDocument{}))
+	if doc.Position != nil {
+		astBytes += uint64(unsafe.Sizeof(ast.Position{}))
+	}
+	for _, op := range doc.Operations {
+		astBytes += operationDefinitionWeight(op)
+	}
+	for _, frag := range doc.Fragments {
+		astBytes += fragmentDefinitionWeight(frag)
+	}
+	// Allocator size classes and slice growth leave spare bytes around nodes
+	// and backing arrays; account for them with a conservative overhead.
+	astBytes = (astBytes*5 + 3) / 4
+	weight += astBytes
+	if weight > uint64(^uint(0)>>1) {
+		return int(^uint(0) >> 1)
+	}
+	return int(weight)
+}
+
+func sliceWeight[S ~[]E, E any](s S, elemSize uintptr) uint64 {
+	if cap(s) == 0 {
+		return 0
+	}
+	return uint64(cap(s)) * uint64(elemSize)
+}
+
+func positionWeight(pos *ast.Position) uint64 {
+	if pos == nil {
+		return 0
+	}
+	return uint64(unsafe.Sizeof(ast.Position{}))
+}
+
+func operationDefinitionWeight(op *ast.OperationDefinition) uint64 {
+	if op == nil {
+		return 0
+	}
+	w := uint64(unsafe.Sizeof(ast.OperationDefinition{}))
+	w += uint64(len(op.Description) + len(op.Name))
+	w += variableDefinitionsWeight(op.VariableDefinitions)
+	w += directivesWeight(op.Directives)
+	w += selectionSetWeight(op.SelectionSet)
+	w += positionWeight(op.Position)
+	return w
+}
+
+func fragmentDefinitionWeight(frag *ast.FragmentDefinition) uint64 {
+	if frag == nil {
+		return 0
+	}
+	w := uint64(unsafe.Sizeof(ast.FragmentDefinition{}))
+	w += uint64(len(frag.Description) + len(frag.Name) + len(frag.TypeCondition))
+	w += variableDefinitionsWeight(frag.VariableDefinition)
+	w += directivesWeight(frag.Directives)
+	w += selectionSetWeight(frag.SelectionSet)
+	w += positionWeight(frag.Position)
+	return w
+}
+
+func variableDefinitionsWeight(defs ast.VariableDefinitionList) uint64 {
+	w := sliceWeight(defs, unsafe.Sizeof((*ast.VariableDefinition)(nil)))
+	for _, def := range defs {
+		if def == nil {
+			continue
+		}
+		w += uint64(unsafe.Sizeof(ast.VariableDefinition{}))
+		w += uint64(len(def.Description) + len(def.Variable))
+		w += typeWeight(def.Type)
+		w += valueWeight(def.DefaultValue)
+		w += directivesWeight(def.Directives)
+		w += positionWeight(def.Position)
+	}
+	return w
+}
+
+func selectionSetWeight(selection ast.SelectionSet) uint64 {
+	w := sliceWeight(selection, unsafe.Sizeof(ast.Selection(nil)))
+	for _, sel := range selection {
+		switch s := sel.(type) {
+		case *ast.Field:
+			w += fieldWeight(s)
+		case *ast.FragmentSpread:
+			w += fragmentSpreadWeight(s)
+		case *ast.InlineFragment:
+			w += inlineFragmentWeight(s)
+		}
+	}
+	return w
+}
+
+func fieldWeight(field *ast.Field) uint64 {
+	if field == nil {
+		return 0
+	}
+	w := uint64(unsafe.Sizeof(ast.Field{}))
+	w += uint64(len(field.Alias) + len(field.Name))
+	w += argumentsWeight(field.Arguments)
+	w += directivesWeight(field.Directives)
+	w += selectionSetWeight(field.SelectionSet)
+	w += positionWeight(field.Position)
+	return w
+}
+
+func fragmentSpreadWeight(spread *ast.FragmentSpread) uint64 {
+	if spread == nil {
+		return 0
+	}
+	w := uint64(unsafe.Sizeof(ast.FragmentSpread{}))
+	w += uint64(len(spread.Name))
+	w += directivesWeight(spread.Directives)
+	w += positionWeight(spread.Position)
+	return w
+}
+
+func inlineFragmentWeight(fragment *ast.InlineFragment) uint64 {
+	if fragment == nil {
+		return 0
+	}
+	w := uint64(unsafe.Sizeof(ast.InlineFragment{}))
+	w += uint64(len(fragment.TypeCondition))
+	w += directivesWeight(fragment.Directives)
+	w += selectionSetWeight(fragment.SelectionSet)
+	w += positionWeight(fragment.Position)
+	return w
+}
+
+func argumentsWeight(args ast.ArgumentList) uint64 {
+	w := sliceWeight(args, unsafe.Sizeof((*ast.Argument)(nil)))
+	for _, arg := range args {
+		if arg == nil {
+			continue
+		}
+		w += uint64(unsafe.Sizeof(ast.Argument{}))
+		w += uint64(len(arg.Name))
+		w += valueWeight(arg.Value)
+		w += positionWeight(arg.Position)
+	}
+	return w
+}
+
+func directivesWeight(directives ast.DirectiveList) uint64 {
+	w := sliceWeight(directives, unsafe.Sizeof((*ast.Directive)(nil)))
+	for _, directive := range directives {
+		if directive == nil {
+			continue
+		}
+		w += uint64(unsafe.Sizeof(ast.Directive{}))
+		w += uint64(len(directive.Name))
+		w += argumentsWeight(directive.Arguments)
+		w += positionWeight(directive.Position)
+	}
+	return w
+}
+
+func valueWeight(value *ast.Value) uint64 {
+	if value == nil {
+		return 0
+	}
+	w := uint64(unsafe.Sizeof(ast.Value{}))
+	w += uint64(len(value.Raw))
+	w += sliceWeight(value.Children, unsafe.Sizeof((*ast.ChildValue)(nil)))
+	for _, child := range value.Children {
+		if child == nil {
+			continue
+		}
+		w += uint64(unsafe.Sizeof(ast.ChildValue{}))
+		w += uint64(len(child.Name))
+		w += valueWeight(child.Value)
+		w += positionWeight(child.Position)
+	}
+	w += positionWeight(value.Position)
+	return w
+}
+
+func typeWeight(typ *ast.Type) uint64 {
+	if typ == nil {
+		return 0
+	}
+	w := uint64(unsafe.Sizeof(ast.Type{}))
+	w += uint64(len(typ.NamedType))
+	w += typeWeight(typ.Elem)
+	w += positionWeight(typ.Position)
+	return w
 }
