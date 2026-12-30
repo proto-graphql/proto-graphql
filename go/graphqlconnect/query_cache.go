@@ -1,7 +1,6 @@
 package graphqlconnect
 
 import (
-	"strings"
 	"sync"
 	"unsafe"
 
@@ -157,16 +156,22 @@ func queryDocumentWeight(query string, doc *ast.QueryDocument) int {
 	astBytes += sliceWeight(doc.Fragments, unsafe.Sizeof((*ast.FragmentDefinition)(nil)))
 	astBytes += positionWeight(doc.Position)
 	astBytes += commentGroupWeight(doc.Comment)
+	descCopy := false
 	for _, op := range doc.Operations {
-		astBytes += operationDefinitionWeight(op, query)
+		astBytes += operationDefinitionWeight(op, &descCopy)
 	}
 	for _, frag := range doc.Fragments {
-		astBytes += fragmentDefinitionWeight(frag, query)
+		astBytes += fragmentDefinitionWeight(frag, &descCopy)
 	}
 	// Allocator size classes and slice growth leave spare bytes around nodes
 	// and backing arrays; account for them with a conservative overhead.
 	astBytes = (astBytes*5 + 3) / 4
 	weight += astBytes
+	if descCopy {
+		// Every block string copy is a slice of a disjoint part of the query,
+		// so all copies together stay below the query length.
+		weight += uint64(len(query))
+	}
 	if weight > uint64(^uint(0)>>1) {
 		return int(^uint(0) >> 1)
 	}
@@ -206,84 +211,16 @@ func commentGroupWeight(group *ast.CommentGroup) uint64 {
 	return w
 }
 
-func descriptionWeight(desc string, pos *ast.Position, query string) uint64 {
-	w := uint64(len(desc))
-	if desc == "" || pos == nil {
-		return w
-	}
-	// blockStringValue returns a slice of a full copy of the raw content;
-	// when trimming leaves one line, Raw only exposes a short suffix while
-	// the whole source span stays alive.
-	if span := blockStringSpanBefore(query, pos.Start); span > w {
-		w = span
-	}
-	return w
-}
-
-func blockStringSpanBefore(query string, startRunes int) uint64 {
-	if query == "" || startRunes <= 0 {
-		return 0
-	}
-	end := byteOffsetForRune(query, startRunes)
-	for {
-		for end > 0 {
-			switch query[end-1] {
-			case ' ', '\t', '\n', '\r', ',':
-				end--
-			default:
-				goto whitespaceSkipped
-			}
-		}
-	whitespaceSkipped:
-		lineStart := end
-		for lineStart > 0 && query[lineStart-1] != '\n' && query[lineStart-1] != '\r' {
-			lineStart--
-		}
-		if lineStart < end && strings.HasPrefix(strings.TrimLeft(query[lineStart:end], " \t"), "#") {
-			end = lineStart
-			continue
-		}
-		break
-	}
-	const delim = `"""`
-	if end < len(delim) || query[end-len(delim):end] != delim {
-		return 0
-	}
-	closeEnd := end
-	for j := closeEnd - len(delim); j >= len(delim); j-- {
-		if query[j-len(delim):j] != delim {
-			continue
-		}
-		if j >= len(delim)+1 && query[j-len(delim)-1] == '\\' {
-			continue
-		}
-		return uint64(closeEnd - (j - len(delim)))
-	}
-	return 0
-}
-
-func byteOffsetForRune(query string, runes int) int {
-	if runes <= 0 {
-		return 0
-	}
-	count := 0
-	for i := range query {
-		if count == runes {
-			return i
-		}
-		count++
-	}
-	return len(query)
-}
-
-func operationDefinitionWeight(op *ast.OperationDefinition, query string) uint64 {
+func operationDefinitionWeight(op *ast.OperationDefinition, descCopy *bool) uint64 {
 	if op == nil {
 		return 0
 	}
 	w := uint64(unsafe.Sizeof(ast.OperationDefinition{}))
-	w += descriptionWeight(op.Description, op.Position, query)
-	w += uint64(len(op.Name))
-	w += variableDefinitionsWeight(op.VariableDefinitions, query)
+	if op.Description != "" {
+		*descCopy = true
+	}
+	w += uint64(len(op.Description) + len(op.Name))
+	w += variableDefinitionsWeight(op.VariableDefinitions, descCopy)
 	w += directivesWeight(op.Directives)
 	w += selectionSetWeight(op.SelectionSet)
 	w += positionWeight(op.Position)
@@ -291,14 +228,16 @@ func operationDefinitionWeight(op *ast.OperationDefinition, query string) uint64
 	return w
 }
 
-func fragmentDefinitionWeight(frag *ast.FragmentDefinition, query string) uint64 {
+func fragmentDefinitionWeight(frag *ast.FragmentDefinition, descCopy *bool) uint64 {
 	if frag == nil {
 		return 0
 	}
 	w := uint64(unsafe.Sizeof(ast.FragmentDefinition{}))
-	w += descriptionWeight(frag.Description, frag.Position, query)
-	w += uint64(len(frag.Name) + len(frag.TypeCondition))
-	w += variableDefinitionsWeight(frag.VariableDefinition, query)
+	if frag.Description != "" {
+		*descCopy = true
+	}
+	w += uint64(len(frag.Description) + len(frag.Name) + len(frag.TypeCondition))
+	w += variableDefinitionsWeight(frag.VariableDefinition, descCopy)
 	w += directivesWeight(frag.Directives)
 	w += selectionSetWeight(frag.SelectionSet)
 	w += positionWeight(frag.Position)
@@ -306,15 +245,17 @@ func fragmentDefinitionWeight(frag *ast.FragmentDefinition, query string) uint64
 	return w
 }
 
-func variableDefinitionsWeight(defs ast.VariableDefinitionList, query string) uint64 {
+func variableDefinitionsWeight(defs ast.VariableDefinitionList, descCopy *bool) uint64 {
 	w := sliceWeight(defs, unsafe.Sizeof((*ast.VariableDefinition)(nil)))
 	for _, def := range defs {
 		if def == nil {
 			continue
 		}
 		w += uint64(unsafe.Sizeof(ast.VariableDefinition{}))
-		w += descriptionWeight(def.Description, def.Position, query)
-		w += uint64(len(def.Variable))
+		if def.Description != "" {
+			*descCopy = true
+		}
+		w += uint64(len(def.Description) + len(def.Variable))
 		w += typeWeight(def.Type)
 		w += valueWeight(def.DefaultValue)
 		w += directivesWeight(def.Directives)
