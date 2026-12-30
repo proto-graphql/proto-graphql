@@ -324,6 +324,9 @@ func handcraftedDataCases() []dataCase {
 			field("map", map[string]any{"k": "v"}),
 			field("obj", object(field("x", "y"))),
 		)},
+		{"ordered object slice container", []orderedObject{object(field("a", 1), field("s", "x<y")), object(field("b", true))}},
+		{"nested any slices container", [][]any{{object(field("a", 1)), "x"}, {}}},
+		{"default branch invalid utf8", []orderedObject{object(field("s", "a\xff<b"))}},
 		{"deep ordered object", nestedObject(1000, "leaf")},
 		{"deep list", nestedList(1000, "leaf")},
 		{"float boundaries", []any{
@@ -710,54 +713,52 @@ func TestResponseJSONErrorInvalidUTF8ExpectedBytes(t *testing.T) {
 	}
 }
 
-type recursiveOrderedTest struct {
-	Next *recursiveOrderedTest
-	Obj  orderedObject
-}
-
-type recursivePlainTest struct {
-	Next *recursivePlainTest
-}
-
-func TestProductionTypesDoNotImplementJSONMarshaler(t *testing.T) {
-	for _, v := range []any{orderedObject{}, &orderedObject{}, orderedField{}, &orderedField{}, executionResponse{}, &executionResponse{}} {
-		if _, ok := v.(json.Marshaler); ok {
-			t.Fatalf("%T implements json.Marshaler", v)
+func TestOrderedObjectImplementsJSONMarshaler(t *testing.T) {
+	for _, v := range []any{orderedObject{}, &orderedObject{}} {
+		if _, ok := v.(json.Marshaler); !ok {
+			t.Fatalf("%T does not implement json.Marshaler", v)
 		}
 	}
 	b, err := json.Marshal([]orderedObject{object(field("a", 1))})
-	if err != nil || !bytes.Equal(b, []byte("[{}]")) {
-		t.Fatalf("json.Marshal([]orderedObject) = %q, %v; want [{}]", b, err)
+	if err != nil || !bytes.Equal(b, []byte(`[{"a":1}]`)) {
+		t.Fatalf("json.Marshal([]orderedObject) = %q, %v; want [{\"a\":1}]", b, err)
+	}
+	ref := toReferenceTree([][]any{{object(field("a", 1))}})
+	b, err = json.Marshal(refResponse{data: ref})
+	if err != nil || !bytes.Equal(b, []byte(`{"data":[[{"a":1}]]}`)) {
+		t.Fatalf("reference json.Marshal([][]any with orderedObject) = %q, %v", b, err)
 	}
 }
 
-func TestResponseJSONRejectsOrderedTypesInFallback(t *testing.T) {
-	obj := object(field("a", 1))
-	fieldVal := field("a", 1)
+func TestResponseJSONDefaultBranchOrderedObjects(t *testing.T) {
+	obj := object(field("a", 1), field("s", "x<y"))
 	cases := []struct {
 		name string
 		data any
+		want string
 	}{
-		{"slice of objects", []orderedObject{obj}},
-		{"pointer to object", &obj},
-		{"nil pointer to object", (*orderedObject)(nil)},
-		{"map of objects", map[string]orderedObject{"a": obj}},
-		{"ordered field", fieldVal},
-		{"slice of fields", []orderedField{fieldVal}},
-		{"struct with object", struct{ Obj orderedObject }{Obj: obj}},
-		{"recursive struct with object", recursiveOrderedTest{}},
+		{"slice of objects", []orderedObject{obj, object(field("a", 2))}, `[{"a":1,"s":"x\u003cy"},{"a":2}]`},
+		{"pointer to object", &obj, `{"a":1,"s":"x\u003cy"}`},
+		{"nil pointer to object", (*orderedObject)(nil), `null`},
+		{"map of objects", map[string]orderedObject{"b": obj, "a": object(field("a", 2))}, `{"a":{"a":2},"b":{"a":1,"s":"x\u003cy"}}`},
+		{"slice of any slices", [][]any{{obj}}, `[[{"a":1,"s":"x\u003cy"}]]`},
+		{"struct with object field", struct{ Obj orderedObject }{Obj: obj}, `{"Obj":{"a":1,"s":"x\u003cy"}}`},
+		{"struct with any field", struct{ Value any }{Value: obj}, `{"Value":{"a":1,"s":"x\u003cy"}}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			wantErr := "cannot encode value of type " + reflect.TypeOf(tc.data).String()
-			if _, err := appendExecutionResponse(nil, executionResponse{data: tc.data}); err == nil || err.Error() != wantErr {
-				t.Fatalf("appendExecutionResponse error = %v, want %q", err, wantErr)
+			wantBody := []byte(`{"data":` + tc.want + `}`)
+			got, err := appendExecutionResponse(nil, executionResponse{data: tc.data})
+			if err != nil {
+				t.Fatalf("appendExecutionResponse error: %v", err)
+			}
+			if !bytes.Equal(got, wantBody) {
+				t.Fatalf("output mismatch:\n got: %s\nwant: %s", got, wantBody)
 			}
 			rec := httptest.NewRecorder()
 			writeJSONResponse(rec, http.StatusOK, executionResponse{data: tc.data})
-			wantBody := []byte(`{"errors":[{"message":"failed to encode response: ` + wantErr + `"}]}`)
-			if rec.Code != http.StatusInternalServerError || rec.Header().Get("Content-Type") != "application/json" || !bytes.Equal(rec.Body.Bytes(), wantBody) {
-				t.Fatalf("fallback mismatch: status=%d content-type=%q body=%s want=%s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.Bytes(), wantBody)
+			if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), wantBody) {
+				t.Fatalf("HTTP response mismatch: status=%d body=%s want=%s", rec.Code, rec.Body.Bytes(), wantBody)
 			}
 		})
 	}
@@ -775,19 +776,6 @@ func TestResponseJSONAllowsOrderedTypesInDirectPositions(t *testing.T) {
 	want := []byte(`{"data":{"list":[{"a":1},"x"],"map":{"b":{"b":2}}}}`)
 	if !bytes.Equal(got, want) {
 		t.Fatalf("output mismatch:\n got: %s\nwant: %s", got, want)
-	}
-}
-
-func TestContainsOrderedJSONType(t *testing.T) {
-	if containsOrderedJSONType(reflect.TypeOf(recursivePlainTest{})) {
-		t.Fatal("recursivePlainTest unexpectedly contains an ordered type")
-	}
-	if !containsOrderedJSONType(reflect.TypeOf(recursiveOrderedTest{})) {
-		t.Fatal("recursiveOrderedTest did not detect an ordered type")
-	}
-	tp := reflect.TypeOf([]orderedObject{})
-	if !containsOrderedJSONType(tp) || !containsOrderedJSONType(tp) {
-		t.Fatal("slice of orderedObject was not detected")
 	}
 }
 
@@ -928,6 +916,8 @@ const (
 	fuzzTagInt
 	fuzzTagUint
 	fuzzTagOther
+	fuzzTagObjectSlice
+	fuzzTagNestedAnySlice
 )
 
 type seedEncoder struct {
@@ -960,6 +950,14 @@ func (e *seedEncoder) writeString(s string) {
 	e.buf = append(e.buf, s...)
 }
 
+func (e *seedEncoder) writeOrderedObject(o orderedObject) {
+	e.writeByte(byte(len(o.fields)))
+	for _, f := range o.fields {
+		e.writeString(f.key)
+		e.writeValue(f.value)
+	}
+}
+
 func (e *seedEncoder) writeValue(v any) {
 	switch v := v.(type) {
 	case nil:
@@ -988,10 +986,21 @@ func (e *seedEncoder) writeValue(v any) {
 		e.writeUint64(uint64(math.Float32bits(v)) << 32)
 	case orderedObject:
 		e.writeByte(fuzzTagOrderedObject)
-		e.writeByte(byte(len(v.fields)))
-		for _, f := range v.fields {
-			e.writeString(f.key)
-			e.writeValue(f.value)
+		e.writeOrderedObject(v)
+	case []orderedObject:
+		e.writeByte(fuzzTagObjectSlice)
+		e.writeByte(byte(len(v)))
+		for _, o := range v {
+			e.writeOrderedObject(o)
+		}
+	case [][]any:
+		e.writeByte(fuzzTagNestedAnySlice)
+		e.writeByte(byte(len(v)))
+		for _, inner := range v {
+			e.writeByte(byte(len(inner)))
+			for _, elem := range inner {
+				e.writeValue(elem)
+			}
 		}
 	case []any:
 		if v == nil {
@@ -1101,11 +1110,22 @@ func (r *fuzzTreeReader) readCount() int {
 	return int(r.readByte()) % 32
 }
 
+func (r *fuzzTreeReader) readOrderedObject(depth int) orderedObject {
+	n := r.readCount()
+	fields := make([]orderedField, 0, n)
+	for i := 0; i < n; i++ {
+		key := r.readString()
+		value := r.readValue(depth + 1)
+		fields = append(fields, orderedField{key: key, value: value})
+	}
+	return orderedObject{fields: fields}
+}
+
 func (r *fuzzTreeReader) readValue(depth int) any {
 	if depth > 2000 {
 		return nil
 	}
-	tag := r.readByte() % 15
+	tag := r.readByte() % 17
 	switch tag {
 	case fuzzTagNil:
 		return nil
@@ -1122,14 +1142,26 @@ func (r *fuzzTreeReader) readValue(depth int) any {
 	case fuzzTagFloat32:
 		return math.Float32frombits(uint32(r.readUint64() >> 32))
 	case fuzzTagOrderedObject:
+		return r.readOrderedObject(depth)
+	case fuzzTagObjectSlice:
 		n := r.readCount()
-		fields := make([]orderedField, 0, n)
-		for i := 0; i < n; i++ {
-			key := r.readString()
-			value := r.readValue(depth + 1)
-			fields = append(fields, orderedField{key: key, value: value})
+		out := make([]orderedObject, n)
+		for i := range out {
+			out[i] = r.readOrderedObject(depth + 1)
 		}
-		return orderedObject{fields: fields}
+		return out
+	case fuzzTagNestedAnySlice:
+		n := r.readCount()
+		out := make([][]any, n)
+		for i := range out {
+			m := r.readCount()
+			inner := make([]any, m)
+			for j := range inner {
+				inner[j] = r.readValue(depth + 1)
+			}
+			out[i] = inner
+		}
+		return out
 	case fuzzTagList:
 		n := r.readCount()
 		items := make([]any, 0, n)
@@ -1210,6 +1242,28 @@ func equalSeedTree(a, b any) bool {
 		}
 		for i := range a {
 			if !equalSeedTree(a[i], bb[i]) {
+				return false
+			}
+		}
+		return true
+	case []orderedObject:
+		bb, ok := b.([]orderedObject)
+		if !ok || (a == nil) != (bb == nil) || len(a) != len(bb) {
+			return false
+		}
+		for i := range a {
+			if !equalSeedTree(a[i], bb[i]) {
+				return false
+			}
+		}
+		return true
+	case [][]any:
+		bb, ok := b.([][]any)
+		if !ok || (a == nil) != (bb == nil) || len(a) != len(bb) {
+			return false
+		}
+		for i := range a {
+			if (a[i] == nil) != (bb[i] == nil) || !equalSeedTree(any(a[i]), any(bb[i])) {
 				return false
 			}
 		}
