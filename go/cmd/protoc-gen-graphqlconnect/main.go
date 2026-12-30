@@ -1,5 +1,6 @@
 // protoc-gen-graphqlconnect generates Go code that embeds the GraphQL subgraph
-// definitions of annotated proto services.
+// definitions of annotated proto services and writes each subgraph's source
+// schema SDL to a file next to that code.
 package main
 
 import (
