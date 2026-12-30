@@ -18,7 +18,8 @@ type Option interface {
 }
 
 type options struct {
-	scalars []scalarOption
+	scalars         []scalarOption
+	queryCacheSizes []int
 }
 
 type scalarOption struct {
@@ -42,6 +43,16 @@ func (f optionFunc) apply(o *options) { f(o) }
 func WithScalar(name string, codec ScalarCodec) Option {
 	return optionFunc(func(o *options) {
 		o.scalars = append(o.scalars, scalarOption{name: name, codec: codec})
+	})
+}
+
+// WithQueryCacheSize sets the maximum total length in bytes of the query
+// strings cached by one handler. A size of 0 disables the cache. A negative
+// size is an error when the handler is built. Passing the option more than
+// once is an error.
+func WithQueryCacheSize(bytes int) Option {
+	return optionFunc(func(o *options) {
+		o.queryCacheSizes = append(o.queryCacheSizes, bytes)
 	})
 }
 
