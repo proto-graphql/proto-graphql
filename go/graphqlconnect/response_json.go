@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"reflect"
 	"slices"
 	"strconv"
 	"sync"
@@ -98,15 +97,15 @@ func appendJSONValue(dst []byte, v any) ([]byte, error) {
 }
 
 func appendJSONFallback(dst []byte, v any) ([]byte, error) {
-	t := reflect.TypeOf(v)
-	if containsOrderedJSONType(t) {
-		return dst, fmt.Errorf("cannot encode value of type %s", t)
-	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		return dst, err
 	}
 	return append(dst, b...), nil
+}
+
+func (o orderedObject) MarshalJSON() ([]byte, error) {
+	return appendJSONValue(nil, o)
 }
 
 func appendJSONOrderedObject(dst []byte, o orderedObject) ([]byte, error) {
@@ -369,49 +368,4 @@ func appendJSONGraphQLError(dst []byte, e *graphQLError) ([]byte, error) {
 		}
 	}
 	return append(dst, '}'), nil
-}
-
-var (
-	orderedObjectType = reflect.TypeOf(orderedObject{})
-	orderedFieldType  = reflect.TypeOf(orderedField{})
-	orderedTypeCache  sync.Map // reflect.Type -> bool
-)
-
-func containsOrderedJSONType(t reflect.Type) bool {
-	if t == nil {
-		return false
-	}
-	if cached, ok := orderedTypeCache.Load(t); ok {
-		return cached.(bool)
-	}
-	result := typeContainsOrderedJSONType(t, map[reflect.Type]bool{})
-	orderedTypeCache.Store(t, result)
-	return result
-}
-
-func typeContainsOrderedJSONType(t reflect.Type, visiting map[reflect.Type]bool) bool {
-	if t == nil {
-		return false
-	}
-	if t == orderedObjectType || t == orderedFieldType {
-		return true
-	}
-	if visiting[t] {
-		return false
-	}
-	visiting[t] = true
-	defer delete(visiting, t)
-	switch t.Kind() {
-	case reflect.Pointer, reflect.Slice, reflect.Array:
-		return typeContainsOrderedJSONType(t.Elem(), visiting)
-	case reflect.Map:
-		return typeContainsOrderedJSONType(t.Key(), visiting) || typeContainsOrderedJSONType(t.Elem(), visiting)
-	case reflect.Struct:
-		for i := 0; i < t.NumField(); i++ {
-			if typeContainsOrderedJSONType(t.Field(i).Type, visiting) {
-				return true
-			}
-		}
-	}
-	return false
 }
