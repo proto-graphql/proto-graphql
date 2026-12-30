@@ -1,0 +1,30 @@
+schema:
+  - schema.graphqls
+
+exec:
+  filename: generated.go
+  package: batchgraph
+
+federation:
+  filename: federation.go
+  package: batchgraph
+  version: 2
+  options:
+    entity_resolver_multi: true
+
+model:
+  filename: model/models_gen.go
+  package: model
+
+resolver:
+  layout: follow-schema
+  dir: .
+  package: batchgraph
+  filename_template: "{name}.resolvers.go"
+
+struct_tag: json
+
+models:
+  Review:
+    model:
+      - github.com/proto-graphql/proto-graphql/go/benchmarks/gql/batch/model.Review

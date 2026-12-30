@@ -1,0 +1,11 @@
+version: v2
+plugins:
+  - local: ["go", "run", "-C", "go", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]
+    out: go/benchmarks/gen
+    opt: paths=source_relative
+  - local: ["go", "run", "-C", "go", "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@v2.2.0"]
+    out: go/benchmarks/gen
+    opt: paths=source_relative
+  - local: ["go", "run", "-C", "go", "./cmd/protoc-gen-graphqlconnect"]
+    out: go/benchmarks/gen
+    opt: paths=source_relative,federation=apollo2
