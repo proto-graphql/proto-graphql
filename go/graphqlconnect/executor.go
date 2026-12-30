@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/vektah/gqlparser/v2/ast"
@@ -27,6 +28,8 @@ type executor struct {
 	vars       map[string]any
 	httpReq    *http.Request
 	rootLookup <-chan rootLookupOutcome
+	rpcCache   *rpcSelectionCache
+	cache      rpcSelectionCache
 }
 
 type panicWithStack struct {
@@ -94,6 +97,9 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 	if op.Operation != ast.Query && op.Operation != ast.Mutation {
 		return nil, []*graphQLError{{Message: fmt.Sprintf("operation type %s is not supported", op.Operation)}}
 	}
+	if ex.rpcCache == nil {
+		ex.rpcCache = &ex.cache
+	}
 	rootType := "Query"
 	obj := objectValue{typeName: rootType}
 	isMutation := op.Operation == ast.Mutation
@@ -143,14 +149,18 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 	slots := make([]slot, len(cfs))
 	for i := range cfs {
 		i := i
+		concurrent := false
+		if len(cfs) > 1 {
+			concurrent = ex.rootFieldCallsRPC(cfs[i])
+		}
 		tasks = append(tasks, task{
-			concurrent: ex.rootFieldCallsRPC(cfs[i]),
+			concurrent: concurrent,
 			run: func() {
 				var lookupCh <-chan rootLookupOutcome
 				if i < len(lookupChans) {
 					lookupCh = lookupChans[i]
 				}
-				sub := &executor{c: ex.c, doc: ex.doc, vars: ex.vars, httpReq: ex.httpReq, rootLookup: lookupCh}
+				sub := &executor{c: ex.c, doc: ex.doc, vars: ex.vars, httpReq: ex.httpReq, rootLookup: lookupCh, rpcCache: ex.rpcCache}
 				defer func() {
 					if r := recover(); r != nil {
 						slots[i].panicked = true
@@ -890,15 +900,47 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 		panicStack  []byte
 	}
 	gresults := make([]groupResult, len(groups))
-	childTasks := make([]task, 0, len(groups))
+	childGroupCount := 0
+	for gi := range groups {
+		if !groups[gi].skipped {
+			childGroupCount++
+		}
+	}
+	hasChildInstances := func(gi int) bool {
+		g := groups[gi]
+		out := &outcomes[gi]
+		for pi, pidx := range g.members {
+			s := &out.slots[pi]
+			if s.done || immediateFatal[pidx] || instances[pidx].isPruned() {
+				continue
+			}
+			if s.single != nil {
+				return true
+			}
+			if s.isList {
+				for j := range s.elements {
+					e := &s.elements[j]
+					if !e.done && e.single != nil {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	childTasks := make([]task, 0, childGroupCount)
 	for gi := range groups {
 		g := groups[gi]
 		if g.skipped {
 			continue
 		}
 		gi := gi
+		concurrent := false
+		if childGroupCount > 1 && hasChildInstances(gi) {
+			concurrent = ex.selectionCallsRPC(outcomes[gi].tr, g.cf.selection)
+		}
 		childTasks = append(childTasks, task{
-			concurrent: ex.selectionCallsRPC(outcomes[gi].tr, g.cf.selection),
+			concurrent: concurrent,
 			run: func() {
 				g := groups[gi]
 				out := &outcomes[gi]
@@ -1051,7 +1093,10 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 }
 
 func (ex *executor) fieldCallsRPC(typeName string, cf *collectedField) bool {
-	name := cf.field.Name
+	return ex.fieldNameCallsRPC(typeName, cf.field.Name)
+}
+
+func (ex *executor) fieldNameCallsRPC(typeName, name string) bool {
 	if name == "__typename" {
 		return false
 	}
@@ -1093,18 +1138,14 @@ func (ex *executor) rootFieldCallsRPC(cf *collectedField) bool {
 
 func (ex *executor) entitiesCallsRPC(astField *ast.Field, selection ast.SelectionSet) bool {
 	astArg := astField.Arguments.ForName("representations")
-	if astArg == nil || astArg.Value == nil {
+	if astArg == nil {
 		return false
 	}
-	value := astArg.Value
-	if value.Kind == ast.Variable {
-		val, ok := ex.vars[value.Raw]
-		if !ok || val == nil {
-			return false
-		}
-		return ex.entitiesValueCallsRPC(val, selection)
+	val, present, err := ex.evalValue(astArg.Value)
+	if err != nil || !present || val == nil {
+		return false
 	}
-	return ex.entitiesASTCallsRPC(value, selection)
+	return ex.entitiesValueCallsRPC(val, selection)
 }
 
 func (ex *executor) entitiesValueCallsRPC(val any, selection ast.SelectionSet) bool {
@@ -1128,52 +1169,41 @@ func (ex *executor) entitiesValueCallsRPC(val any, selection ast.SelectionSet) b
 	return false
 }
 
-func (ex *executor) entitiesASTCallsRPC(value *ast.Value, selection ast.SelectionSet) bool {
-	switch value.Kind {
-	case ast.ListValue:
-		for _, child := range value.Children {
-			if ex.entitiesASTCallsRPC(child.Value, selection) {
-				return true
-			}
-		}
-	case ast.ObjectValue:
-		for _, child := range value.Children {
-			if child.Name != "__typename" {
-				continue
-			}
-			typeName, ok := ex.astStringValue(child.Value)
-			if ok && ex.entityTypeCallsRPC(typeName, selection) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func (ex *executor) astStringValue(value *ast.Value) (string, bool) {
-	if value == nil {
-		return "", false
-	}
-	switch value.Kind {
-	case ast.StringValue, ast.BlockValue, ast.EnumValue:
-		return value.Raw, true
-	case ast.Variable:
-		val, ok := ex.vars[value.Raw]
-		if !ok {
-			return "", false
-		}
-		s, ok := val.(string)
-		return s, ok
-	}
-	return "", false
-}
-
 func (ex *executor) entityTypeCallsRPC(typeName string, selection ast.SelectionSet) bool {
 	obj := ex.c.entityByName[typeName]
 	if obj == nil {
 		return false
 	}
 	return obj.EntityResolver != nil || ex.objectSelectionCallsRPC(typeName, selection)
+}
+
+type rpcSelectionKey struct {
+	typeName string
+	first    *ast.Selection
+}
+
+type rpcSelectionCache struct {
+	mu        sync.Mutex
+	results   map[rpcSelectionKey]bool
+	fragments map[string]*ast.FragmentDefinition
+}
+
+func (ex *executor) lookupFragment(name string) *ast.FragmentDefinition {
+	cache := ex.rpcCache
+	cache.mu.Lock()
+	frag, ok := cache.fragments[name]
+	cache.mu.Unlock()
+	if ok {
+		return frag
+	}
+	frag = ex.doc.Fragments.ForName(name)
+	cache.mu.Lock()
+	if cache.fragments == nil {
+		cache.fragments = map[string]*ast.FragmentDefinition{}
+	}
+	cache.fragments[name] = frag
+	cache.mu.Unlock()
+	return frag
 }
 
 func (ex *executor) selectionCallsRPC(tr ir.TypeRef, selection ast.SelectionSet) bool {
@@ -1198,27 +1228,94 @@ func (ex *executor) selectionCallsRPC(tr ir.TypeRef, selection ast.SelectionSet)
 }
 
 func (ex *executor) objectSelectionCallsRPC(typeName string, selection ast.SelectionSet) bool {
+	if len(selection) == 0 {
+		return false
+	}
 	obj := ex.c.objects[typeName]
 	if obj == nil {
 		return false
 	}
-	cfs, err := ex.collectFields(typeName, selection)
-	if err != nil {
-		return false
+	key := rpcSelectionKey{typeName: typeName, first: &selection[0]}
+	cache := ex.rpcCache
+	cache.mu.Lock()
+	if result, ok := cache.results[key]; ok {
+		cache.mu.Unlock()
+		return result
 	}
-	for _, cf := range cfs {
-		if ex.fieldCallsRPC(typeName, cf) {
-			return true
-		}
-		if len(cf.selection) == 0 {
-			continue
-		}
-		f := objectFieldIR(obj, cf.field.Name)
-		if f == nil {
-			continue
-		}
-		if ex.selectionCallsRPC(f.Type, cf.selection) {
-			return true
+	cache.mu.Unlock()
+	result := ex.computeObjectSelectionCallsRPC(obj, typeName, selection)
+	cache.mu.Lock()
+	if cache.results == nil {
+		cache.results = map[rpcSelectionKey]bool{}
+	}
+	cache.results[key] = result
+	cache.mu.Unlock()
+	return result
+}
+
+func (ex *executor) computeObjectSelectionCallsRPC(obj *ir.Object, typeName string, selection ast.SelectionSet) bool {
+	for _, sel := range selection {
+		switch s := sel.(type) {
+		case *ast.Field:
+			include, err := ex.shouldInclude(s.Directives)
+			if err != nil {
+				return false
+			}
+			if !include {
+				continue
+			}
+			if ex.fieldNameCallsRPC(typeName, s.Name) {
+				return true
+			}
+			if len(s.SelectionSet) == 0 {
+				continue
+			}
+			f := objectFieldIR(obj, s.Name)
+			if f == nil {
+				continue
+			}
+			if ex.selectionCallsRPC(f.Type, s.SelectionSet) {
+				return true
+			}
+		case *ast.FragmentSpread:
+			include, err := ex.shouldInclude(s.Directives)
+			if err != nil {
+				return false
+			}
+			if !include {
+				continue
+			}
+			frag := ex.lookupFragment(s.Name)
+			if frag == nil {
+				return false
+			}
+			include, err = ex.shouldInclude(frag.Directives)
+			if err != nil {
+				return false
+			}
+			if !include {
+				continue
+			}
+			if !ex.typeConditionMatches(frag.TypeCondition, typeName) {
+				continue
+			}
+			if ex.objectSelectionCallsRPC(typeName, frag.SelectionSet) {
+				return true
+			}
+		case *ast.InlineFragment:
+			include, err := ex.shouldInclude(s.Directives)
+			if err != nil {
+				return false
+			}
+			if !include {
+				continue
+			}
+			if s.TypeCondition != "" && !ex.typeConditionMatches(s.TypeCondition, typeName) {
+				continue
+			}
+			if ex.objectSelectionCallsRPC(typeName, s.SelectionSet) {
+				return true
+			}
 		}
 	}
 	return false
