@@ -1205,6 +1205,7 @@ when any check fails. Checks include:
 
 - `server` or `sg` is nil; the generated definition cannot be decoded or has an
   unsupported version; IR contains malformed entries.
+- When the dialect is `federation=graphql`, the subgraph has no `Query` fields.
 - A procedure referenced by a field or batch field is not registered on the
   connect server, its `Spec.Schema` is not a
   `protoreflect.MethodDescriptor`, it is not unary, or its descriptors do not
