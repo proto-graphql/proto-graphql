@@ -81,7 +81,16 @@ func normalizeForComparison(src []byte) []byte {
 	return normalizeReferenceJSON(src, referenceEscapesInvalidUTF8)
 }
 
-func (o orderedObject) MarshalJSON() ([]byte, error) {
+type refField struct {
+	key   string
+	value any
+}
+
+type refObject struct {
+	fields []refField
+}
+
+func (o refObject) MarshalJSON() ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteByte('{')
 	for i, f := range o.fields {
@@ -104,7 +113,12 @@ func (o orderedObject) MarshalJSON() ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-func (r executionResponse) MarshalJSON() ([]byte, error) {
+type refResponse struct {
+	data   any
+	errors []*graphQLError
+}
+
+func (r refResponse) MarshalJSON() ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteString(`{"data":`)
 	data, err := json.Marshal(r.data)
@@ -122,6 +136,41 @@ func (r executionResponse) MarshalJSON() ([]byte, error) {
 	}
 	b.WriteByte('}')
 	return b.Bytes(), nil
+}
+
+func toReferenceTree(v any) any {
+	switch v := v.(type) {
+	case orderedObject:
+		fields := make([]refField, len(v.fields))
+		for i, f := range v.fields {
+			fields[i] = refField{key: f.key, value: toReferenceTree(f.value)}
+		}
+		return refObject{fields: fields}
+	case []any:
+		if v == nil {
+			return []any(nil)
+		}
+		out := make([]any, len(v))
+		for i, elem := range v {
+			out[i] = toReferenceTree(elem)
+		}
+		return out
+	case map[string]any:
+		if v == nil {
+			return map[string]any(nil)
+		}
+		out := make(map[string]any, len(v))
+		for k, elem := range v {
+			out[k] = toReferenceTree(elem)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func toReferenceResponse(r executionResponse) refResponse {
+	return refResponse{data: toReferenceTree(r.data), errors: r.errors}
 }
 
 func referenceWriteJSONResponse(w http.ResponseWriter, status int, payload any) {
@@ -318,7 +367,8 @@ func assertFallbackEnvelope(t *testing.T, name string, body []byte) {
 func compareEncoding(t *testing.T, name string, resp executionResponse) {
 	t.Helper()
 	got, gotErr := appendExecutionResponse(nil, resp)
-	want, wantErr := json.Marshal(resp)
+	ref := toReferenceResponse(resp)
+	want, wantErr := json.Marshal(ref)
 	if (gotErr == nil) != (wantErr == nil) {
 		t.Fatalf("%s: error presence mismatch: new=%v reference=%v", name, gotErr, wantErr)
 	}
@@ -329,7 +379,7 @@ func compareEncoding(t *testing.T, name string, resp executionResponse) {
 	recNew := httptest.NewRecorder()
 	writeJSONResponse(recNew, http.StatusOK, resp)
 	recRef := httptest.NewRecorder()
-	referenceWriteJSONResponse(recRef, http.StatusOK, resp)
+	referenceWriteJSONResponse(recRef, http.StatusOK, ref)
 	if recNew.Code != recRef.Code {
 		t.Fatalf("%s: status mismatch: new=%d ref=%d", name, recNew.Code, recRef.Code)
 	}
@@ -387,6 +437,46 @@ func TestResponseJSONMatchesReference(t *testing.T) {
 			name: "nested invalid number error chain",
 			resp: executionResponse{
 				data: object(field("outer", []any{object(field("inner", json.Number("bad")))})),
+			},
+		},
+		{
+			name: "error message escapes and invalid utf8",
+			resp: executionResponse{
+				data: nil,
+				errors: []*graphQLError{{
+					Message:    "quote\" backslash\\ ctrl\x00\x1f\b\f\n\r\t html<>& line\u2028\u2029 bad\xff\xed\xa0\x80",
+					Path:       []any{"field", 0, "item", 42},
+					Extensions: map[string]any{"z": "last", "code": "BAD", "a": []any{"x", json.Number("2"), true, nil}},
+				}},
+			},
+		},
+		{
+			name: "error omits empty path and extensions",
+			resp: executionResponse{
+				data:   object(field("ok", true)),
+				errors: []*graphQLError{{Message: "plain", Path: []any{}, Extensions: map[string]any{}}},
+			},
+		},
+		{
+			name: "multiple errors with mixed shapes",
+			resp: executionResponse{
+				data: nil,
+				errors: []*graphQLError{
+					{Message: "first"},
+					{Message: "second", Path: []any{"a", 0}},
+					{Message: "third", Extensions: map[string]any{"code": "X"}},
+					{Message: "fourth", Path: []any{"b", 1, "c"}, Extensions: map[string]any{"code": "Y", "detail": "z"}},
+				},
+			},
+		},
+		{
+			name: "error path fallback element",
+			resp: executionResponse{
+				errors: []*graphQLError{{
+					Message:    "fallback path",
+					Path:       []any{"a", 1, testFuzzOther{S: "v\xff", N: 2}},
+					Extensions: map[string]any{"code": "C"},
+				}},
 			},
 		},
 	}
@@ -541,13 +631,181 @@ func TestResponseJSONFallbackIncludesMarshalError(t *testing.T) {
 }
 
 func TestResponseJSONErrorResponseMatchesReference(t *testing.T) {
-	payload := errorResponse{Errors: []*graphQLError{{Message: "invalid <query> \u2028\xff"}}}
-	recNew := httptest.NewRecorder()
-	writeJSONResponse(recNew, http.StatusUnsupportedMediaType, payload)
-	recRef := httptest.NewRecorder()
-	referenceWriteJSONResponse(recRef, http.StatusUnsupportedMediaType, payload)
-	if recNew.Code != recRef.Code || !reflect.DeepEqual(recNew.Header(), recRef.Header()) || !bytes.Equal(recNew.Body.Bytes(), recRef.Body.Bytes()) {
-		t.Fatalf("error response mismatch: new=(%d %v %q) ref=(%d %v %q)", recNew.Code, recNew.Header(), recNew.Body.Bytes(), recRef.Code, recRef.Header(), recRef.Body.Bytes())
+	cases := []struct {
+		name    string
+		payload errorResponse
+	}{
+		{
+			name:    "single escaped message",
+			payload: errorResponse{Errors: []*graphQLError{{Message: "invalid <query> \u2028\xff"}}},
+		},
+		{
+			name: "multiple mixed errors",
+			payload: errorResponse{Errors: []*graphQLError{
+				{Message: "first", Path: []any{"a", 0}, Extensions: map[string]any{"code": "BAD"}},
+				{Message: "second\xff<"},
+				{Message: "", Path: []any{}, Extensions: map[string]any{}},
+			}},
+		},
+		{
+			name:    "nil errors",
+			payload: errorResponse{Errors: nil},
+		},
+		{
+			name:    "empty errors",
+			payload: errorResponse{Errors: []*graphQLError{}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recNew := httptest.NewRecorder()
+			writeJSONResponse(recNew, http.StatusUnsupportedMediaType, tc.payload)
+			recRef := httptest.NewRecorder()
+			referenceWriteJSONResponse(recRef, http.StatusUnsupportedMediaType, tc.payload)
+			if recNew.Code != recRef.Code || !reflect.DeepEqual(recNew.Header(), recRef.Header()) {
+				t.Fatalf("error response mismatch: new=(%d %v) ref=(%d %v)", recNew.Code, recNew.Header(), recRef.Code, recRef.Header())
+			}
+			if !bytes.Equal(normalizeForComparison(recNew.Body.Bytes()), normalizeForComparison(recRef.Body.Bytes())) {
+				t.Fatalf("error response body mismatch:\nnew: %s\nref: %s", recNew.Body.Bytes(), recRef.Body.Bytes())
+			}
+		})
+	}
+}
+
+func TestResponseJSONErrorInvalidUTF8ExpectedBytes(t *testing.T) {
+	const r = "\ufffd"
+	resp := executionResponse{
+		data: nil,
+		errors: []*graphQLError{{
+			Message:    "bad\xff<",
+			Path:       []any{"p", 2},
+			Extensions: map[string]any{"code": "X\xff"},
+		}},
+	}
+	got, err := appendExecutionResponse(nil, resp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []byte(`{"data":null,"errors":[{"message":"bad` + r + `\u003c","path":["p",2],"extensions":{"code":"X` + r + `"}}]}`)
+	if !bytes.Equal(got, want) {
+		t.Fatalf("execution response mismatch:\n got: %s\nwant: %s", got, want)
+	}
+	errResp := errorResponse{Errors: []*graphQLError{{
+		Message:    "bad\xff<",
+		Path:       []any{"p", 2},
+		Extensions: map[string]any{"code": "X\xff"},
+	}}}
+	gotErrBody, err := appendErrorResponse(nil, errResp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantErrBody := []byte(`{"errors":[{"message":"bad` + r + `\u003c","path":["p",2],"extensions":{"code":"X` + r + `"}}]}`)
+	if !bytes.Equal(gotErrBody, wantErrBody) {
+		t.Fatalf("error response mismatch:\n got: %s\nwant: %s", gotErrBody, wantErrBody)
+	}
+	rec := httptest.NewRecorder()
+	writeJSONResponse(rec, http.StatusBadRequest, errResp)
+	if rec.Code != http.StatusBadRequest || rec.Header().Get("Content-Type") != "application/json" || !bytes.Equal(rec.Body.Bytes(), wantErrBody) {
+		t.Fatalf("HTTP error response mismatch: status=%d content-type=%q body=%s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.Bytes())
+	}
+}
+
+type recursiveOrderedTest struct {
+	Next *recursiveOrderedTest
+	Obj  orderedObject
+}
+
+type recursivePlainTest struct {
+	Next *recursivePlainTest
+}
+
+func TestProductionTypesDoNotImplementJSONMarshaler(t *testing.T) {
+	for _, v := range []any{orderedObject{}, &orderedObject{}, orderedField{}, &orderedField{}, executionResponse{}, &executionResponse{}} {
+		if _, ok := v.(json.Marshaler); ok {
+			t.Fatalf("%T implements json.Marshaler", v)
+		}
+	}
+	b, err := json.Marshal([]orderedObject{object(field("a", 1))})
+	if err != nil || !bytes.Equal(b, []byte("[{}]")) {
+		t.Fatalf("json.Marshal([]orderedObject) = %q, %v; want [{}]", b, err)
+	}
+}
+
+func TestResponseJSONRejectsOrderedTypesInFallback(t *testing.T) {
+	obj := object(field("a", 1))
+	fieldVal := field("a", 1)
+	cases := []struct {
+		name string
+		data any
+	}{
+		{"slice of objects", []orderedObject{obj}},
+		{"pointer to object", &obj},
+		{"nil pointer to object", (*orderedObject)(nil)},
+		{"map of objects", map[string]orderedObject{"a": obj}},
+		{"ordered field", fieldVal},
+		{"slice of fields", []orderedField{fieldVal}},
+		{"struct with object", struct{ Obj orderedObject }{Obj: obj}},
+		{"recursive struct with object", recursiveOrderedTest{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wantErr := "cannot encode value of type " + reflect.TypeOf(tc.data).String()
+			if _, err := appendExecutionResponse(nil, executionResponse{data: tc.data}); err == nil || err.Error() != wantErr {
+				t.Fatalf("appendExecutionResponse error = %v, want %q", err, wantErr)
+			}
+			rec := httptest.NewRecorder()
+			writeJSONResponse(rec, http.StatusOK, executionResponse{data: tc.data})
+			wantBody := []byte(`{"errors":[{"message":"failed to encode response: ` + wantErr + `"}]}`)
+			if rec.Code != http.StatusInternalServerError || rec.Header().Get("Content-Type") != "application/json" || !bytes.Equal(rec.Body.Bytes(), wantBody) {
+				t.Fatalf("fallback mismatch: status=%d content-type=%q body=%s want=%s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.Bytes(), wantBody)
+			}
+		})
+	}
+}
+
+func TestResponseJSONAllowsOrderedTypesInDirectPositions(t *testing.T) {
+	data := object(
+		field("list", []any{object(field("a", 1)), "x"}),
+		field("map", map[string]any{"b": object(field("b", 2))}),
+	)
+	got, err := appendExecutionResponse(nil, executionResponse{data: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []byte(`{"data":{"list":[{"a":1},"x"],"map":{"b":{"b":2}}}}`)
+	if !bytes.Equal(got, want) {
+		t.Fatalf("output mismatch:\n got: %s\nwant: %s", got, want)
+	}
+}
+
+func TestContainsOrderedJSONType(t *testing.T) {
+	if containsOrderedJSONType(reflect.TypeOf(recursivePlainTest{})) {
+		t.Fatal("recursivePlainTest unexpectedly contains an ordered type")
+	}
+	if !containsOrderedJSONType(reflect.TypeOf(recursiveOrderedTest{})) {
+		t.Fatal("recursiveOrderedTest did not detect an ordered type")
+	}
+	tp := reflect.TypeOf([]orderedObject{})
+	if !containsOrderedJSONType(tp) || !containsOrderedJSONType(tp) {
+		t.Fatal("slice of orderedObject was not detected")
+	}
+}
+
+func TestResponseJSONDeepNesting(t *testing.T) {
+	const depth = 10001
+	data := nestedObject(depth, 1)
+	got, err := appendExecutionResponse(nil, executionResponse{data: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []byte(`{"data":` + strings.Repeat(`{"a":`, depth) + `1` + strings.Repeat(`}`, depth) + `}`)
+	if !bytes.Equal(got, want) {
+		t.Fatalf("depth %d output mismatch: got %d bytes, want %d bytes", depth, len(got), len(want))
+	}
+	rec := httptest.NewRecorder()
+	writeJSONResponse(rec, http.StatusOK, executionResponse{data: data})
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), want) {
+		t.Fatalf("HTTP depth %d response mismatch: status=%d body=%d bytes", depth, rec.Code, rec.Body.Len())
 	}
 }
 
@@ -560,11 +818,11 @@ func largeResponse(size int) executionResponse {
 func TestResponseJSONBufferReuse(t *testing.T) {
 	large := largeResponse(100_000)
 	small := executionResponse{data: object(field("id", "small"), field("n", json.Number("1")))}
-	wantLarge, err := json.Marshal(large)
+	wantLarge, err := json.Marshal(toReferenceResponse(large))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantSmall, err := json.Marshal(small)
+	wantSmall, err := json.Marshal(toReferenceResponse(small))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -588,7 +846,7 @@ func TestResponseJSONBufferReuseAfterEncodeFailure(t *testing.T) {
 		field("bad", json.Number("not-a-number")),
 	)}
 	small := executionResponse{data: object(field("id", "ok"), field("items", []any{"a", "b"}))}
-	wantSmall, err := json.Marshal(small)
+	wantSmall, err := json.Marshal(toReferenceResponse(small))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -616,7 +874,7 @@ func TestResponseJSONBufferReuseConcurrent(t *testing.T) {
 	}
 	wants := make([][]byte, len(payloads))
 	for i, p := range payloads {
-		b, err := json.Marshal(p)
+		b, err := json.Marshal(toReferenceResponse(p))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -686,13 +944,18 @@ func (e *seedEncoder) writeUint64(v uint64) {
 	}
 }
 
+func (e *seedEncoder) writeUint32(v uint32) {
+	for i := 3; i >= 0; i-- {
+		e.writeByte(byte(v >> (8 * i)))
+	}
+}
+
 func (e *seedEncoder) writeString(s string) {
 	if len(s) < 0xff {
 		e.writeByte(byte(len(s)))
 	} else {
 		e.writeByte(0xff)
-		e.writeByte(byte(len(s) >> 8))
-		e.writeByte(byte(len(s)))
+		e.writeUint32(uint32(len(s)))
 	}
 	e.buf = append(e.buf, s...)
 }
@@ -722,7 +985,7 @@ func (e *seedEncoder) writeValue(v any) {
 		e.writeUint64(math.Float64bits(v))
 	case float32:
 		e.writeByte(fuzzTagFloat32)
-		e.writeUint64(uint64(math.Float32bits(v)))
+		e.writeUint64(uint64(math.Float32bits(v)) << 32)
 	case orderedObject:
 		e.writeByte(fuzzTagOrderedObject)
 		e.writeByte(byte(len(v.fields)))
@@ -809,10 +1072,18 @@ func (r *fuzzTreeReader) readUint64() uint64 {
 	return v
 }
 
+func (r *fuzzTreeReader) readUint32() uint32 {
+	var v uint32
+	for i := 0; i < 4; i++ {
+		v = v<<8 | uint32(r.readByte())
+	}
+	return v
+}
+
 func (r *fuzzTreeReader) readString() string {
 	n := int(r.readByte())
 	if n == 0xff {
-		n = int(r.readByte())<<8 | int(r.readByte())
+		n = int(r.readUint32())
 	}
 	rem := len(r.data) - r.pos
 	if n > rem {
@@ -890,6 +1161,128 @@ func (r *fuzzTreeReader) readValue(depth int) any {
 	return nil
 }
 
+func equalSeedTree(a, b any) bool {
+	switch a := a.(type) {
+	case nil:
+		return b == nil
+	case bool:
+		bb, ok := b.(bool)
+		return ok && a == bb
+	case string:
+		bb, ok := b.(string)
+		return ok && a == bb
+	case json.Number:
+		bb, ok := b.(json.Number)
+		return ok && a == bb
+	case int:
+		bb, ok := b.(int)
+		return ok && a == bb
+	case int64:
+		bb, ok := b.(int64)
+		return ok && a == bb
+	case uint:
+		bb, ok := b.(uint)
+		return ok && a == bb
+	case float64:
+		bb, ok := b.(float64)
+		return ok && math.Float64bits(a) == math.Float64bits(bb)
+	case float32:
+		bb, ok := b.(float32)
+		return ok && math.Float32bits(a) == math.Float32bits(bb)
+	case testFuzzOther:
+		bb, ok := b.(testFuzzOther)
+		return ok && a == bb
+	case orderedObject:
+		bb, ok := b.(orderedObject)
+		if !ok || len(a.fields) != len(bb.fields) {
+			return false
+		}
+		for i := range a.fields {
+			if a.fields[i].key != bb.fields[i].key || !equalSeedTree(a.fields[i].value, bb.fields[i].value) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		bb, ok := b.([]any)
+		if !ok || (a == nil) != (bb == nil) || len(a) != len(bb) {
+			return false
+		}
+		for i := range a {
+			if !equalSeedTree(a[i], bb[i]) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		bb, ok := b.(map[string]any)
+		if !ok || (a == nil) != (bb == nil) || len(a) != len(bb) {
+			return false
+		}
+		for k, av := range a {
+			bv, ok := bb[k]
+			if !ok || !equalSeedTree(av, bv) {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+func TestFuzzSeedRoundTrip(t *testing.T) {
+	encoded := 0
+	for _, tc := range handcraftedDataCases() {
+		seed, ok := safeEncodeFuzzSeed(tc.data)
+		if !ok {
+			continue
+		}
+		encoded++
+		r := &fuzzTreeReader{data: seed}
+		got := r.readValue(0)
+		if r.pos != len(seed) {
+			t.Fatalf("%s: seed reader consumed %d of %d bytes", tc.name, r.pos, len(seed))
+		}
+		if !equalSeedTree(tc.data, got) {
+			t.Fatalf("%s: seed round trip mismatch:\n got: %#v\nwant: %#v", tc.name, got, tc.data)
+		}
+	}
+	if encoded == 0 {
+		t.Fatal("no encodable seed cases")
+	}
+}
+
+func fuzzErrors(data []byte) []*graphQLError {
+	if len(data) == 0 {
+		return []*graphQLError{{Message: ""}}
+	}
+	first := &graphQLError{Message: string(data)}
+	switch data[0] % 4 {
+	case 0:
+	case 1:
+		first.Path = []any{"field", 0, "child", 2}
+	case 2:
+		first.Path = []any{string(data), int(data[0])}
+		first.Extensions = map[string]any{"code": "BAD", "raw": string(data)}
+	case 3:
+		first.Path = []any{}
+		first.Extensions = map[string]any{"code": string(data), "n": json.Number(string(data[1:]))}
+	}
+	errs := []*graphQLError{first}
+	if len(data) > 1 {
+		errs = append(errs, &graphQLError{
+			Message:    string(data[1:]),
+			Path:       []any{int(data[1]), "x"},
+			Extensions: map[string]any{"z": string(data[:1]), "a": string(data)},
+		})
+	}
+	if len(data) > 2 && data[2]%2 == 0 {
+		errs = append(errs, &graphQLError{Message: "third", Extensions: map[string]any{}})
+	}
+	return errs
+}
+
 func FuzzExecutionResponseJSON(f *testing.F) {
 	for _, tc := range handcraftedDataCases() {
 		seed, ok := safeEncodeFuzzSeed(tc.data)
@@ -904,23 +1297,26 @@ func FuzzExecutionResponseJSON(f *testing.F) {
 		tree := r.readValue(0)
 		var errs []*graphQLError
 		if withErrors {
-			errs = []*graphQLError{{
-				Message:    string(data),
-				Path:       []any{"a", 1},
-				Extensions: map[string]any{"raw": string(data)},
-			}}
+			errs = fuzzErrors(data)
 		}
 		resp := executionResponse{data: tree, errors: errs}
 		got, gotErr := appendExecutionResponse(nil, resp)
-		want, wantErr := json.Marshal(resp)
+		want, wantErr := json.Marshal(toReferenceResponse(resp))
 		if (gotErr == nil) != (wantErr == nil) {
 			t.Fatalf("error presence mismatch: new=%v reference=%v (data=%x, withErrors=%v)", gotErr, wantErr, data, withErrors)
 		}
-		if gotErr != nil {
-			return
-		}
-		if !bytes.Equal(normalizeForComparison(got), normalizeForComparison(want)) {
+		if gotErr == nil && !bytes.Equal(normalizeForComparison(got), normalizeForComparison(want)) {
 			t.Fatalf("JSON mismatch:\nnew: %s\nref: %s\ndata=%x withErrors=%v", got, want, data, withErrors)
+		}
+		if withErrors {
+			gotBody, gotErr := appendErrorResponse(nil, errorResponse{Errors: errs})
+			wantBody, wantErr := json.Marshal(errorResponse{Errors: errs})
+			if (gotErr == nil) != (wantErr == nil) {
+				t.Fatalf("error response presence mismatch: new=%v reference=%v (data=%x)", gotErr, wantErr, data)
+			}
+			if gotErr == nil && !bytes.Equal(normalizeForComparison(gotBody), normalizeForComparison(wantBody)) {
+				t.Fatalf("error response mismatch:\nnew: %s\nref: %s\ndata=%x", gotBody, wantBody, data)
+			}
 		}
 	})
 }
