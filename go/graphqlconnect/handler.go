@@ -187,31 +187,34 @@ func writeErrorStatus(w http.ResponseWriter, status int, message string) {
 }
 
 func writeJSONResponse(w http.ResponseWriter, status int, payload any) {
-	buf := acquireResponseJSONBuffer()
-	b := (*buf)[:0]
-	var err error
-	switch p := payload.(type) {
-	case executionResponse:
-		b, err = appendExecutionResponse(b, p)
-	case errorResponse:
-		b, err = appendErrorResponse(b, p)
-	default:
+	if resp, ok := payload.(executionResponse); ok {
+		buf := acquireResponseJSONBuffer()
+		b, err := appendExecutionResponse((*buf)[:0], resp)
+		if err != nil {
+			releaseResponseJSONBuffer(buf, b)
+			writeEncodeFailure(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write(b)
 		releaseResponseJSONBuffer(buf, b)
-		writeMarshaledJSONResponse(w, status, payload)
 		return
 	}
-	if err != nil {
+	if resp, ok := payload.(errorResponse); ok {
+		buf := acquireResponseJSONBuffer()
+		b, err := appendErrorResponse((*buf)[:0], resp)
+		if err != nil {
+			releaseResponseJSONBuffer(buf, b)
+			writeEncodeFailure(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write(b)
 		releaseResponseJSONBuffer(buf, b)
-		writeEncodeFailure(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, _ = w.Write(b)
-	releaseResponseJSONBuffer(buf, b)
-}
-
-func writeMarshaledJSONResponse(w http.ResponseWriter, status int, payload any) {
 	b, err := json.Marshal(payload)
 	if err != nil {
 		writeEncodeFailure(w, err)
