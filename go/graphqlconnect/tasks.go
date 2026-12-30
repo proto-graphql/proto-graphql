@@ -14,6 +14,10 @@ type task struct {
 // not call RPC run on the calling goroutine. Concurrent tasks run in parallel,
 // with the last one on the calling goroutine, so a single unit of work starts no
 // goroutine and a multi-task fan-out only starts one per extra task.
+//
+// Non-concurrent tasks run after concurrent tasks because some of them wait on
+// channels filled by concurrent root lookup tasks; running them first could
+// deadlock when the producer stays on the calling goroutine.
 func runTasks(tasks []task) {
 	var concurrent []func()
 	for _, t := range tasks {
