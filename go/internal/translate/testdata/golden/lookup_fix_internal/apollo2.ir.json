@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "service": "translate.testdata.lookupfixes.FixedInternalLookupService",
   "federation": "apollo2",
   "objects": [

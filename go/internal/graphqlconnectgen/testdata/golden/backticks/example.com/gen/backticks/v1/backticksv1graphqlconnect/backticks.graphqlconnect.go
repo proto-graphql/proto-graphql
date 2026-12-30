@@ -10,7 +10,7 @@ import (
 
 // BacktickServiceSubgraph is the GraphQL subgraph of the backticks.v1.BacktickService service.
 var BacktickServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 2,
+  "version": 3,
   "service": "backticks.v1.BacktickService",
   "federation": "apollo2",
   "query": [

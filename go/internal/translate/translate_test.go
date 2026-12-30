@@ -27,6 +27,14 @@ import (
 
 var update = flag.Bool("update", false, "update golden files")
 
+const schemaValidationBase = `
+directive @key(fields: FieldSelectionSet!) repeatable on OBJECT | INTERFACE
+directive @shareable repeatable on OBJECT | FIELD_DEFINITION
+directive @lookup on FIELD_DEFINITION
+directive @internal on OBJECT | FIELD_DEFINITION
+scalar FieldSelectionSet
+`
+
 const apollo2SchemaValidationBase = `
 directive @link(url: String!, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
 directive @key(fields: federation__FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
@@ -575,37 +583,40 @@ func TestTypesGolden(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			outputs := data.messagesFor(t, tc.outputs)
-			inputs := data.messagesFor(t, tc.inputs)
-			opts := tc.opts
-			if opts.Federation == "" {
-				opts.Federation = ir.FederationApollo2
-			}
-			subgraph, err := translate.Types(outputs, inputs, opts)
-			dir := filepath.Join("testdata", "golden", tc.name)
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("Types() error = nil, want error")
-				}
-				if subgraph != nil {
-					t.Fatalf("Types() subgraph = %v, want nil on error", subgraph)
-				}
-				compareGolden(t, filepath.Join(dir, "error.txt"), err.Error()+"\n")
-				return
-			}
-			if err != nil {
-				t.Fatalf("Types() error = %v", err)
-			}
-			irJSON, err := ir.Encode(subgraph)
-			if err != nil {
-				t.Fatalf("ir.Encode() error = %v", err)
-			}
-			compareGolden(t, filepath.Join(dir, "apollo2.ir.json"), irJSON+"\n")
-			schema := sdl.Print(subgraph)
-			compareGolden(t, filepath.Join(dir, "apollo2.graphql"), schema)
-			validateGoldenSDL(t, tc.name, schema)
-			if _, err := ir.Decode(irJSON); err != nil {
-				t.Fatalf("ir.Decode() error = %v", err)
+			for _, dialect := range []string{ir.FederationApollo2, ir.FederationGraphQL} {
+				t.Run(dialect, func(t *testing.T) {
+					outputs := data.messagesFor(t, tc.outputs)
+					inputs := data.messagesFor(t, tc.inputs)
+					opts := tc.opts
+					opts.Federation = dialect
+					subgraph, err := translate.Types(outputs, inputs, opts)
+					dir := filepath.Join("testdata", "golden", tc.name)
+					if tc.wantErr {
+						if err == nil {
+							t.Fatalf("Types() error = nil, want error")
+						}
+						if subgraph != nil {
+							t.Fatalf("Types() subgraph = %v, want nil on error", subgraph)
+						}
+						compareGolden(t, filepath.Join(dir, "error.txt"), err.Error()+"\n")
+						return
+					}
+					if err != nil {
+						t.Fatalf("Types() error = %v", err)
+					}
+					irJSON, err := ir.Encode(subgraph)
+					if err != nil {
+						t.Fatalf("ir.Encode() error = %v", err)
+					}
+					compareGolden(t, filepath.Join(dir, dialect+".ir.json"), irJSON+"\n")
+					schema := sdl.Print(subgraph)
+					compareGolden(t, filepath.Join(dir, dialect+".graphql"), schema)
+					validateGoldenSDL(t, tc.name, schema)
+					if _, err := ir.Decode(irJSON); err != nil {
+						t.Fatalf("ir.Decode() error = %v", err)
+					}
+
+				})
 			}
 		})
 	}
@@ -629,7 +640,10 @@ func checkGoldenSDL(name, schema string) error {
 			hasQuery = true
 		}
 	}
-	base := apollo2SchemaValidationBase
+	base := schemaValidationBase
+	if strings.Contains(schema, "@link(") {
+		base = apollo2SchemaValidationBase
+	}
 	if !hasQuery {
 		base += "\ntype Query { _placeholder: Boolean }\n"
 	}
@@ -842,35 +856,38 @@ func TestServiceGolden(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			opts := tc.opts
-			if opts.Federation == "" {
-				opts.Federation = ir.FederationApollo2
-			}
-			subgraph, err := translate.Service(data.service(t, tc.service), opts)
-			dir := filepath.Join("testdata", "golden", tc.name)
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("Service() error = nil, want error")
-				}
-				if subgraph != nil {
-					t.Fatalf("Service() subgraph = %v, want nil on error", subgraph)
-				}
-				compareGolden(t, filepath.Join(dir, "error.txt"), err.Error()+"\n")
-				return
-			}
-			if err != nil {
-				t.Fatalf("Service() error = %v", err)
-			}
-			irJSON, err := ir.Encode(subgraph)
-			if err != nil {
-				t.Fatalf("ir.Encode() error = %v", err)
-			}
-			compareGolden(t, filepath.Join(dir, "apollo2.ir.json"), irJSON+"\n")
-			schema := sdl.Print(subgraph)
-			compareGolden(t, filepath.Join(dir, "apollo2.graphql"), schema)
-			validateGoldenSDL(t, tc.name, schema)
-			if _, err := ir.Decode(irJSON); err != nil {
-				t.Fatalf("ir.Decode() error = %v", err)
+			for _, dialect := range []string{ir.FederationApollo2, ir.FederationGraphQL} {
+				t.Run(dialect, func(t *testing.T) {
+					opts := tc.opts
+					opts.Federation = dialect
+					subgraph, err := translate.Service(data.service(t, tc.service), opts)
+					dir := filepath.Join("testdata", "golden", tc.name)
+					if tc.wantErr {
+						if err == nil {
+							t.Fatalf("Service() error = nil, want error")
+						}
+						if subgraph != nil {
+							t.Fatalf("Service() subgraph = %v, want nil on error", subgraph)
+						}
+						compareGolden(t, filepath.Join(dir, "error.txt"), err.Error()+"\n")
+						return
+					}
+					if err != nil {
+						t.Fatalf("Service() error = %v", err)
+					}
+					irJSON, err := ir.Encode(subgraph)
+					if err != nil {
+						t.Fatalf("ir.Encode() error = %v", err)
+					}
+					compareGolden(t, filepath.Join(dir, dialect+".ir.json"), irJSON+"\n")
+					schema := sdl.Print(subgraph)
+					compareGolden(t, filepath.Join(dir, dialect+".graphql"), schema)
+					validateGoldenSDL(t, tc.name, schema)
+					if _, err := ir.Decode(irJSON); err != nil {
+						t.Fatalf("ir.Decode() error = %v", err)
+					}
+
+				})
 			}
 		})
 	}
@@ -991,18 +1008,20 @@ func TestGoldenSchemasValidate(t *testing.T) {
 		if !dir.IsDir() {
 			continue
 		}
-		path := filepath.Join("testdata", "golden", dir.Name(), "apollo2.graphql")
-		data, err := os.ReadFile(path)
-		if err != nil {
-			if os.IsNotExist(err) {
-				continue
+		for _, dialect := range []string{"apollo2", "graphql"} {
+			path := filepath.Join("testdata", "golden", dir.Name(), dialect+".graphql")
+			data, err := os.ReadFile(path)
+			if err != nil {
+				if os.IsNotExist(err) {
+					continue
+				}
+				t.Fatalf("read golden schema %s: %v", path, err)
 			}
-			t.Fatalf("read golden schema %s: %v", path, err)
+			count++
+			t.Run(dir.Name()+"/"+dialect, func(t *testing.T) {
+				validateGoldenSDL(t, dir.Name(), string(data))
+			})
 		}
-		count++
-		t.Run(dir.Name(), func(t *testing.T) {
-			validateGoldenSDL(t, dir.Name(), string(data))
-		})
 	}
 	if count == 0 {
 		t.Fatal("no golden schemas found")

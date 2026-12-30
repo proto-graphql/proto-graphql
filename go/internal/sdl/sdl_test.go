@@ -740,7 +740,8 @@ func TestPrintOneOfInput(t *testing.T) {
 	t.Parallel()
 
 	s := &ir.Subgraph{
-		Version: ir.Version,
+		Version:    ir.Version,
+		Federation: ir.FederationApollo2,
 		Inputs: []*ir.Input{
 			{
 				Name:    "ParentInput",
@@ -895,5 +896,63 @@ func TestPrintLinkWithoutImports(t *testing.T) {
 	got := sdl.Print(s)
 	if !strings.HasPrefix(got, "extend schema\n  @link(url: \"https://specs.apollo.dev/federation/v2.0\")\n") {
 		t.Errorf("Print() = %q, want @link without import", got)
+	}
+}
+
+func TestPrintDoesNotEmitLinkDirective(t *testing.T) {
+	t.Parallel()
+
+	for name, base := range map[string]*ir.Subgraph{
+		"appendix_a": appendixA(),
+		"features":   features(),
+		"plain":      plain(),
+	} {
+		s := *base
+		s.Federation = ir.FederationGraphQL
+		got := sdl.Print(&s)
+		if strings.Contains(got, "@link") || strings.Contains(got, "extend schema") {
+			t.Errorf("%s: Print() must not emit @link:\n%s", name, got)
+		}
+	}
+}
+
+func TestPrintGraphqlDialectDirectives(t *testing.T) {
+	t.Parallel()
+
+	s := &ir.Subgraph{
+		Version:    ir.Version,
+		Federation: ir.FederationGraphQL,
+		Query: []*ir.Field{
+			{
+				Name:     "review",
+				Type:     ir.TypeRef{Name: "Review", Kind: ir.KindObject, Nullable: true},
+				Args:     []*ir.Argument{{Name: "id", Type: ir.TypeRef{Name: "ID", Kind: ir.KindScalar}}},
+				Lookup:   true,
+				Internal: true,
+				Source:   ir.FieldSource{RPC: &ir.RPCSource{Procedure: "/r.R/GetReview"}},
+			},
+		},
+		Objects: []*ir.Object{{
+			Name:    "Review",
+			Message: "r.Review",
+			Fields: []*ir.Field{{
+				Name:   "id",
+				Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+				Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 1}},
+			}},
+			Key: []string{"id"},
+		}},
+	}
+	got := sdl.Print(s)
+	want := `type Query {
+  review(id: ID!): Review @lookup @internal
+}
+
+type Review @key(fields: "id") {
+  id: ID!
+}
+`
+	if got != want {
+		t.Errorf("Print() mismatch:\ngot:\n%s\nwant:\n%s", got, want)
 	}
 }

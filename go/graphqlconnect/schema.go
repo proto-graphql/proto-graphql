@@ -11,8 +11,19 @@ import (
 	"github.com/proto-graphql/proto-graphql/go/internal/sdl"
 )
 
+// federationSchemaDefinitions declares the federation directives used by the
+// source schema. They are prepended when the SDL is parsed so the printed SDL
+// keeps the shape of a source schema without repeating these definitions.
+const federationSchemaDefinitions = `
+directive @key(fields: FieldSelectionSet!) repeatable on OBJECT | INTERFACE
+directive @shareable repeatable on OBJECT | FIELD_DEFINITION
+directive @lookup on FIELD_DEFINITION
+directive @internal on OBJECT | FIELD_DEFINITION
+scalar FieldSelectionSet
+`
+
 // apollo2SchemaDefinitions declares the Apollo Federation 2 directives and the
-// runtime federation types the runtime serves.
+// runtime federation types the apollo2 dialect serves.
 const apollo2SchemaDefinitions = `
 directive @link(url: String!, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
 directive @key(fields: federation__FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
@@ -22,9 +33,9 @@ scalar link__Import
 enum link__Purpose { SECURITY EXECUTION }
 `
 
-// entityObjects returns the objects that are members of _Entity: entities of
-// this service and types from another subgraph that this service extends.
-// Reference-only types are excluded.
+// entityObjects returns the objects that are members of _Entity in the apollo2
+// dialect: entities of this service and types from another subgraph that this
+// service extends. Reference-only types are excluded.
 func entityObjects(irDoc *ir.Subgraph) []*ir.Object {
 	var out []*ir.Object
 	for _, o := range irDoc.Objects {
@@ -40,6 +51,9 @@ func entityObjects(irDoc *ir.Subgraph) []*ir.Object {
 
 // schemaSource returns the full schema source parsed by the runtime for irDoc.
 func schemaSource(irDoc *ir.Subgraph, printed string) string {
+	if irDoc.Federation != ir.FederationApollo2 {
+		return federationSchemaDefinitions + "\n" + printed
+	}
 	defs := apollo2SchemaDefinitions
 	queryFields := []string{"_service: _Service!"}
 	entities := entityObjects(irDoc)
@@ -63,7 +77,7 @@ func schemaSource(irDoc *ir.Subgraph, printed string) string {
 }
 
 // buildSchema builds the runtime schema and returns the printed source SDL
-// exposed by `_service { sdl }`.
+// exposed by `_service { sdl }` in the apollo2 dialect.
 func buildSchema(irDoc *ir.Subgraph) (*ast.Schema, string, error) {
 	printed := sdl.Print(irDoc)
 	source := schemaSource(irDoc, printed)

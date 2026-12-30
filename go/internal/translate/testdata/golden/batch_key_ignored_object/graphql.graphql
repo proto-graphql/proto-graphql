@@ -1,0 +1,12 @@
+type Query {
+  parent: ObjectBatchKeyParent
+}
+
+type ObjectBatchKeyItem {
+  id: ID!
+}
+
+type ObjectBatchKeyParent {
+  id: ID!
+  items(kept: String!): ObjectBatchKeyItem
+}

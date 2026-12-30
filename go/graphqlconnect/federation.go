@@ -654,12 +654,23 @@ func isNotFoundFieldError(ferr *fieldError) bool {
 	return ok && code == "NOT_FOUND"
 }
 
+func (ex *executor) lookupFieldForObject(target *ir.Object) *ir.Field {
+	if target == nil || target.Lookup == "" {
+		return nil
+	}
+	return ex.c.query[target.Lookup]
+}
+
 func (ex *executor) referenceCallsRPC(targetName string) bool {
 	target := ex.c.objects[targetName]
 	if target == nil {
 		return false
 	}
-	return target.EntityResolver != nil
+	if ex.c.ir.Federation == ir.FederationApollo2 {
+		return target.EntityResolver != nil
+	}
+	lookup := ex.lookupFieldForObject(target)
+	return lookup != nil && lookup.Source.RPC != nil
 }
 
 func graphQLKeyToken(v any) string {
@@ -701,25 +712,41 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 	mode := refLookupNone
 	var rpc *ir.RPCSource
 	var lookupField *ir.Field
-	if er := target.EntityResolver; er != nil {
-		rpc = &ir.RPCSource{Procedure: er.Procedure, ResponseField: er.ResponseField, Batch: er.Batch}
-		if er.Batch != nil {
-			mode = refLookupBatch
-		} else {
-			mode = refLookupGet
-			lookupField = &ir.Field{
-				Name: targetKeyField.Name,
-				Type: ir.TypeRef{Name: targetName, Kind: ir.KindObject, Nullable: true},
-				Args: []*ir.Argument{{
-					Name:         target.Key[0],
-					Type:         keyType,
-					RequestField: er.KeyField,
-				}},
-				Source: ir.FieldSource{RPC: rpc},
+	if ex.c.ir.Federation == ir.FederationApollo2 {
+		if er := target.EntityResolver; er != nil {
+			rpc = &ir.RPCSource{Procedure: er.Procedure, ResponseField: er.ResponseField, Batch: er.Batch}
+			if er.Batch != nil {
+				mode = refLookupBatch
+			} else {
+				mode = refLookupGet
+				lookupField = &ir.Field{
+					Name: targetKeyField.Name,
+					Type: ir.TypeRef{Name: targetName, Kind: ir.KindObject, Nullable: true},
+					Args: []*ir.Argument{{
+						Name:         target.Key[0],
+						Type:         keyType,
+						RequestField: er.KeyField,
+					}},
+					Source: ir.FieldSource{RPC: rpc},
+				}
 			}
+		} else if target.Message == "" {
+			mode = refLookupKeyObject
 		}
-	} else if target.Message == "" {
-		mode = refLookupKeyObject
+	} else if lookupField = ex.lookupFieldForObject(target); lookupField != nil {
+		switch {
+		case lookupField.Source.KeyObject != nil:
+			mode = refLookupKeyObject
+		case lookupField.Source.RPC != nil:
+			rpc = lookupField.Source.RPC
+			if rpc.Batch != nil {
+				mode = refLookupBatch
+			} else {
+				mode = refLookupGet
+			}
+		default:
+			return failAll(fmt.Sprintf("lookup field %q of type %q has no RPC or keyObject source", lookupField.Name, targetName))
+		}
 	}
 	var method protoreflect.MethodDescriptor
 	var reqKeyFD protoreflect.FieldDescriptor

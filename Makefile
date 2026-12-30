@@ -6,7 +6,7 @@ build:
 
 .PHONY: generate-go
 generate-go:
-	rm -rf go/internal/testproto/gen go/examples/reviews/gen
+	rm -rf go/internal/testproto/gen go/internal/testproto/gengraphql go/examples/reviews/gen
 	paths=""; \
 	for dir in go/internal/testproto/proto/*/; do \
 		paths="$$paths --path $${dir%/}"; \

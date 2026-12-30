@@ -1,0 +1,8 @@
+type Query {
+  ping: Boolean!
+}
+
+type OneofUser {
+  id: String!
+  sameUser(limit: Int): OneofUser
+}

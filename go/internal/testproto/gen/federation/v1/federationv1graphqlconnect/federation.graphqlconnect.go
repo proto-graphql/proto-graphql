@@ -10,7 +10,7 @@ import (
 
 // FederationServiceSubgraph is the GraphQL subgraph of the federation.v1.FederationService service.
 var FederationServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 2,
+  "version": 3,
   "service": "federation.v1.FederationService",
   "federation": "apollo2",
   "query": [

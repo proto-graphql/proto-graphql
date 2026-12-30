@@ -1,0 +1,21 @@
+{
+  "version": 3,
+  "service": "",
+  "federation": "graphql",
+  "inputs": [
+    {
+      "name": "InputOnlyShareableInput",
+      "message": "translate.testdata.shareableoptions.InputOnlyShareable",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ]
+}

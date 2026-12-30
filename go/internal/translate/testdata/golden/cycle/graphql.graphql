@@ -1,0 +1,17 @@
+type A {
+  b: B
+}
+
+type B {
+  a: A
+  name: String!
+}
+
+input AInput {
+  b: BInput
+}
+
+input BInput {
+  a: AInput
+  name: String!
+}

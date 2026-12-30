@@ -24,15 +24,19 @@ import (
 // several RPCs.
 //
 // In addition to Query, Mutation, and proto field resolution, the handler
-// executes federation lookups: declared lookup fields resolve entities through
-// their RPC, _entities resolves entities of this service through their lookup
-// RPC and returns key-only values for types from other subgraphs, and reference
-// fields resolve entities through the target entity's resolver or as key-only
-// values; batch RPC fields and BatchGet-form lookups group selections at the
-// same field position, including across nested lists and aliases, into one
-// call, while non-batch RPC fields call once per parent. All such calls go
-// through server.Call with the same interceptors and error handling as root
-// fields.
+// executes federation lookups. Declared lookup fields resolve entities through
+// their RPC, or return key-only values for automatic internal lookups of types
+// from other subgraphs. In the apollo2 dialect the handler also serves
+// `_service` and `_entities`: internal lookups are omitted from Query, and
+// `_entities` resolves entities through their entity resolver or as key-only
+// values for types from another subgraph. In the experimental graphql dialect
+// there are no `_service` or `_entities` fields, and reference fields resolve
+// entities through the target entity's lookup field (in the apollo2 dialect,
+// through the entity resolver) or as key-only values. Batch RPC fields and
+// BatchGet-form lookups group selections at the same field position, including
+// across nested lists and aliases, into one call, while non-batch RPC fields
+// call once per parent. All such calls go through server.Call with the same
+// interceptors and error handling as root fields.
 //
 // The handler does not limit the size of the HTTP request body; wrap it with
 // http.MaxBytesHandler when a limit is needed.

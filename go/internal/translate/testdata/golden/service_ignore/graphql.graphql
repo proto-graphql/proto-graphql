@@ -1,0 +1,8 @@
+type Query {
+  shown(id: String!): Review
+}
+
+type Review {
+  id: String!
+  body: String!
+}

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "service": "translate.testdata.batchfields.BatchKeyOutputOnlyService",
   "federation": "apollo2",
   "query": [

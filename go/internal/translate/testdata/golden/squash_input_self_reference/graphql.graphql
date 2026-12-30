@@ -1,0 +1,8 @@
+input SquashBlogInput {
+  body: String!
+}
+
+input SquashSelfInput @oneOf {
+  child: SquashSelfInput
+  blog: SquashBlogInput
+}

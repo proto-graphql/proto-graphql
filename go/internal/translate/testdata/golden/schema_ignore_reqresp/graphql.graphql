@@ -1,0 +1,7 @@
+type Normal {
+  body: String!
+}
+
+input NormalInput {
+  body: String!
+}

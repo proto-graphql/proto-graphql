@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "service": "reviews.v1.ReviewService",
   "federation": "apollo2",
   "query": [

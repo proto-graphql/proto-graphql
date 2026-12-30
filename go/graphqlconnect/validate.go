@@ -81,7 +81,7 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 		return nil, errors.Join(errs...)
 	}
 	if !ir.ValidFederation(irDoc.Federation) {
-		errs = append(errs, fmt.Errorf("unsupported federation dialect %q (want %q)", irDoc.Federation, ir.FederationApollo2))
+		errs = append(errs, fmt.Errorf("unsupported federation dialect %q (want %q or %q)", irDoc.Federation, ir.FederationGraphQL, ir.FederationApollo2))
 		return nil, errors.Join(errs...)
 	}
 	c := &compiled{
@@ -151,6 +151,9 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 	v.checkUnions()
 	v.checkRootFields()
 	v.checkReservedRuntimeNames()
+	if len(irDoc.Query) == 0 && irDoc.Federation != ir.FederationApollo2 {
+		v.addError("subgraph has no Query fields; declare at least one Query field")
+	}
 	v.checkTypeRefs()
 	v.checkScalarList()
 	errs = append(errs, v.errs...)
@@ -316,23 +319,32 @@ func (v *mountValidator) buildIndex() {
 func (v *mountValidator) checkObjects() {
 	for _, o := range v.irDoc.Objects {
 		ctx := fmt.Sprintf("object type %q", o.Name)
-		if o.EntityResolver != nil && !o.Resolvable {
-			v.addError("%s: entity resolver requires resolvable = true", ctx)
-		}
-		if o.Message != "" && len(o.Key) == 0 {
+		if v.irDoc.Federation == ir.FederationApollo2 {
+			if o.EntityResolver != nil && !o.Resolvable {
+				v.addError("%s: entity resolver requires resolvable = true", ctx)
+			}
+			if o.Message != "" && len(o.Key) == 0 {
+				if o.Resolvable {
+					v.addError("%s: resolvable requires a key", ctx)
+				}
+				if o.EntityResolver != nil {
+					v.addError("%s: entity resolver requires a key", ctx)
+				}
+			}
+			if o.Message == "" && !o.Resolvable {
+				for _, f := range o.Fields {
+					if f.Source.RPC != nil {
+						v.addError("%s: object type from another subgraph with RPC fields must be resolvable = true", ctx)
+						break
+					}
+				}
+			}
+		} else {
 			if o.Resolvable {
-				v.addError("%s: resolvable requires a key", ctx)
+				v.addError("%s: resolvable is only valid in the apollo2 dialect", ctx)
 			}
 			if o.EntityResolver != nil {
-				v.addError("%s: entity resolver requires a key", ctx)
-			}
-		}
-		if o.Message == "" && !o.Resolvable {
-			for _, f := range o.Fields {
-				if f.Source.RPC != nil {
-					v.addError("%s: object type from another subgraph with RPC fields must be resolvable = true", ctx)
-					break
-				}
+				v.addError("%s: entity resolver is only valid in the apollo2 dialect", ctx)
 			}
 		}
 		var md protoreflect.MessageDescriptor
@@ -369,22 +381,30 @@ func (v *mountValidator) checkObjects() {
 					v.addError("%s: Query field %q named by the object type must return nullable object type %q, got %s list=%t nullable=%t", ctx, o.Lookup, o.Name, f.Type.Name, f.Type.List, f.Type.Nullable)
 				}
 				if o.Message == "" {
-					v.addError("%s: lookup field %q is only valid on an object type with a message", ctx, o.Lookup)
-				} else if f.Source.RPC == nil {
-					v.addError("%s: lookup field %q must use an RPC source", ctx, o.Lookup)
+					if f.Source.KeyObject == nil {
+						v.addError("%s: lookup field %q for a type defined by another subgraph must use a keyObject source", ctx, o.Lookup)
+					} else if len(o.Key) == 1 && f.Source.KeyObject.Key != o.Key[0] {
+						v.addError("%s: keyObject source key %q does not match the key field %q of the object type", ctx, f.Source.KeyObject.Key, o.Key[0])
+					}
+				} else if f.Source.RPC == nil && f.Source.KeyObject == nil {
+					v.addError("%s: lookup field %q must use an RPC or keyObject source", ctx, o.Lookup)
 				}
 			}
 		}
-		if o.Message == "" && o.Resolvable && len(o.Key) == 1 {
+		if v.irDoc.Federation == ir.FederationApollo2 && o.Message == "" && o.Resolvable && len(o.Key) == 1 {
 			if kf := objectFieldByName(o, o.Key[0]); kf != nil && kf.Source.Key != nil {
 				v.checkKeyTransportField(kf, ctx)
 			}
 		}
 		if o.Message != "" && len(o.Key) > 0 {
-			if o.EntityResolver == nil {
-				v.addError("%s: object type with a message and key must have an entity resolver", ctx)
-			} else {
-				v.checkEntityResolver(o, md, ctx)
+			if v.irDoc.Federation == ir.FederationApollo2 {
+				if o.EntityResolver == nil {
+					v.addError("%s: object type with a message and key must have an entity resolver", ctx)
+				} else {
+					v.checkEntityResolver(o, md, ctx)
+				}
+			} else if o.Lookup == "" {
+				v.addError("%s: object type with a message and key must declare a lookup field on Query", ctx)
 			}
 			if len(o.Key) != 1 {
 				v.addError("%s: entity object type requires exactly one key, got %d", ctx, len(o.Key))
@@ -401,6 +421,12 @@ func (v *mountValidator) checkObjects() {
 			src := f.Source
 			if f.Lookup {
 				v.addError("%s: lookup fields must be defined on Query", fctx)
+			}
+			if f.Internal && !f.Lookup {
+				v.addError("%s: internal requires lookup", fctx)
+			}
+			if src.KeyObject != nil {
+				v.addError("%s: keyObject source is only valid on a Query lookup field", fctx)
 			}
 			if o.Message == "" {
 				if src.ProtoField != nil || src.Oneof != nil || src.Reference != nil {
@@ -1282,6 +1308,12 @@ func (v *mountValidator) checkRootFields() {
 			if count := fieldSourceCount(f.Source); count != 1 {
 				v.addError("%s: field has %d sources, want exactly one", ctx, count)
 			}
+			if f.Internal && !f.Lookup {
+				v.addError("%s: internal requires lookup", ctx)
+			}
+			if !isMutation && v.irDoc.Federation == ir.FederationApollo2 && f.Internal {
+				v.addError("%s: internal lookup fields are not supported in the apollo2 dialect; remove internal", ctx)
+			}
 			if f.Lookup {
 				if isMutation {
 					v.addError("%s: lookup fields must be defined on Query", ctx)
@@ -1290,9 +1322,17 @@ func (v *mountValidator) checkRootFields() {
 				}
 				continue
 			}
+			if f.Source.KeyObject != nil {
+				if isMutation {
+					v.addError("%s: keyObject source is only valid on a Query lookup field", ctx)
+				} else {
+					v.addError("%s: keyObject source requires lookup=true", ctx)
+				}
+				continue
+			}
 			rpc := f.Source.RPC
 			if rpc == nil {
-				v.addError("%s: root fields must have an RPC source", ctx)
+				v.addError("%s: root fields must have an RPC or keyObject source", ctx)
 				continue
 			}
 			if len(rpc.Bindings) > 0 {
@@ -1379,7 +1419,7 @@ func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
 			v.addError("%s: lookup field return type %q is not defined in the IR", ctx, f.Type.Name)
 		}
 	} else {
-		if target.Lookup != f.Name && target.Lookup != "" {
+		if target.Lookup != f.Name && (v.irDoc.Federation != ir.FederationApollo2 || target.Lookup != "") {
 			v.addError("%s: lookup field is not named by object type %q (lookup field %q)", ctx, target.Name, target.Lookup)
 		}
 		if len(target.Key) != 1 {
@@ -1407,10 +1447,38 @@ func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
 			}
 		}
 	}
-	if target != nil && f.Source.RPC != nil && target.EntityResolver != nil {
+	if v.irDoc.Federation == ir.FederationApollo2 && target != nil && f.Source.RPC != nil && target.EntityResolver != nil {
 		v.checkLookupMatchesEntityResolver(f, f.Source.RPC, target, ctx)
 	}
 	switch {
+	case f.Source.KeyObject != nil:
+		src := f.Source.KeyObject
+		if v.irDoc.Federation == ir.FederationApollo2 {
+			v.addError("%s: keyObject source is not supported in the apollo2 dialect; resolve the type through _entities", ctx)
+		}
+		if target != nil {
+			if target.Message != "" {
+				v.addError("%s: keyObject source is only valid for a type defined by another subgraph", ctx)
+			}
+			if len(target.Key) == 1 && src.Key != target.Key[0] {
+				v.addError("%s: keyObject source key %q does not match key field %q of object type %q", ctx, src.Key, target.Key[0], target.Name)
+			}
+		}
+		if len(f.Args) == 1 {
+			arg := f.Args[0]
+			if src.Key != arg.Name {
+				v.addError("%s: keyObject source key %q does not match lookup argument %q", ctx, src.Key, arg.Name)
+			}
+			if arg.RequestField != 0 {
+				v.addError("%s: keyObject lookup argument must have requestField 0, got %d", ctx, arg.RequestField)
+			}
+			v.checkScalarUsage(arg.Type, nil, ctx+" argument \""+arg.Name+"\"")
+		}
+		if target != nil && len(target.Key) == 1 {
+			if keyField := objectFieldByName(target, target.Key[0]); keyField != nil && keyField.Source.Key != nil {
+				v.checkKeyTransportField(keyField, ctx)
+			}
+		}
 	case f.Source.RPC != nil:
 		rpc := f.Source.RPC
 		md := v.methods[rpc.Procedure]
@@ -1423,7 +1491,7 @@ func (v *mountValidator) checkLookupField(f *ir.Field, ctx string) {
 			v.checkLookupGetRPC(f, rpc, md, target, ctx)
 		}
 	default:
-		v.addError("%s: lookup field must have an RPC source", ctx)
+		v.addError("%s: lookup field must have an RPC or keyObject source", ctx)
 	}
 }
 
@@ -1695,6 +1763,9 @@ func fieldSourceCount(src ir.FieldSource) int {
 		count++
 	}
 	if src.Key != nil {
+		count++
+	}
+	if src.KeyObject != nil {
 		count++
 	}
 	if src.Noop != nil {

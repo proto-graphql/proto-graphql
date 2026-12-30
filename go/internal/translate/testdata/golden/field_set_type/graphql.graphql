@@ -1,0 +1,7 @@
+type Query {
+  fieldSet: FieldSet!
+}
+
+type FieldSet {
+  body: String!
+}

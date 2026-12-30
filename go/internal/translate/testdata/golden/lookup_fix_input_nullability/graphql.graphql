@@ -1,0 +1,8 @@
+type Query {
+  nonNullItem(id: ID!): Item @lookup
+}
+
+type Item @key(fields: "id") {
+  id: ID!
+  name: String!
+}

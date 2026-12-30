@@ -1,0 +1,9 @@
+type Query {
+  archivedItem(id: ID!): ArchivedItem @lookup @internal @deprecated(reason: "translate.testdata.lookuprules.ArchivedItemService.GetArchivedItem is mark as deprecated in a *.proto file.")
+}
+
+"""Deprecated internal lookup."""
+type ArchivedItem @key(fields: "id") {
+  id: ID!
+  title: String!
+}

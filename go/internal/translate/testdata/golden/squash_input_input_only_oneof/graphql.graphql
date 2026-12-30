@@ -1,0 +1,12 @@
+input SquashBlogInput {
+  body: String!
+}
+
+input SquashInputOnlyInput @oneOf {
+  blog: SquashBlogInput
+  video: SquashVideoInput
+}
+
+input SquashVideoInput {
+  url: String!
+}

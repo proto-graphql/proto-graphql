@@ -69,40 +69,44 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 	sort.Slice(services, func(i, j int) bool {
 		return services[i].FullName() < services[j].FullName()
 	})
-	converted := 0
-	convertedNames := map[string]bool{}
+	dialects := []string{ir.FederationApollo2, ir.FederationGraphQL}
+	convertedNames := map[string]map[string]bool{}
+	for _, dialect := range dialects {
+		convertedNames[dialect] = map[string]bool{}
+	}
 	for _, svc := range services {
-		doc, err := translate.Service(svc, translate.Options{Federation: ir.FederationApollo2})
-		if err != nil {
-			continue
-		}
-		converted++
-		convertedNames[string(svc.FullName())] = true
-		if len(doc.Query) == 0 && len(doc.Mutation) == 0 && len(doc.Objects) == 0 {
-			continue
-		}
-		encoded, err := ir.Encode(doc)
-		if err != nil {
-			t.Fatalf("%s: encode IR: %v", svc.FullName(), err)
-		}
-		server := connect.NewServer()
-		for i := 0; i < svc.Methods().Len(); i++ {
-			md := svc.Methods().Get(i)
-			server.Register(connect.Method{
-				Spec: connect.Spec{
-					Procedure:  "/" + string(svc.FullName()) + "/" + string(md.Name()),
-					Schema:     md,
-					StreamType: connect.StreamTypeUnary,
-				},
-				Handler: func(context.Context, connect.Spec, connect.ServerStream) error { return nil },
-			})
-		}
-		var opts []graphqlconnect.Option
-		for _, name := range customScalarNames(doc) {
-			opts = append(opts, graphqlconnect.WithScalar(name, noopScalarCodec{}))
-		}
-		if _, err := graphqlconnect.NewHandler(server, graphqlconnect.NewSubgraph(encoded), opts...); err != nil {
-			t.Errorf("%s: NewHandler: %v", svc.FullName(), err)
+		for _, dialect := range dialects {
+			doc, err := translate.Service(svc, translate.Options{Federation: dialect})
+			if err != nil {
+				continue
+			}
+			convertedNames[dialect][string(svc.FullName())] = true
+			if len(doc.Query) == 0 && len(doc.Mutation) == 0 && len(doc.Objects) == 0 {
+				continue
+			}
+			encoded, err := ir.Encode(doc)
+			if err != nil {
+				t.Fatalf("%s: encode IR: %v", svc.FullName(), err)
+			}
+			server := connect.NewServer()
+			for i := 0; i < svc.Methods().Len(); i++ {
+				md := svc.Methods().Get(i)
+				server.Register(connect.Method{
+					Spec: connect.Spec{
+						Procedure:  "/" + string(svc.FullName()) + "/" + string(md.Name()),
+						Schema:     md,
+						StreamType: connect.StreamTypeUnary,
+					},
+					Handler: func(context.Context, connect.Spec, connect.ServerStream) error { return nil },
+				})
+			}
+			var opts []graphqlconnect.Option
+			for _, name := range customScalarNames(doc) {
+				opts = append(opts, graphqlconnect.WithScalar(name, noopScalarCodec{}))
+			}
+			if _, err := graphqlconnect.NewHandler(server, graphqlconnect.NewSubgraph(encoded), opts...); err != nil {
+				t.Errorf("%s (%s): NewHandler: %v", svc.FullName(), dialect, err)
+			}
 		}
 	}
 	wantNames := []string{
@@ -179,20 +183,22 @@ func TestMountTranslatedTestdataServices(t *testing.T) {
 	for _, name := range wantNames {
 		wantSet[name] = true
 	}
-	var missing, unexpected []string
-	for _, name := range wantNames {
-		if !convertedNames[name] {
-			missing = append(missing, name)
+	for _, dialect := range dialects {
+		var missing, unexpected []string
+		for _, name := range wantNames {
+			if !convertedNames[dialect][name] {
+				missing = append(missing, name)
+			}
 		}
-	}
-	for name := range convertedNames {
-		if !wantSet[name] {
-			unexpected = append(unexpected, name)
+		for name := range convertedNames[dialect] {
+			if !wantSet[name] {
+				unexpected = append(unexpected, name)
+			}
 		}
-	}
-	sort.Strings(unexpected)
-	if len(missing) > 0 || len(unexpected) > 0 {
-		t.Fatalf("converted testdata services mismatch: missing=%v unexpected=%v", missing, unexpected)
+		sort.Strings(unexpected)
+		if len(missing) > 0 || len(unexpected) > 0 {
+			t.Fatalf("%s converted testdata services mismatch: missing=%v unexpected=%v", dialect, missing, unexpected)
+		}
 	}
 }
 

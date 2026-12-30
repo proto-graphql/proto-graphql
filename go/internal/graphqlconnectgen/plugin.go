@@ -109,7 +109,7 @@ func (o *pluginOptions) setParam(name, value string) error {
 		o.shareable = append(o.shareable, value)
 	case "federation":
 		if value == "" {
-			o.errs = append(o.errs, "federation=: value is empty; set federation=apollo2 for the Apollo Federation 2 subgraph protocol")
+			o.errs = append(o.errs, "federation=: value is empty; set federation=apollo2 for the Apollo Federation 2 subgraph protocol or federation=graphql for the GraphQL Federation specification (experimental)")
 			o.federationSet = true
 			return nil
 		}

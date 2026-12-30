@@ -1,0 +1,32 @@
+type Query {
+  filterSelf(name: String!, cond: SelfFilterCondInput): Result!
+  filterMutual(cond: MutualACondInput): Result!
+}
+
+type Result {
+  body: String!
+}
+
+input MutualACondInput @oneOf {
+  b: MutualBInput
+  text: String
+}
+
+input MutualAInput {
+  cond: MutualACondInput
+}
+
+input MutualBInput {
+  a: MutualAInput
+  name: String!
+}
+
+input SelfFilterCondInput @oneOf {
+  not: SelfFilterInput
+  text: String
+}
+
+input SelfFilterInput {
+  name: String!
+  cond: SelfFilterCondInput
+}

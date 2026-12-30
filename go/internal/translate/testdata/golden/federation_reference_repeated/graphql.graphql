@@ -1,0 +1,14 @@
+type Query {
+  team: Team
+}
+
+"""Repeated reference."""
+type Team {
+  id: String!
+  members: [TeamMember!]
+  leads: [TeamMember!]!
+}
+
+type TeamMember @key(fields: "id") {
+  id: ID!
+}

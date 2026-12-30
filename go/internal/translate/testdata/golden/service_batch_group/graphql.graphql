@@ -1,0 +1,15 @@
+type Query {
+  user(id: String!): BatchUser
+}
+
+type BatchReview {
+  id: String!
+  userId: String!
+  body: String!
+}
+
+type BatchUser {
+  id: String!
+  name: String!
+  allReviews: [BatchReview!]!
+}

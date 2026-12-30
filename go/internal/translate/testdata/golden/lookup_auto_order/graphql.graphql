@@ -1,0 +1,14 @@
+type Query {
+  alphaParentById(id: ID!): AlphaParent @lookup @internal
+  zetaParentById(id: ID!): ZetaParent @lookup @internal
+}
+
+type AlphaParent @key(fields: "id") {
+  id: ID!
+  value: String!
+}
+
+type ZetaParent @key(fields: "id") {
+  id: ID!
+  value: String!
+}

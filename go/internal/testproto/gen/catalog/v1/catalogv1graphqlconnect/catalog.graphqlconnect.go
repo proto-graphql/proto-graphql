@@ -10,7 +10,7 @@ import (
 
 // ArchiveServiceSubgraph is the GraphQL subgraph of the catalog.v1.ArchiveService service.
 var ArchiveServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 2,
+  "version": 3,
   "service": "catalog.v1.ArchiveService",
   "federation": "apollo2",
   "query": [
@@ -172,7 +172,7 @@ var ArchiveServiceSubgraph = graphqlconnect.NewSubgraph(`{
 
 // ReferenceServiceSubgraph is the GraphQL subgraph of the catalog.v1.ReferenceService service.
 var ReferenceServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 2,
+  "version": 3,
   "service": "catalog.v1.ReferenceService",
   "federation": "apollo2",
   "query": [

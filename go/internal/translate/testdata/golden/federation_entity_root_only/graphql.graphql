@@ -1,0 +1,9 @@
+type Query {
+  tag(id: ID!): Tag @lookup
+}
+
+"""The entity enters the IR even when no ordinary Query field returns it."""
+type Tag @key(fields: "id") {
+  id: ID!
+  label: String!
+}

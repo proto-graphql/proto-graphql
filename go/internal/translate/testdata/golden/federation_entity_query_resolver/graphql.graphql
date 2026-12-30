@@ -1,0 +1,10 @@
+type Query {
+  article(slug: String!): Article @lookup
+  articles(slugs: [String!]!): [Article!]
+}
+
+"""BatchGet lookup RPC that also exposes a Query field."""
+type Article @key(fields: "slug") {
+  slug: String!
+  title: String!
+}

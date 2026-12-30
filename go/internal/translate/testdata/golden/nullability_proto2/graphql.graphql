@@ -1,0 +1,21 @@
+type M {
+  req: String!
+  opt: String!
+  sub: Sub!
+  subOpt: Sub
+}
+
+type Sub {
+  body: String!
+}
+
+input MInput {
+  req: String!
+  opt: String!
+  sub: SubInput!
+  subOpt: SubInput
+}
+
+input SubInput {
+  body: String!
+}

@@ -73,3 +73,29 @@ curl -sS http://localhost:8080/graphql/reviews \
 `_service.sdl` returns the subgraph SDL, which starts with
 `extend schema @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])`
 and declares `Review` with `@key(fields: "id")`.
+
+## Using the experimental GraphQL Federation dialect
+
+`federation` also accepts `graphql`, which emits a subgraph of the GraphQL
+Federation specification (draft). It is experimental: the specification is a
+draft, so its output and behavior can change without notice. To try it, change
+the plugin `opt:` in this directory's `buf.gen.yaml` from `federation=apollo2`
+to `federation=graphql` and regenerate (`make generate-go` from the repository
+root, or `buf generate` for this example). The generated Go code keeps the
+same `ReviewServiceSubgraph` variable and the SDL file keeps the same path, but
+its contents change:
+
+- The SDL file header says `# Federation: graphql`, and the SDL starts without
+  `extend schema @link(...)`.
+- `review` is printed as `review(id: ID!): Review @lookup`.
+- An automatic internal lookup `userById(id: ID!): User @lookup @internal` is
+  added to `Query`. It returns the key and resolves `User.reviews` through
+  `ListReviewsByUser`.
+- The runtime adds no `_service` or `_entities` fields; querying them is a
+  validation error. Replace the `_entities` query with `userById`:
+
+```bash
+curl -sS http://localhost:8080/graphql/reviews \
+  -H 'Content-Type: application/json' \
+  --data '{"query":"{ userById(id: \"u2\") { __typename id reviews { id } } }"}'
+```
