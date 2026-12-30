@@ -1089,6 +1089,7 @@ Pass arguments in the plugin's `opt:` field, comma-separated.
 func NewHandler(server *connect.Server, sg *Subgraph, opts ...Option) (http.Handler, error)
 func Mount(mux ServeMux, pattern string, server *connect.Server, sg *Subgraph, opts ...Option) error
 func WithScalar(name string, codec ScalarCodec) Option
+func WithQueryCacheSize(bytes int) Option
 
 type ScalarCodec interface {
 	Encode(fd protoreflect.FieldDescriptor, v protoreflect.Value) (any, error)
@@ -1104,6 +1105,15 @@ func NewSubgraph(definition string) *Subgraph
 `Handle(pattern string, handler http.Handler)` subset of `*http.ServeMux`.
 `NewSubgraph` wraps the generated definition; normally you only use the
 generated `XxxSubgraph` variable.
+
+Each handler caches the parsed and validated query document for each query
+string, keyed by the exact query text; operation selection, variable coercion,
+and execution still run per request. The cache is per handler and holds up to
+1 MiB (`1 << 20` bytes) of query strings by default, evicting the least
+recently used entries first. Queries that fail to parse or validate are not
+cached, and a single query longer than 1/16 of the limit is not cached.
+`WithQueryCacheSize(bytes)` changes the limit in bytes; `WithQueryCacheSize(0)`
+disables the cache.
 
 The module bundles three codecs:
 
@@ -1139,6 +1149,8 @@ when any check fails. Checks include:
   bound oneof not remaining as an argument).
 - `WithScalar`: empty name, a built-in scalar name (`String`, `Boolean`, `Int`,
   `Float`, `ID`), duplicate registration, or nil codec.
+- `WithQueryCacheSize`: a negative size, or the option is passed more than
+  once.
 - A custom scalar used by the schema has no codec. A built-in scalar is mapped
   to a proto field whose type cannot produce it (for example `String` on an
   `int64`, judged by the inner type for wrappers).
