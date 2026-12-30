@@ -429,6 +429,22 @@ func blockStringValueQuery() string {
 	return `{ previewItem(id: "a", opt: """` + strings.Repeat(" ", 2000) + `x""") { item { id } } }`
 }
 
+func blockStringTrimmedQuery(spaces int) string {
+	return `{ previewItem(id: "a", opt: """` + strings.Repeat(" ", spaces) + "\n" + `x""") { item { id } } }`
+}
+
+func operationDescriptionBlockStringQuery(spaces int) string {
+	return `"""` + strings.Repeat(" ", spaces) + "\n" + `x""" query OperationDescription { item(id: "a") { id } }`
+}
+
+func fragmentDescriptionBlockStringQuery(spaces int) string {
+	return `query FragDesc { item(id: "a") { ...F } } """` + strings.Repeat(" ", spaces) + "\n" + `x""" fragment F on Item { id }`
+}
+
+func variableDescriptionBlockStringQuery(spaces int) string {
+	return `query VarDesc("""` + strings.Repeat(" ", spaces) + "\n" + `x""" $id: ID! = "a") { item(id: $id) { id } }`
+}
+
 func weightShapeSchema(t *testing.T) *ast.Schema {
 	t.Helper()
 	schema, err := gqlparser.LoadSchema(&ast.Source{Name: "weight-shapes.graphql", Input: `
@@ -640,6 +656,11 @@ func TestQueryDocumentWeightMatchesHeap(t *testing.T) {
 		{name: "comment heavy", query: commentHeavyQuery(), schema: itemSchema},
 		{name: "typename sequence", query: typenameFieldsQuery(), schema: itemSchema},
 		{name: "block string", query: blockStringValueQuery(), schema: itemSchema},
+		{name: "block string trimmed lines", query: blockStringTrimmedQuery(2000), schema: itemSchema},
+		{name: "block string trimmed long", query: blockStringTrimmedQuery(65000), schema: itemSchema},
+		{name: "operation description block string", query: operationDescriptionBlockStringQuery(2000), schema: itemSchema},
+		{name: "fragment description block string", query: fragmentDescriptionBlockStringQuery(2000), schema: itemSchema},
+		{name: "variable description block string", query: variableDescriptionBlockStringQuery(2000), schema: itemSchema},
 		{name: "comments everywhere", query: commentsEverywhereQuery(), schema: shapeSchema},
 		{name: "long string value", query: longStringValueQuery(), schema: shapeSchema},
 		{name: "directive heavy", query: directiveHeavyQuery(), schema: shapeSchema},
