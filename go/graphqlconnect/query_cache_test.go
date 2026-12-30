@@ -261,4 +261,182 @@ func TestQueryCacheConcurrentRequests(t *testing.T) {
 	for msg := range errs {
 		t.Error(msg)
 	}
+
+	t.Run("merged fields", func(t *testing.T) {
+		svc := &testService{
+			getItem: func(_ context.Context, req *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+				return &itemsv1.GetItemResponse{Item: &itemsv1.Item{Id: req.GetId(), S: "s-" + req.GetId(), I32: 7}}, nil
+			},
+		}
+		h := buildHandler(t, svc, nil, nil)
+		query := `query Merged($id: ID!, $show: Boolean!) {
+			item(id: $id) { id s @include(if: $show) i32 }
+			item(id: $id) { __typename }
+		}`
+		runConcurrentQueryRequests(t, h, 16, 30, func(g, it int) (string, map[string]any, any) {
+			id := fmt.Sprintf("m%d-%d", g, it)
+			show := (g+it)%2 == 0
+			item := map[string]any{"id": id, "i32": json.Number("7"), "__typename": "Item"}
+			if show {
+				item["s"] = "s-" + id
+			}
+			return query, map[string]any{"id": id, "show": show}, map[string]any{"data": map[string]any{"item": item}}
+		})
+	})
+
+	t.Run("named and inline fragments with directives", func(t *testing.T) {
+		svc := &testService{
+			getItem: func(_ context.Context, req *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+				return &itemsv1.GetItemResponse{Item: &itemsv1.Item{Id: req.GetId(), S: "s-" + req.GetId(), I32: 7}}, nil
+			},
+		}
+		h := buildHandler(t, svc, nil, nil)
+		query := `query Fragments($id: ID!, $includeFragment: Boolean!, $skipInline: Boolean!) {
+			item(id: $id) {
+				...ItemCore @include(if: $includeFragment)
+				... on Item @skip(if: $skipInline) { i32 __typename }
+			}
+		}
+		fragment ItemCore on Item { id s }`
+		states := []struct {
+			includeFragment bool
+			skipInline      bool
+		}{
+			{includeFragment: true, skipInline: false},
+			{includeFragment: true, skipInline: true},
+			{includeFragment: false, skipInline: false},
+		}
+		runConcurrentQueryRequests(t, h, 16, 30, func(g, it int) (string, map[string]any, any) {
+			id := fmt.Sprintf("f%d-%d", g, it)
+			state := states[(g+it)%len(states)]
+			item := map[string]any{}
+			if state.includeFragment {
+				item["id"] = id
+				item["s"] = "s-" + id
+			}
+			if !state.skipInline {
+				item["i32"] = json.Number("7")
+				item["__typename"] = "Item"
+			}
+			return query, map[string]any{"id": id, "includeFragment": state.includeFragment, "skipInline": state.skipInline},
+				map[string]any{"data": map[string]any{"item": item}}
+		})
+	})
+
+	t.Run("variable defaults, list and object arguments, multiple roots", func(t *testing.T) {
+		svc := &testService{
+			getItem: func(_ context.Context, req *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+				return &itemsv1.GetItemResponse{Item: &itemsv1.Item{Id: req.GetId(), S: "s-" + req.GetId()}}, nil
+			},
+			previewItem: func(_ context.Context, req *itemsv1.CreateItemRequest) (*itemsv1.CreateItemResponse, error) {
+				notes := make([]string, 0, len(req.GetDetailList()))
+				for _, detail := range req.GetDetailList() {
+					notes = append(notes, detail.GetNote())
+				}
+				return &itemsv1.CreateItemResponse{Item: &itemsv1.Item{
+					Id: req.GetId(),
+					S:  strings.Join(req.GetTags(), ",") + "|" + strings.Join(notes, ","),
+				}}, nil
+			},
+		}
+		h := buildHandler(t, svc, nil, nil)
+		query := `query Preview(
+			$id: ID! = "default-id"
+			$tags: [String!] = ["a", "b"]
+			$details: [DetailInput!] = [{note: "default-note"}]
+		) {
+			one: item(id: $id) { id s }
+			two: previewItem(id: $id, tags: $tags, detailList: $details, scores: [1, 2, 3]) {
+				item { id s }
+			}
+		}`
+		runConcurrentQueryRequests(t, h, 16, 30, func(g, it int) (string, map[string]any, any) {
+			id := "default-id"
+			tags := "a,b"
+			note := "default-note"
+			var vars map[string]any
+			if (g+it)%3 != 0 {
+				id = fmt.Sprintf("p%d-%d", g, it)
+				tag1 := fmt.Sprintf("t%d", g)
+				tag2 := fmt.Sprintf("t%d", it)
+				note = fmt.Sprintf("n%d-%d", g, it)
+				tags = tag1 + "," + tag2
+				vars = map[string]any{
+					"id":      id,
+					"tags":    []any{tag1, tag2},
+					"details": []any{map[string]any{"note": note}},
+				}
+			}
+			want := map[string]any{"data": map[string]any{
+				"one": map[string]any{"id": id, "s": "s-" + id},
+				"two": map[string]any{"item": map[string]any{"id": id, "s": tags + "|" + note}},
+			}}
+			return query, vars, want
+		})
+	})
+
+	t.Run("entities representations variable", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildApollo2FederationHandler(t, svc, nil)
+		query := `query Entities($reps: [_Any!]!) {
+			_entities(representations: $reps) {
+				... on Review { id body }
+			}
+		}`
+		runConcurrentQueryRequests(t, h, 12, 30, func(g, it int) (string, map[string]any, any) {
+			id := fmt.Sprintf("r%d", (g+it)%3+1)
+			body := fmt.Sprintf("b%d", (g+it)%3+1)
+			reps := []any{map[string]any{"__typename": "Review", "id": id}}
+			return query, map[string]any{"reps": reps},
+				map[string]any{"data": map[string]any{"_entities": []any{map[string]any{"id": id, "body": body}}}}
+		})
+	})
+}
+
+func runConcurrentQueryRequests(t *testing.T, h http.Handler, goroutines, iterations int, build func(g, it int) (string, map[string]any, any)) {
+	t.Helper()
+	var wg sync.WaitGroup
+	errs := make(chan string, goroutines*iterations)
+	for g := 0; g < goroutines; g++ {
+		g := g
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for it := 0; it < iterations; it++ {
+				query, vars, want := build(g, it)
+				payload := map[string]any{"query": query}
+				if vars != nil {
+					payload["variables"] = vars
+				}
+				body, err := json.Marshal(payload)
+				if err != nil {
+					errs <- fmt.Sprintf("marshal request: %v", err)
+					continue
+				}
+				req := httptest.NewRequest(http.MethodPost, "/graphql", bytes.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, req)
+				if rec.Code != http.StatusOK {
+					errs <- fmt.Sprintf("status = %d; body=%s", rec.Code, rec.Body)
+					continue
+				}
+				var got any
+				dec := json.NewDecoder(bytes.NewReader(rec.Body.Bytes()))
+				dec.UseNumber()
+				if err := dec.Decode(&got); err != nil {
+					errs <- fmt.Sprintf("decode response %s: %v", rec.Body, err)
+					continue
+				}
+				if !reflect.DeepEqual(got, want) {
+					errs <- fmt.Sprintf("response mismatch\ngot:  %s\nwant: %v", rec.Body, want)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for msg := range errs {
+		t.Error(msg)
+	}
 }
