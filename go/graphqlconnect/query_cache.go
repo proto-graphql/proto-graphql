@@ -7,6 +7,7 @@ import (
 	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
+	"github.com/vektah/gqlparser/v2/lexer"
 )
 
 const defaultQueryCacheSize = 16 << 20
@@ -150,9 +151,11 @@ func queryDocumentWeight(query string, doc *ast.QueryDocument) int {
 	}
 	var astBytes uint64
 	astBytes += uint64(unsafe.Sizeof(ast.QueryDocument{}))
-	if doc.Position != nil {
-		astBytes += uint64(unsafe.Sizeof(ast.Position{}))
-	}
+	astBytes += uint64(unsafe.Sizeof(ast.Source{}))
+	astBytes += sliceWeight(doc.Operations, unsafe.Sizeof((*ast.OperationDefinition)(nil)))
+	astBytes += sliceWeight(doc.Fragments, unsafe.Sizeof((*ast.FragmentDefinition)(nil)))
+	astBytes += positionWeight(doc.Position)
+	astBytes += commentGroupWeight(doc.Comment)
 	for _, op := range doc.Operations {
 		astBytes += operationDefinitionWeight(op)
 	}
@@ -180,7 +183,26 @@ func positionWeight(pos *ast.Position) uint64 {
 	if pos == nil {
 		return 0
 	}
-	return uint64(unsafe.Sizeof(ast.Position{}))
+	// Parser positions point into a copied lexer.Token, so the token stays
+	// alive with the node rather than just its ast.Position field.
+	return uint64(unsafe.Sizeof(lexer.Token{}))
+}
+
+func commentGroupWeight(group *ast.CommentGroup) uint64 {
+	if group == nil {
+		return 0
+	}
+	w := uint64(unsafe.Sizeof(ast.CommentGroup{}))
+	w += sliceWeight(group.List, unsafe.Sizeof((*ast.Comment)(nil)))
+	for _, comment := range group.List {
+		if comment == nil {
+			continue
+		}
+		w += uint64(unsafe.Sizeof(ast.Comment{}))
+		w += uint64(len(comment.Value))
+		w += positionWeight(comment.Position)
+	}
+	return w
 }
 
 func operationDefinitionWeight(op *ast.OperationDefinition) uint64 {
@@ -193,6 +215,7 @@ func operationDefinitionWeight(op *ast.OperationDefinition) uint64 {
 	w += directivesWeight(op.Directives)
 	w += selectionSetWeight(op.SelectionSet)
 	w += positionWeight(op.Position)
+	w += commentGroupWeight(op.Comment)
 	return w
 }
 
@@ -206,6 +229,7 @@ func fragmentDefinitionWeight(frag *ast.FragmentDefinition) uint64 {
 	w += directivesWeight(frag.Directives)
 	w += selectionSetWeight(frag.SelectionSet)
 	w += positionWeight(frag.Position)
+	w += commentGroupWeight(frag.Comment)
 	return w
 }
 
@@ -221,6 +245,7 @@ func variableDefinitionsWeight(defs ast.VariableDefinitionList) uint64 {
 		w += valueWeight(def.DefaultValue)
 		w += directivesWeight(def.Directives)
 		w += positionWeight(def.Position)
+		w += commentGroupWeight(def.Comment)
 	}
 	return w
 }
@@ -250,6 +275,12 @@ func fieldWeight(field *ast.Field) uint64 {
 	w += directivesWeight(field.Directives)
 	w += selectionSetWeight(field.SelectionSet)
 	w += positionWeight(field.Position)
+	w += commentGroupWeight(field.Comment)
+	if field.Name == "__typename" && field.Definition != nil {
+		// The validator allocates a FieldDefinition and Type per __typename.
+		w += uint64(unsafe.Sizeof(ast.FieldDefinition{}))
+		w += typeWeight(field.Definition.Type)
+	}
 	return w
 }
 
@@ -261,6 +292,7 @@ func fragmentSpreadWeight(spread *ast.FragmentSpread) uint64 {
 	w += uint64(len(spread.Name))
 	w += directivesWeight(spread.Directives)
 	w += positionWeight(spread.Position)
+	w += commentGroupWeight(spread.Comment)
 	return w
 }
 
@@ -273,6 +305,7 @@ func inlineFragmentWeight(fragment *ast.InlineFragment) uint64 {
 	w += directivesWeight(fragment.Directives)
 	w += selectionSetWeight(fragment.SelectionSet)
 	w += positionWeight(fragment.Position)
+	w += commentGroupWeight(fragment.Comment)
 	return w
 }
 
@@ -286,6 +319,7 @@ func argumentsWeight(args ast.ArgumentList) uint64 {
 		w += uint64(len(arg.Name))
 		w += valueWeight(arg.Value)
 		w += positionWeight(arg.Position)
+		w += commentGroupWeight(arg.Comment)
 	}
 	return w
 }
@@ -319,8 +353,10 @@ func valueWeight(value *ast.Value) uint64 {
 		w += uint64(len(child.Name))
 		w += valueWeight(child.Value)
 		w += positionWeight(child.Position)
+		w += commentGroupWeight(child.Comment)
 	}
 	w += positionWeight(value.Position)
+	w += commentGroupWeight(value.Comment)
 	return w
 }
 
