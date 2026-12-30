@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package cycle.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/cycle/v1;cyclev1";
+
+message NodeA {
+  NodeB b = 1;
+  string name = 2;
+}
+
+message NodeB {
+  NodeA a = 1;
+  string name = 2;
+}
+
+message Choice {
+  option (graphql.object_type).squash_union = true;
+
+  oneof value {
+    NodeA a = 1;
+    NodeB b = 2;
+  }
+}
+
+message Holder {
+  Choice choice = 1;
+  NodeA first = 2;
+  NodeA second = 3;
+}
+
+message GetNodeRequest {}
+
+message GetHolderRequest {}
+
+message ProbeRequest {}
+
+message ProbeResponse {
+  string value = 1;
+}
+
+service CycleService {
+  rpc GetNode(GetNodeRequest) returns (NodeA) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query" field: "node" }]
+    };
+  }
+
+  rpc GetHolder(GetHolderRequest) returns (Holder) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query" field: "holder" }]
+    };
+  }
+
+  rpc Probe(ProbeRequest) returns (ProbeResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "NodeA" field: "probe" }]
+    };
+  }
+}
