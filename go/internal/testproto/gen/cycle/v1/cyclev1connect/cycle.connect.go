@@ -30,6 +30,8 @@ const (
 	CycleServiceGetHolderProcedure = "/cycle.v1.CycleService/GetHolder"
 	// CycleServiceProbeProcedure is the procedure name of the CycleService's Probe RPC.
 	CycleServiceProbeProcedure = "/cycle.v1.CycleService/Probe"
+	// CycleServiceProbeBProcedure is the procedure name of the CycleService's ProbeB RPC.
+	CycleServiceProbeBProcedure = "/cycle.v1.CycleService/ProbeB"
 )
 
 var (
@@ -54,6 +56,13 @@ var (
 			Procedure:  CycleServiceProbeProcedure,
 		}
 	})
+	cycleServiceProbeBSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_cycle_v1_cycle_proto.Services().ByName("CycleService").Methods().ByName("ProbeB"),
+			Procedure:  CycleServiceProbeBProcedure,
+		}
+	})
 )
 
 // CycleServiceClient is a client for the cycle.v1.CycleService service.
@@ -61,6 +70,7 @@ type CycleServiceClient interface {
 	GetNode(context.Context, *v1.GetNodeRequest) (*v1.NodeA, error)
 	GetHolder(context.Context, *v1.GetHolderRequest) (*v1.Holder, error)
 	Probe(context.Context, *v1.ProbeRequest) (*v1.ProbeResponse, error)
+	ProbeB(context.Context, *v1.ProbeRequest) (*v1.ProbeResponse, error)
 }
 
 // NewCycleServiceClient constructs a client for the cycle.v1.CycleService service. Multiple service
@@ -74,6 +84,7 @@ type CycleServiceHandler interface {
 	GetNode(context.Context, *v1.GetNodeRequest) (*v1.NodeA, error)
 	GetHolder(context.Context, *v1.GetHolderRequest) (*v1.Holder, error)
 	Probe(context.Context, *v1.ProbeRequest) (*v1.ProbeResponse, error)
+	ProbeB(context.Context, *v1.ProbeRequest) (*v1.ProbeResponse, error)
 }
 
 // RegisterCycleServiceHandler registers svc as the cycle.v1.CycleService implementation on server.
@@ -83,6 +94,7 @@ func RegisterCycleServiceHandler(server *connect.Server, svc CycleServiceHandler
 		connect.Method{Spec: cycleServiceGetNodeSpec(), Handler: adapter.getNode},
 		connect.Method{Spec: cycleServiceGetHolderSpec(), Handler: adapter.getHolder},
 		connect.Method{Spec: cycleServiceProbeSpec(), Handler: adapter.probe},
+		connect.Method{Spec: cycleServiceProbeBSpec(), Handler: adapter.probeB},
 	)
 }
 
@@ -99,6 +111,10 @@ func (UnimplementedCycleServiceHandler) GetHolder(context.Context, *v1.GetHolder
 
 func (UnimplementedCycleServiceHandler) Probe(context.Context, *v1.ProbeRequest) (*v1.ProbeResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "cycle.v1.CycleService.Probe is not implemented")
+}
+
+func (UnimplementedCycleServiceHandler) ProbeB(context.Context, *v1.ProbeRequest) (*v1.ProbeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "cycle.v1.CycleService.ProbeB is not implemented")
 }
 
 type cycleServiceClient struct {
@@ -124,6 +140,14 @@ func (c *cycleServiceClient) GetHolder(ctx context.Context, req *v1.GetHolderReq
 func (c *cycleServiceClient) Probe(ctx context.Context, req *v1.ProbeRequest) (*v1.ProbeResponse, error) {
 	var res v1.ProbeResponse
 	if err := c.client.CallUnary(ctx, cycleServiceProbeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *cycleServiceClient) ProbeB(ctx context.Context, req *v1.ProbeRequest) (*v1.ProbeResponse, error) {
+	var res v1.ProbeResponse
+	if err := c.client.CallUnary(ctx, cycleServiceProbeBSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -161,6 +185,18 @@ func (h cycleServiceHandler) probe(ctx context.Context, _ connect.Spec, stream c
 		return err
 	}
 	res, err := h.svc.Probe(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h cycleServiceHandler) probeB(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ProbeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ProbeB(ctx, &req)
 	if err != nil {
 		return err
 	}

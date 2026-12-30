@@ -443,14 +443,16 @@ const file_cycle_v1_cycle_proto_rawDesc = "" +
 	"\x10GetHolderRequest\"\x0e\n" +
 	"\fProbeRequest\"%\n" +
 	"\rProbeResponse\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05value2\xfb\x01\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value2\xcd\x02\n" +
 	"\fCycleService\x12I\n" +
 	"\aGetNode\x12\x18.cycle.v1.GetNodeRequest\x1a\x0f.cycle.v1.NodeA\"\x13\u0080\x01\x0f2\r\n" +
 	"\x05Query\x12\x04node\x12P\n" +
 	"\tGetHolder\x12\x1a.cycle.v1.GetHolderRequest\x1a\x10.cycle.v1.Holder\"\x15\u0080\x01\x112\x0f\n" +
 	"\x05Query\x12\x06holder\x12N\n" +
 	"\x05Probe\x12\x16.cycle.v1.ProbeRequest\x1a\x17.cycle.v1.ProbeResponse\"\x14\u0080\x01\x102\x0e\n" +
-	"\x05NodeA\x12\x05probeBSZQgithub.com/proto-graphql/proto-graphql/go/internal/testproto/gen/cycle/v1;cyclev1b\x06proto3"
+	"\x05NodeA\x12\x05probe\x12P\n" +
+	"\x06ProbeB\x12\x16.cycle.v1.ProbeRequest\x1a\x17.cycle.v1.ProbeResponse\"\x15\u0080\x01\x112\x0f\n" +
+	"\x05NodeB\x12\x06probeBBSZQgithub.com/proto-graphql/proto-graphql/go/internal/testproto/gen/cycle/v1;cyclev1b\x06proto3"
 
 var (
 	file_cycle_v1_cycle_proto_rawDescOnce sync.Once
@@ -486,11 +488,13 @@ var file_cycle_v1_cycle_proto_depIdxs = []int32{
 	4,  // 7: cycle.v1.CycleService.GetNode:input_type -> cycle.v1.GetNodeRequest
 	5,  // 8: cycle.v1.CycleService.GetHolder:input_type -> cycle.v1.GetHolderRequest
 	6,  // 9: cycle.v1.CycleService.Probe:input_type -> cycle.v1.ProbeRequest
-	0,  // 10: cycle.v1.CycleService.GetNode:output_type -> cycle.v1.NodeA
-	3,  // 11: cycle.v1.CycleService.GetHolder:output_type -> cycle.v1.Holder
-	7,  // 12: cycle.v1.CycleService.Probe:output_type -> cycle.v1.ProbeResponse
-	10, // [10:13] is the sub-list for method output_type
-	7,  // [7:10] is the sub-list for method input_type
+	6,  // 10: cycle.v1.CycleService.ProbeB:input_type -> cycle.v1.ProbeRequest
+	0,  // 11: cycle.v1.CycleService.GetNode:output_type -> cycle.v1.NodeA
+	3,  // 12: cycle.v1.CycleService.GetHolder:output_type -> cycle.v1.Holder
+	7,  // 13: cycle.v1.CycleService.Probe:output_type -> cycle.v1.ProbeResponse
+	7,  // 14: cycle.v1.CycleService.ProbeB:output_type -> cycle.v1.ProbeResponse
+	11, // [11:15] is the sub-list for method output_type
+	7,  // [7:11] is the sub-list for method input_type
 	7,  // [7:7] is the sub-list for extension type_name
 	7,  // [7:7] is the sub-list for extension extendee
 	0,  // [0:7] is the sub-list for field type_name
