@@ -1,0 +1,80 @@
+{
+  "version": 2,
+  "service": "translate.testdata.lookupmultifix.FixedLookupListFieldOnlyResponseService",
+  "federation": "apollo2",
+  "query": [
+    {
+      "name": "listFieldLookup",
+      "type": {
+        "name": "Item",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookupmultifix.FixedLookupListFieldOnlyResponseService/BatchGet",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Item",
+      "message": "translate.testdata.lookupmultifix.Item",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "listFieldLookup",
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.lookupmultifix.FixedLookupListFieldOnlyResponseService/BatchGet",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    }
+  ]
+}

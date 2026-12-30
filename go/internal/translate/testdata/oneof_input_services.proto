@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package translate.testdata.oneofinputservices;
 
+import "google/protobuf/empty.proto";
 import "graphql/schema.proto";
 
 enum Kind {
@@ -151,6 +152,10 @@ message SquashOutputOnlyRequest {
 }
 
 service SquashRequestBindingService {
+  rpc Ping(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ping" }] };
+  }
+
   rpc GetBySquashKey(SquashKeyRequest) returns (SimpleResponse) {
     option (graphql.rpc) = {
       resolvers: [{

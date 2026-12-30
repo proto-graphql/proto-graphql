@@ -183,8 +183,10 @@ service DuplicateSkipResolverService {
   rpc Resolve(DuplicateSkipRequest) returns (DuplicateSkipResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
-      resolvers: [{ parent: "Query", field: "items" }]
+      resolvers: [
+        { parent: "Query", field: "items" },
+        { parent: "Query", field: "entity", federation: { lookup: true } }
+      ]
     };
   }
 }

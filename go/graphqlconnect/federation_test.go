@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect/v2"
 
@@ -20,7 +18,7 @@ import (
 )
 
 type recentReviewCall struct {
-	userID int32
+	userID string
 	limit  *int32
 }
 
@@ -52,6 +50,7 @@ type testFederationService struct {
 	bigItems map[uint64]*federationv1.BigItem
 	reviews  map[string]*federationv1.Review
 
+	getReviewCalls      []string
 	batchReviewsCalls   [][]string
 	batchProductsCalls  [][]int32
 	batchBigItemsCalls  [][]uint64
@@ -65,6 +64,10 @@ type testFederationService struct {
 	pickRequests        []*federationv1.ListReviewsByPickRequest
 	productReviewsCalls []int32
 	checkLeadCalls      []int
+	accountLabelCalls   []int64
+	ownerLabelCalls     []int64
+	groupLabelCalls     []string
+	shelfLabelCalls     []int32
 
 	getReviewFunc       func(context.Context, *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error)
 	getTeamFunc         func(context.Context, *federationv1.GetTeamRequest) (*federationv1.GetTeamResponse, error)
@@ -151,12 +154,18 @@ func defaultTeam(id string) *federationv1.Team {
 		},
 		ProductIds:         []int32{1, 2, 1, 0},
 		RequiredProductIds: []int32{2},
+		LeadReviewId:       "r1",
+		ReviewIds:          []string{"r1", "r1", "r3"},
 	}
 }
 
 func (s *testFederationService) GetReview(ctx context.Context, req *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error) {
-	if s.getReviewFunc != nil {
-		return s.getReviewFunc(ctx, req)
+	s.mu.Lock()
+	s.getReviewCalls = append(s.getReviewCalls, req.GetId())
+	hook := s.getReviewFunc
+	s.mu.Unlock()
+	if hook != nil {
+		return hook(ctx, req)
 	}
 	return &federationv1.GetReviewResponse{Review: s.reviews[req.GetId()]}, nil
 }
@@ -243,6 +252,50 @@ func (s *testFederationService) BatchGetBigItems(_ context.Context, req *federat
 		}
 	}
 	return &federationv1.BatchGetBigItemsResponse{Items: out}, nil
+}
+
+func (s *testFederationService) GetNumericRecord(_ context.Context, req *federationv1.GetNumericRecordRequest) (*federationv1.NumericRecord, error) {
+	return &federationv1.NumericRecord{Id: req.GetId(), Label: fmt.Sprintf("record-%d", req.GetId())}, nil
+}
+
+func (s *testFederationService) BatchGetNumericRecords(_ context.Context, req *federationv1.BatchGetNumericRecordsRequest) (*federationv1.BatchGetNumericRecordsResponse, error) {
+	var out []*federationv1.NumericBatchRecord
+	for _, id := range req.GetIds() {
+		out = append(out, &federationv1.NumericBatchRecord{Id: id, Label: fmt.Sprintf("record-%d", id)})
+	}
+	return &federationv1.BatchGetNumericRecordsResponse{Records: out}, nil
+}
+
+func (s *testFederationService) GetNumericRefs(_ context.Context, _ *federationv1.GetNumericRefsRequest) (*federationv1.NumericRefs, error) {
+	return &federationv1.NumericRefs{Id: "refs", SingleRecordId: 1, RecordIds: []int64{1, 2, 1}}, nil
+}
+
+func (s *testFederationService) ListAccountLabel(_ context.Context, req *federationv1.AccountLabelRequest) (*federationv1.LabelResponse, error) {
+	s.mu.Lock()
+	s.accountLabelCalls = append(s.accountLabelCalls, req.GetAccountId())
+	s.mu.Unlock()
+	return &federationv1.LabelResponse{Label: fmt.Sprintf("account-%d", req.GetAccountId())}, nil
+}
+
+func (s *testFederationService) ListOwnerLabel(_ context.Context, req *federationv1.ListOwnerLabelRequest) (*federationv1.LabelResponse, error) {
+	s.mu.Lock()
+	s.ownerLabelCalls = append(s.ownerLabelCalls, req.GetOwnerId())
+	s.mu.Unlock()
+	return &federationv1.LabelResponse{Label: fmt.Sprintf("owner-%d", req.GetOwnerId())}, nil
+}
+
+func (s *testFederationService) ListGroupLabel(_ context.Context, req *federationv1.ListGroupLabelRequest) (*federationv1.LabelResponse, error) {
+	s.mu.Lock()
+	s.groupLabelCalls = append(s.groupLabelCalls, req.GetGroupName())
+	s.mu.Unlock()
+	return &federationv1.LabelResponse{Label: "group-" + req.GetGroupName()}, nil
+}
+
+func (s *testFederationService) ListShelfLabel(_ context.Context, req *federationv1.ListShelfLabelRequest) (*federationv1.LabelResponse, error) {
+	s.mu.Lock()
+	s.shelfLabelCalls = append(s.shelfLabelCalls, req.GetShelfNo())
+	s.mu.Unlock()
+	return &federationv1.LabelResponse{Label: fmt.Sprintf("shelf-%d", req.GetShelfNo())}, nil
 }
 
 func (s *testFederationService) ListReviewsByProduct(ctx context.Context, req *federationv1.ListReviewsByProductRequest) (*federationv1.ListReviewsByProductResponse, error) {
@@ -385,9 +438,9 @@ func (s *testFederationService) RecentReviewsByUser(ctx context.Context, req *fe
 		return hook(ctx, req)
 	}
 	return &federationv1.RecentReviewsByUserResponse{Reviews: []*federationv1.Review{{
-		Id:       fmt.Sprintf("recent-%d", req.GetUserId()),
+		Id:       "recent-" + req.GetUserId(),
 		Body:     "recent",
-		AuthorId: strconv.Itoa(int(req.GetUserId())),
+		AuthorId: req.GetUserId(),
 	}}}, nil
 }
 
@@ -436,116 +489,119 @@ func buildFederationHandler(t *testing.T, svc *testFederationService, server *co
 	return h
 }
 
-func TestEntitiesResolution(t *testing.T) {
-	t.Run("same type single call with missing key", func(t *testing.T) {
+func TestLookupFieldResolution(t *testing.T) {
+	t.Run("Get lookup calls RPC once per field and missing returns null", func(t *testing.T) {
 		svc := newTestFederationService()
 		h := buildFederationHandler(t, svc, nil)
-		resp := doGraphQL(t, h, `query($reps: [_Any!]!) {
-			_entities(representations: $reps) {
-				__typename
-				... on Review { id body }
-			}
-		}`, map[string]any{"reps": []any{
-			map[string]any{"__typename": "Review", "id": "r1"},
-			map[string]any{"__typename": "Review", "id": "missing"},
-			map[string]any{"__typename": "Review", "id": "r3"},
-		}}, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"__typename": "Review", "id": "r1", "body": "b1"},
-			null,
-			{"__typename": "Review", "id": "r3", "body": "b3"}
-		]}`)
+		resp := doGraphQL(t, h, `query($id: ID!) {
+			a: review(id: "r1") { id body }
+			b: review(id: "missing") { id body }
+			c: review(id: $id) { id body }
+		}`, map[string]any{"id": "r3"}, nil)
+		assertJSONData(t, resp, `{
+			"a": {"id": "r1", "body": "b1"},
+			"b": null,
+			"c": {"id": "r3", "body": "b3"}
+		}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
+		}
 		svc.mu.Lock()
-		calls := append([][]string(nil), svc.batchReviewsCalls...)
+		calls := append([]string(nil), svc.getReviewCalls...)
 		svc.mu.Unlock()
-		if len(calls) != 1 || strings.Join(calls[0], ",") != "r1,missing,r3" {
-			t.Fatalf("BatchGetReviews calls = %v, want one call with r1,missing,r3", calls)
+		sort.Strings(calls)
+		if fmt.Sprint(calls) != "[missing r1 r3]" {
+			t.Fatalf("GetReview calls = %v, want [missing r1 r3]", calls)
 		}
 	})
 
-	t.Run("mixed types call once per type", func(t *testing.T) {
+	t.Run("Get lookup NOT_FOUND returns null without errors", func(t *testing.T) {
 		svc := newTestFederationService()
+		svc.getReviewFunc = func(context.Context, *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error) {
+			return nil, connect.NewError(connect.CodeNotFound, "review not found")
+		}
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Product", id: 1},
-				{__typename: "Review", id: "r2"},
-				{__typename: "Product", id: 2},
-				{__typename: "Review", id: "r3"}
-			]) {
-				__typename
-				... on Product { productId: id name }
-				... on Review { reviewId: id body }
-			}
+			a: review(id: "r1") { id }
+			b: review(id: "r2") { id }
 		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"__typename": "Product", "productId": 1, "name": "p-one"},
-			{"__typename": "Review", "reviewId": "r2", "body": "b2"},
-			{"__typename": "Product", "productId": 2, "name": "p-two"},
-			{"__typename": "Review", "reviewId": "r3", "body": "b3"}
-		]}`)
-		svc.mu.Lock()
-		defer svc.mu.Unlock()
-		if len(svc.batchProductsCalls) != 1 || len(svc.batchReviewsCalls) != 1 {
-			t.Fatalf("calls: products=%v reviews=%v, want one each", svc.batchProductsCalls, svc.batchReviewsCalls)
+		assertJSONData(t, resp, `{"a": null, "b": null}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
 		}
 	})
 
-	t.Run("duplicate keys are sent once", func(t *testing.T) {
+	t.Run("Get lookup other RPC error propagates", func(t *testing.T) {
 		svc := newTestFederationService()
-		h := buildFederationHandler(t, svc, nil)
-		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Review", id: "r1"},
-				{__typename: "Review", id: "r1"},
-				{__typename: "Product", id: 1},
-				{__typename: "Product", id: 1}
-			]) { __typename }
-		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"__typename": "Review"},
-			{"__typename": "Review"},
-			{"__typename": "Product"},
-			{"__typename": "Product"}
-		]}`)
-		svc.mu.Lock()
-		defer svc.mu.Unlock()
-		if len(svc.batchReviewsCalls) != 1 || strings.Join(svc.batchReviewsCalls[0], ",") != "r1" {
-			t.Fatalf("BatchGetReviews calls = %v", svc.batchReviewsCalls)
+		svc.getReviewFunc = func(context.Context, *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error) {
+			return nil, connect.NewError(connect.CodeUnavailable, "review down")
 		}
-		if len(svc.batchProductsCalls) != 1 || len(svc.batchProductsCalls[0]) != 1 || svc.batchProductsCalls[0][0] != 1 {
-			t.Fatalf("BatchGetProducts calls = %v", svc.batchProductsCalls)
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{ review(id: "r1") { id } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `{"review": null}`)
+		if len(resp.Errors) != 1 || resp.Errors[0].Message != "review down" || resp.Errors[0].Extensions["code"] != "UNAVAILABLE" {
+			t.Fatalf("errors = %+v", resp.Errors)
 		}
 	})
 
-	t.Run("max batch size splits calls", func(t *testing.T) {
+	t.Run("BatchGet lookup batches sibling aliases and fragments", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `query($skip: Boolean!) {
+			a: product(id: 1) { id name }
+			b: product(id: 2) { id name }
+			c: product(id: 1) { id name }
+			skipped: product(id: 3) @skip(if: $skip) { id name }
+			...F
+		}
+		fragment F on Query {
+			d: product(id: 2) { id name }
+		}`, map[string]any{"skip": true}, nil)
+		assertJSONData(t, resp, `{
+			"a": {"id": 1, "name": "p-one"},
+			"b": {"id": 2, "name": "p-two"},
+			"c": {"id": 1, "name": "p-one"},
+			"d": {"id": 2, "name": "p-two"}
+		}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
+		}
+		svc.mu.Lock()
+		calls := append([][]int32(nil), svc.batchProductsCalls...)
+		svc.mu.Unlock()
+		if len(calls) != 1 || fmt.Sprint(calls[0]) != "[1 2]" {
+			t.Fatalf("BatchGetProducts calls = %v, want one call with [1 2]", calls)
+		}
+	})
+
+	t.Run("BatchGet lookup splits by max batch size and missing key is null", func(t *testing.T) {
 		svc := newTestFederationService()
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Product", id: 1},
-				{__typename: "Product", id: 2},
-				{__typename: "Product", id: 3},
-				{__typename: "Product", id: 4},
-				{__typename: "Product", id: 5}
-			]) {
-				... on Product { id name }
-			}
+			p1: product(id: 1) { id name }
+			p2: product(id: 2) { id name }
+			p3: product(id: 3) { id name }
+			p4: product(id: 4) { id name }
+			p5: product(id: 5) { id name }
 		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"id": 1, "name": "p-one"},
-			{"id": 2, "name": "p-two"},
-			{"id": 3, "name": "p-three"},
-			{"id": 4, "name": "p-four"},
-			null
-		]}`)
+		assertJSONData(t, resp, `{
+			"p1": {"id": 1, "name": "p-one"},
+			"p2": {"id": 2, "name": "p-two"},
+			"p3": {"id": 3, "name": "p-three"},
+			"p4": {"id": 4, "name": "p-four"},
+			"p5": null
+		}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
+		}
 		svc.mu.Lock()
-		defer svc.mu.Unlock()
-		if len(svc.batchProductsCalls) != 3 {
-			t.Fatalf("BatchGetProducts calls = %v, want 3", svc.batchProductsCalls)
+		calls := append([][]int32(nil), svc.batchProductsCalls...)
+		svc.mu.Unlock()
+		if len(calls) != 3 {
+			t.Fatalf("BatchGetProducts calls = %v, want 3", calls)
 		}
 		var got []string
-		for _, call := range svc.batchProductsCalls {
+		for _, call := range calls {
 			got = append(got, fmt.Sprint(call))
 		}
 		sort.Strings(got)
@@ -556,68 +612,89 @@ func TestEntitiesResolution(t *testing.T) {
 		}
 	})
 
-	t.Run("duplicate entity result errors per position", func(t *testing.T) {
+	t.Run("BatchGet lookup duplicate result errors per field", func(t *testing.T) {
 		svc := newTestFederationService()
-		svc.batchReviewsFunc = func(ids []string) ([]*federationv1.Review, error) {
-			return []*federationv1.Review{
-				{Id: "r1", Body: "first"},
-				{Id: "r1", Body: "second"},
-				{Id: "r3", Body: "b3"},
+		svc.batchProductsFunc = func([]int32) ([]*federationv1.Product, error) {
+			return []*federationv1.Product{
+				{Id: 1, Name: "first"},
+				{Id: 1, Name: "second"},
+				{Id: 3, Name: "p-three"},
 			}, nil
 		}
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Review", id: "r1"},
-				{__typename: "Review", id: "r3"}
-			]) { ... on Review { id body } }
+			dup: product(id: 1) { id name }
+			ok: product(id: 3) { id name }
 		}`, nil, nil)
-		assertJSONDataOnly(t, resp, `{"_entities": [null, {"id": "r3", "body": "b3"}]}`)
+		assertJSONDataOnly(t, resp, `{
+			"dup": null,
+			"ok": {"id": 3, "name": "p-three"}
+		}`)
 		if len(resp.Errors) != 1 {
 			t.Fatalf("errors = %+v, want 1", resp.Errors)
 		}
-		if got := pathStrings(resp.Errors[0].Path); strings.Join(got, ".") != "_entities.0" {
-			t.Fatalf("path = %v, want _entities.0", got)
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "dup" {
+			t.Fatalf("path = %s, want dup", got)
 		}
 		if !strings.Contains(resp.Errors[0].Message, "multiple") {
 			t.Fatalf("message = %q", resp.Errors[0].Message)
 		}
 	})
 
-	t.Run("representation errors only null their position", func(t *testing.T) {
+	t.Run("BatchGet lookup RPC error marks all lookups in the call", func(t *testing.T) {
 		svc := newTestFederationService()
-		h := buildFederationHandler(t, svc, nil)
-		resp := doGraphQL(t, h, `query($reps: [_Any!]!) {
-			_entities(representations: $reps) {
-				__typename
-				... on Review { id }
-			}
-		}`, map[string]any{"reps": []any{
-			"not-an-object",
-			map[string]any{"id": "r1"},
-			map[string]any{"__typename": 123, "id": "r1"},
-			map[string]any{"__typename": "Unknown", "id": "r1"},
-			map[string]any{"__typename": "User"},
-			map[string]any{"__typename": "User", "id": nil},
-			map[string]any{"__typename": "Review", "id": true},
-			map[string]any{"__typename": "Review", "id": "r1"},
-		}}, nil)
-		assertJSONDataOnly(t, resp, `{"_entities": [null, null, null, null, null, null, null, {"__typename": "Review", "id": "r1"}]}`)
-		if len(resp.Errors) != 7 {
-			t.Fatalf("errors = %+v, want 7", resp.Errors)
+		svc.batchProductsFunc = func([]int32) ([]*federationv1.Product, error) {
+			return nil, connect.NewError(connect.CodeUnavailable, "products down")
 		}
-		for i, e := range resp.Errors {
-			want := fmt.Sprintf("_entities.%d", i)
-			if got := strings.Join(pathStrings(e.Path), "."); got != want {
-				t.Fatalf("error[%d] path = %s, want %s", i, got, want)
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{
+			a: product(id: 1) { id }
+			b: product(id: 2) { id }
+		}`, nil, nil)
+		assertJSONDataOnly(t, resp, `{"a": null, "b": null}`)
+		if len(resp.Errors) != 2 {
+			t.Fatalf("errors = %+v, want 2", resp.Errors)
+		}
+		for i, wantPath := range [][]string{{"a"}, {"b"}} {
+			if got := strings.Join(pathStrings(resp.Errors[i].Path), "."); got != strings.Join(wantPath, ".") {
+				t.Fatalf("error[%d] path = %s, want %v", i, got, wantPath)
+			}
+			if resp.Errors[i].Message != "products down" || resp.Errors[i].Extensions["code"] != "UNAVAILABLE" {
+				t.Fatalf("error[%d] = %+v", i, resp.Errors[i])
 			}
 		}
 		svc.mu.Lock()
-		defer svc.mu.Unlock()
-		if len(svc.batchReviewsCalls) != 1 || strings.Join(svc.batchReviewsCalls[0], ",") != "r1" {
-			t.Fatalf("BatchGetReviews calls = %v, want one call with r1", svc.batchReviewsCalls)
+		calls := append([][]int32(nil), svc.batchProductsCalls...)
+		svc.mu.Unlock()
+		if len(calls) != 1 || fmt.Sprint(calls[0]) != "[1 2]" {
+			t.Fatalf("BatchGetProducts calls = %v, want one call with [1 2]", calls)
 		}
 	})
+
+	t.Run("BatchGet lookup NOT_FOUND is an RPC error", func(t *testing.T) {
+		svc := newTestFederationService()
+		svc.batchProductsFunc = func([]int32) ([]*federationv1.Product, error) {
+			return nil, connect.NewError(connect.CodeNotFound, "products not found")
+		}
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{
+			a: product(id: 1) { id }
+			b: product(id: 2) { id }
+		}`, nil, nil)
+		assertJSONDataOnly(t, resp, `{"a": null, "b": null}`)
+		if len(resp.Errors) != 2 {
+			t.Fatalf("errors = %+v, want 2", resp.Errors)
+		}
+		for i, wantPath := range [][]string{{"a"}, {"b"}} {
+			if got := strings.Join(pathStrings(resp.Errors[i].Path), "."); got != strings.Join(wantPath, ".") {
+				t.Fatalf("error[%d] path = %s, want %v", i, got, wantPath)
+			}
+			if resp.Errors[i].Message != "products not found" || resp.Errors[i].Extensions["code"] != "NOT_FOUND" {
+				t.Fatalf("error[%d] = %+v", i, resp.Errors[i])
+			}
+		}
+	})
+
 }
 
 func TestBatchFieldResolution(t *testing.T) {
@@ -651,42 +728,54 @@ func TestBatchFieldResolution(t *testing.T) {
 		}
 	})
 
-	t.Run("grouped batch field missing key gives empty list", func(t *testing.T) {
-		svc := newTestFederationService()
-		h := buildFederationHandler(t, svc, nil)
-		resp := doGraphQL(t, h, `{
-			_entities(representations: [{__typename: "User", id: "nouser"}]) {
-				... on User { id reviews { id } }
-			}
-		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [{"id": "nouser", "reviews": []}]}`)
-	})
-
 	t.Run("single batch field missing is null and duplicate errors", func(t *testing.T) {
 		svc := newTestFederationService()
+		svc.featuredReviewFunc = func(ids []string) ([]*federationv1.Review, error) {
+			var out []*federationv1.Review
+			for _, id := range ids {
+				switch id {
+				case "u1":
+					out = append(out,
+						&federationv1.Review{Id: "a1", AuthorId: "u1"},
+						&federationv1.Review{Id: "a2", AuthorId: "u1"},
+					)
+				case "u3":
+					out = append(out, &federationv1.Review{Id: "r5", AuthorId: "u3", Body: "b5"})
+				}
+			}
+			return out, nil
+		}
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "User", id: "u1"},
-				{__typename: "User", id: "nouser"},
-				{__typename: "User", id: "ambig"}
-			]) {
-				... on User { id featuredReview { id } }
-			}
+			teams { members { user { id featuredReview { id } } } }
 		}`, nil, nil)
-		assertJSONDataOnly(t, resp, `{"_entities": [
-			{"id": "u1", "featuredReview": {"id": "r2"}},
-			{"id": "nouser", "featuredReview": null},
-			{"id": "ambig", "featuredReview": null}
+		assertJSONDataOnly(t, resp, `{"teams": [
+			{"members": [
+				{"user": {"id": "u1", "featuredReview": null}},
+				{"user": {"id": "u2", "featuredReview": null}}
+			]},
+			{"members": [
+				{"user": {"id": "u1", "featuredReview": null}},
+				{"user": {"id": "u3", "featuredReview": {"id": "r5"}}}
+			]}
 		]}`)
-		if len(resp.Errors) != 1 {
-			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		if len(resp.Errors) != 2 {
+			t.Fatalf("errors = %+v, want 2", resp.Errors)
 		}
-		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "_entities.2.featuredReview" {
-			t.Fatalf("path = %s, want _entities.2.featuredReview", got)
+		var gotPaths []string
+		for _, e := range resp.Errors {
+			gotPaths = append(gotPaths, strings.Join(pathStrings(e.Path), "."))
+			if !strings.Contains(e.Message, "multiple") {
+				t.Fatalf("message = %q", e.Message)
+			}
 		}
-		if !strings.Contains(resp.Errors[0].Message, "multiple") {
-			t.Fatalf("message = %q", resp.Errors[0].Message)
+		sort.Strings(gotPaths)
+		wantPaths := []string{
+			"teams.0.members.0.user.featuredReview",
+			"teams.1.members.0.user.featuredReview",
+		}
+		if fmt.Sprint(gotPaths) != fmt.Sprint(wantPaths) {
+			t.Fatalf("error paths = %v, want %v", gotPaths, wantPaths)
 		}
 		svc.mu.Lock()
 		defer svc.mu.Unlock()
@@ -698,7 +787,7 @@ func TestBatchFieldResolution(t *testing.T) {
 			gotCalls = append(gotCalls, strings.Join(call, ","))
 		}
 		sort.Strings(gotCalls)
-		if fmt.Sprint(gotCalls) != fmt.Sprint([]string{"ambig", "u1,nouser"}) {
+		if fmt.Sprint(gotCalls) != fmt.Sprint([]string{"u1,u2", "u3"}) {
 			t.Fatalf("BatchGetFeaturedReview calls = %v", gotCalls)
 		}
 	})
@@ -741,53 +830,17 @@ func TestBatchFieldResolution(t *testing.T) {
 }
 
 func TestNonBatchRPCFieldResolution(t *testing.T) {
-	t.Run("other subgraph parent calls per parent with ID to integer key", func(t *testing.T) {
-		svc := newTestFederationService()
-		h := buildFederationHandler(t, svc, nil)
-		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "User", id: "42"},
-				{__typename: "User", id: 43}
-			]) {
-				... on User { recentReviews(limit: 2) { id } }
-			}
-		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"recentReviews": [{"id": "recent-42"}]},
-			{"recentReviews": [{"id": "recent-43"}]}
-		]}`)
-		svc.mu.Lock()
-		defer svc.mu.Unlock()
-		if len(svc.recentReviewsCalls) != 2 {
-			t.Fatalf("RecentReviewsByUser calls = %+v, want 2", svc.recentReviewsCalls)
-		}
-		ids := []int32{svc.recentReviewsCalls[0].userID, svc.recentReviewsCalls[1].userID}
-		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-		if ids[0] != 42 || ids[1] != 43 {
-			t.Fatalf("user_id values = %v, want 42 and 43", ids)
-		}
-		for _, call := range svc.recentReviewsCalls {
-			if call.limit == nil || *call.limit != 2 {
-				t.Fatalf("limit = %v, want 2", call.limit)
-			}
-		}
-	})
-
 	t.Run("local parent calls per parent and fills bindings", func(t *testing.T) {
 		svc := newTestFederationService()
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Review", id: "r1"},
-				{__typename: "Review", id: "r3"}
-			]) {
-				... on Review { id relatedReviews(limit: 1) { id } }
-			}
+			a: review(id: "r1") { id relatedReviews(limit: 1) { id } }
+			b: review(id: "r3") { id relatedReviews(limit: 1) { id } }
 		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"id": "r1", "relatedReviews": [{"id": "r1"}]},
-			{"id": "r3", "relatedReviews": [{"id": "r3"}]}
-		]}`)
+		assertJSONData(t, resp, `{
+			"a": {"id": "r1", "relatedReviews": [{"id": "r1"}]},
+			"b": {"id": "r3", "relatedReviews": [{"id": "r3"}]}
+		}`)
 		svc.mu.Lock()
 		defer svc.mu.Unlock()
 		if len(svc.relatedReviewsCalls) != 2 {
@@ -809,17 +862,13 @@ func TestNonBatchRPCFieldResolution(t *testing.T) {
 		svc := newTestFederationService()
 		h := buildFederationHandler(t, svc, nil)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Review", id: "r1"},
-				{__typename: "Review", id: "r2"}
-			]) {
-				... on Review { id inRegion { id } }
-			}
+			a: review(id: "r1") { id inRegion { id } }
+			b: review(id: "r2") { id inRegion { id } }
 		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"id": "r1", "inRegion": [{"id": "r1"}]},
-			{"id": "r2", "inRegion": [{"id": "r2"}]}
-		]}`)
+		assertJSONData(t, resp, `{
+			"a": {"id": "r1", "inRegion": [{"id": "r1"}]},
+			"b": {"id": "r2", "inRegion": [{"id": "r2"}]}
+		}`)
 		svc.mu.Lock()
 		defer svc.mu.Unlock()
 		if len(svc.inRegionCalls) != 2 {
@@ -841,68 +890,6 @@ func TestNonBatchRPCFieldResolution(t *testing.T) {
 		}
 	})
 
-	t.Run("per-parent calls run concurrently", func(t *testing.T) {
-		started := make(chan struct{}, 2)
-		release := make(chan struct{})
-		var once sync.Once
-		svc := newTestFederationService()
-		svc.recentReviewsFunc = func(_ context.Context, req *federationv1.RecentReviewsByUserRequest) (*federationv1.RecentReviewsByUserResponse, error) {
-			started <- struct{}{}
-			once.Do(func() {
-				go func() {
-					<-started
-					<-started
-					close(release)
-				}()
-			})
-			select {
-			case <-release:
-			case <-time.After(2 * time.Second):
-				return nil, connect.NewError(connect.CodeDeadlineExceeded, "calls did not run concurrently")
-			}
-			return &federationv1.RecentReviewsByUserResponse{Reviews: []*federationv1.Review{{Id: fmt.Sprintf("recent-%d", req.GetUserId())}}}, nil
-		}
-		h := buildFederationHandler(t, svc, nil)
-		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "User", id: "42"},
-				{__typename: "User", id: "43"}
-			]) { ... on User { recentReviews { id } } }
-		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"recentReviews": [{"id": "recent-42"}]},
-			{"recentReviews": [{"id": "recent-43"}]}
-		]}`)
-	})
-
-	t.Run("per-parent abort panic is not wrapped", func(t *testing.T) {
-		svc := newTestFederationService()
-		svc.recentReviewsFunc = func(context.Context, *federationv1.RecentReviewsByUserRequest) (*federationv1.RecentReviewsByUserResponse, error) {
-			panic(http.ErrAbortHandler)
-		}
-		h := buildFederationHandler(t, svc, nil)
-		query := `{ _entities(representations: [{__typename: "User", id: "42"}]) { ... on User { recentReviews { id } } } }`
-		if recovered := callHandlerRecover(t, h, query); recovered != http.ErrAbortHandler {
-			t.Fatalf("recovered = %v, want http.ErrAbortHandler", recovered)
-		}
-	})
-
-	t.Run("per-parent panic propagates with stack", func(t *testing.T) {
-		svc := newTestFederationService()
-		svc.recentReviewsFunc = func(context.Context, *federationv1.RecentReviewsByUserRequest) (*federationv1.RecentReviewsByUserResponse, error) {
-			panic("recent boom")
-		}
-		h := buildFederationHandler(t, svc, nil)
-		query := `{ _entities(representations: [
-			{__typename: "User", id: "42"},
-			{__typename: "User", id: "43"}
-		]) { ... on User { recentReviews { id } } } }`
-		recovered := callHandlerRecover(t, h, query)
-		err, ok := recovered.(error)
-		if !ok || !strings.Contains(err.Error(), "recent boom") || !strings.Contains(err.Error(), "goroutine") {
-			t.Fatalf("recovered = %v, want panic with recent boom and stack", recovered)
-		}
-	})
 }
 
 func TestFederationReferences(t *testing.T) {
@@ -1037,6 +1024,9 @@ func TestFederationReferences(t *testing.T) {
 		assertJSONData(t, resp, `{"review": {"id": "r1", "author": {"__typename": "User", "id": "u1"}}}`)
 		svc.mu.Lock()
 		defer svc.mu.Unlock()
+		if len(svc.getReviewCalls) != 1 || svc.getReviewCalls[0] != "r1" {
+			t.Fatalf("GetReview calls = %v, want [r1]", svc.getReviewCalls)
+		}
 		if len(svc.batchReviewsCalls) != 0 || len(svc.batchProductsCalls) != 0 {
 			t.Fatalf("unexpected RPC calls: reviews=%v products=%v", svc.batchReviewsCalls, svc.batchProductsCalls)
 		}
@@ -1104,6 +1094,62 @@ func TestFederationReferences(t *testing.T) {
 			t.Fatalf("path = %s, want note.author", got)
 		}
 	})
+
+	t.Run("Get lookup reference resolves single and list per field position", func(t *testing.T) {
+		svc := newTestFederationService()
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{
+			team(id: "t1") {
+				leadReview { id body }
+				reviewList { id body }
+			}
+		}`, nil, nil)
+		assertJSONData(t, resp, `{"team": {
+			"leadReview": {"id": "r1", "body": "b1"},
+			"reviewList": [
+				{"id": "r1", "body": "b1"},
+				{"id": "r1", "body": "b1"},
+				{"id": "r3", "body": "b3"}
+			]
+		}}`)
+		svc.mu.Lock()
+		calls := append([]string(nil), svc.getReviewCalls...)
+		svc.mu.Unlock()
+		sort.Strings(calls)
+		if fmt.Sprint(calls) != "[r1 r1 r3]" {
+			t.Fatalf("GetReview calls = %v, want [r1 r1 r3]", calls)
+		}
+	})
+
+	t.Run("Get lookup reference NOT_FOUND is missing result", func(t *testing.T) {
+		svc := newTestFederationService()
+		svc.getReviewFunc = func(context.Context, *federationv1.GetReviewRequest) (*federationv1.GetReviewResponse, error) {
+			return nil, connect.NewError(connect.CodeNotFound, "review not found")
+		}
+		h := buildFederationHandler(t, svc, nil)
+		resp := doGraphQL(t, h, `{
+			team(id: "t1") {
+				leadReview { id }
+			}
+		}`, nil, nil)
+		assertJSONData(t, resp, `{"team": {"leadReview": null}}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
+		}
+
+		resp = doGraphQL(t, h, `{
+			team(id: "t1") {
+				reviewList { id }
+			}
+		}`, nil, nil)
+		assertJSONDataOnly(t, resp, `{"team": {"reviewList": null}}`)
+		if len(resp.Errors) != 1 {
+			t.Fatalf("errors = %+v, want 1", resp.Errors)
+		}
+		if got := strings.Join(pathStrings(resp.Errors[0].Path), "."); got != "team.reviewList.0" {
+			t.Fatalf("path = %s, want team.reviewList.0", got)
+		}
+	})
 }
 
 func TestFederationInterceptors(t *testing.T) {
@@ -1123,12 +1169,10 @@ func TestFederationInterceptors(t *testing.T) {
 	h := buildFederationHandler(t, svc, server)
 
 	resp := doGraphQL(t, h, `{
-		_entities(representations: [{__typename: "Review", id: "r1"}]) {
-			... on Review {
-				id
-				product { name }
-				author { reviews { id } }
-			}
+		review(id: "r1") {
+			id
+			product { name }
+			author { reviews { id } }
 		}
 	}`, nil, nil)
 	assertNoErrors(t, resp)
@@ -1140,7 +1184,7 @@ func TestFederationInterceptors(t *testing.T) {
 		counts[p]++
 	}
 	for _, want := range []string{
-		federationv1connect.FederationServiceBatchGetReviewsProcedure,
+		federationv1connect.FederationServiceGetReviewProcedure,
 		federationv1connect.FederationServiceBatchGetProductsProcedure,
 		federationv1connect.FederationServiceBatchGetUserReviewsProcedure,
 	} {

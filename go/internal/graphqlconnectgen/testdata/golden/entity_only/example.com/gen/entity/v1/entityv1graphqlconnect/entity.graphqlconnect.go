@@ -10,8 +10,39 @@ import (
 
 // WidgetServiceSubgraph is the GraphQL subgraph of the entity.v1.WidgetService service.
 var WidgetServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "entity.v1.WidgetService",
+  "federation": "apollo2",
+  "query": [
+    {
+      "name": "widget",
+      "type": {
+        "name": "Widget",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/entity.v1.WidgetService/BatchGetWidgets",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    }
+  ],
   "objects": [
     {
       "name": "Widget",
@@ -45,6 +76,7 @@ var WidgetServiceSubgraph = graphqlconnect.NewSubgraph(`{
       "key": [
         "id"
       ],
+      "lookup": "widget",
       "resolvable": true,
       "entityResolver": {
         "procedure": "/entity.v1.WidgetService/BatchGetWidgets",

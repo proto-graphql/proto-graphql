@@ -151,7 +151,7 @@ service EntityKeyUnionService {
   }
 }
 
-// entity_resolver without batch.
+// Get-form lookup whose whole response is not an entity.
 message MissingBatchItem {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;
@@ -165,13 +165,19 @@ message MissingBatchResponse {
   MissingBatchItem item = 1;
 }
 
-service EntityResolverMissingBatchService {
+service LookupGetResponseNotEntityService {
   rpc Resolve(MissingBatchRequest) returns (MissingBatchResponse) {
-    option (graphql.rpc) = { federation: { entity_resolver: true } };
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "resolve"
+        federation: { lookup: true }
+      }]
+    };
   }
 }
 
-// entity_resolver with batch.group.
+// Batch lookup with batch.group.
 message GroupEntity {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;
@@ -185,16 +191,16 @@ message GroupEntityResponse {
   repeated GroupEntity items = 1;
 }
 
-service EntityResolverGroupService {
+service LookupBatchGroupService {
   rpc Resolve(GroupEntityRequest) returns (GroupEntityResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" group: true }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
 
-// entity_resolver whose entity message has no key.
+// Batch lookup whose entity message has no key.
 message NoKeyEntity {
   string id = 1;
 }
@@ -207,16 +213,16 @@ message NoKeyEntityResponse {
   repeated NoKeyEntity items = 1;
 }
 
-service EntityResolverNoKeyService {
+service LookupBatchNoKeyService {
   rpc Resolve(NoKeyEntityRequest) returns (NoKeyEntityResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
 
-// entity_resolver whose batch.entity_key differs from the entity key.
+// Batch lookup whose batch.entity_key differs from the entity key.
 message MismatchEntity {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;
@@ -231,16 +237,16 @@ message MismatchEntityResponse {
   repeated MismatchEntity items = 1;
 }
 
-service EntityResolverKeyMismatchService {
+service LookupBatchKeyMismatchService {
   rpc Resolve(MismatchEntityRequest) returns (MismatchEntityResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "other" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
 
-// entity_resolver request with a required field other than key_field.
+// Lookup request with a required field other than key_field.
 message RequiredFieldEntity {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;
@@ -255,16 +261,16 @@ message RequiredFieldEntityResponse {
   repeated RequiredFieldEntity items = 1;
 }
 
-service EntityResolverRequiredFieldService {
+service LookupBatchRequiredFieldService {
   rpc Resolve(RequiredFieldEntityRequest) returns (RequiredFieldEntityResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
 
-// Streaming entity_resolver RPC.
+// Streaming lookup RPC.
 message StreamingEntity {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;
@@ -278,16 +284,16 @@ message StreamingEntityResponse {
   repeated StreamingEntity items = 1;
 }
 
-service EntityResolverStreamingService {
+service LookupStreamingService {
   rpc Resolve(StreamingEntityRequest) returns (stream StreamingEntityResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
 
-// Entity returned by a service without an entity resolver RPC.
+// Entity returned by a service without a lookup field.
 message OrphanEntity {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;
@@ -307,7 +313,7 @@ service OrphanEntityService {
   }
 }
 
-// Entity resolved by two RPCs.
+// Entity with duplicate lookup fields.
 message DuplicateEntity {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;
@@ -321,17 +327,17 @@ message DuplicateEntityResponse {
   repeated DuplicateEntity items = 1;
 }
 
-service EntityResolverDuplicateService {
+service LookupDuplicateService {
   rpc ResolveA(DuplicateEntityRequest) returns (DuplicateEntityResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolveA", federation: { lookup: true } }]
     };
   }
   rpc ResolveB(DuplicateEntityRequest) returns (DuplicateEntityResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolveB", federation: { lookup: true } }]
     };
   }
 }
@@ -503,7 +509,7 @@ service ReferenceKeyMismatchService {
   rpc ResolveUsers(KeyMismatchRequest) returns (KeyMismatchResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolveUsers", federation: { lookup: true } }]
     };
   }
   rpc Get(GetKeyMismatchRequest) returns (GetKeyMismatchResponse) {
@@ -544,7 +550,7 @@ service ReferenceKindMismatchService {
   rpc ResolveUsers(KindMismatchRequest) returns (KindMismatchResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolveUsers", federation: { lookup: true } }]
     };
   }
   rpc Get(GetKindMismatchRequest) returns (GetKindMismatchResponse) {
@@ -976,45 +982,45 @@ service ReferenceInvalidTargetKeyService {
   }
 }
 
-// Reference to an entity whose entity resolver RPC is invalid.
-message BadResolverUser {
+// Reference to an entity whose lookup RPC is invalid.
+message InvalidLookupUser {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;
   string other = 2;
 }
 
-message BadResolverRequest {
+message InvalidLookupRequest {
   repeated string ids = 1;
 }
 
-message BadResolverResponse {
-  repeated BadResolverUser users = 1;
+message InvalidLookupResponse {
+  repeated InvalidLookupUser users = 1;
 }
 
-message ReferenceToBadResolverUser {
+message ReferenceToInvalidLookupUser {
   string id = 1;
   string user_id = 2 [(graphql.field) = {
     id: true
-    federation: { reference: { type: "BadResolverUser", key: "id", name: "user" } }
+    federation: { reference: { type: "InvalidLookupUser", key: "id", name: "user" } }
   }];
 }
 
-message GetBadResolverRequest {}
+message GetInvalidLookupRequest {}
 
-message GetBadResolverResponse {
-  BadResolverUser user = 1;
-  ReferenceToBadResolverUser ref = 2;
+message GetInvalidLookupResponse {
+  InvalidLookupUser user = 1;
+  ReferenceToInvalidLookupUser ref = 2;
 }
 
-service ReferenceBadResolverService {
-  rpc Resolve(BadResolverRequest) returns (BadResolverResponse) {
+service ReferenceInvalidLookupService {
+  rpc Resolve(InvalidLookupRequest) returns (InvalidLookupResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "users" entity_key: "other" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
-  rpc Get(GetBadResolverRequest) returns (GetBadResolverResponse) {
-    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "badResolver" }] };
+  rpc Get(GetInvalidLookupRequest) returns (GetInvalidLookupResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "invalidLookup" }] };
   }
 }
 
@@ -1062,7 +1068,7 @@ service MixedKeyService {
   }
 }
 
-// Entity message reached as a oneof member without an entity resolver.
+// Entity message reached as a oneof member without a lookup field.
 message OneofEntityMember {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;
@@ -1091,7 +1097,7 @@ service OneofEntityMemberService {
   }
 }
 
-// Entity message reached as a BatchGet return value without an entity resolver.
+// Entity message reached as a BatchGet return value without a lookup field.
 message BatchResultEntity {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1;

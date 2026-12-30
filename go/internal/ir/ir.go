@@ -11,18 +11,27 @@ import (
 )
 
 // Version is the IR format version. The runtime rejects any other value.
-const Version = 1
+const Version = 2
+
+// FederationApollo2 is the Apollo Federation 2 subgraph protocol dialect.
+const FederationApollo2 = "apollo2"
+
+// ValidFederation reports whether s names a supported federation dialect.
+func ValidFederation(s string) bool {
+	return s == FederationApollo2
+}
 
 type Subgraph struct {
-	Version  int       `json:"version"`
-	Service  string    `json:"service"`            // proto full name of the service
-	Query    []*Field  `json:"query,omitempty"`    // fields of Query
-	Mutation []*Field  `json:"mutation,omitempty"` // fields of Mutation
-	Objects  []*Object `json:"objects,omitempty"`
-	Inputs   []*Input  `json:"inputs,omitempty"`
-	Enums    []*Enum   `json:"enums,omitempty"`
-	Unions   []*Union  `json:"unions,omitempty"`
-	Scalars  []string  `json:"scalars,omitempty"` // custom scalars in use
+	Version    int       `json:"version"`
+	Service    string    `json:"service"`            // proto full name of the service
+	Federation string    `json:"federation"`         // "apollo2"
+	Query      []*Field  `json:"query,omitempty"`    // fields of Query
+	Mutation   []*Field  `json:"mutation,omitempty"` // fields of Mutation
+	Objects    []*Object `json:"objects,omitempty"`
+	Inputs     []*Input  `json:"inputs,omitempty"`
+	Enums      []*Enum   `json:"enums,omitempty"`
+	Unions     []*Union  `json:"unions,omitempty"`
+	Scalars    []string  `json:"scalars,omitempty"` // custom scalars in use
 }
 
 type Object struct {
@@ -31,12 +40,22 @@ type Object struct {
 	Message     string   `json:"message,omitempty"` // proto full name; empty for a type defined by another subgraph
 	Fields      []*Field `json:"fields,omitempty"`
 	Key         []string `json:"key,omitempty"` // GraphQL field names of the entity key; empty if not an entity
-	// Resolvable is meaningful only when Key is set. It stays true with a nil
-	// EntityResolver for a type defined by another subgraph when this service
-	// only adds fields to it: the parent value is the key sent by the router.
-	Resolvable     bool            `json:"resolvable,omitempty"`
-	Shareable      bool            `json:"shareable,omitempty"`
-	EntityResolver *EntityResolver `json:"entityResolver,omitempty"` // set when this service resolves the entity
+	// Lookup is the GraphQL name of the Query field of the declared lookup for
+	// this entity. It links the entity to that Query field so mount validation
+	// can check that the Query field and the entity resolution metadata agree.
+	// It is empty when the entity has no lookup field, when the lookup is
+	// internal, or when the type is defined by another subgraph.
+	Lookup    string `json:"lookup,omitempty"`
+	Shareable bool   `json:"shareable,omitempty"`
+	// Resolvable marks a keyed type that _entities resolves. It is set for
+	// entities of this service and for types from another subgraph extended
+	// with fields; reference-only types leave it unset and are printed with
+	// `resolvable: false`.
+	Resolvable bool `json:"resolvable,omitempty"`
+	// EntityResolver describes how _entities resolves an entity of this
+	// service from a representation key. It is nil for types defined by
+	// another subgraph.
+	EntityResolver *EntityResolver `json:"entityResolver,omitempty"`
 }
 
 type Field struct {
@@ -45,7 +64,12 @@ type Field struct {
 	DeprecationReason string      `json:"deprecationReason,omitempty"`
 	Type              TypeRef     `json:"type"`
 	Args              []*Argument `json:"args,omitempty"`
-	Source            FieldSource `json:"source"`
+	// Lookup marks a Query field that looks up the entity it returns. The
+	// runtime treats a NOT_FOUND error from a Get-form lookup as null and groups
+	// sibling selections of a BatchGet-form lookup into one call. The entity is
+	// resolved through Object.EntityResolver.
+	Lookup bool        `json:"lookup,omitempty"`
+	Source FieldSource `json:"source"`
 }
 
 type TypeKind string
@@ -76,10 +100,15 @@ type FieldSource struct {
 	Noop       *NoopSource       `json:"noop,omitempty"`
 }
 
-// KeySource reads the field from the entity key held by the parent value:
-// the representation sent by the router, or the key carried by a reference.
-// It is used for the key fields of a type defined by another subgraph.
-type KeySource struct{}
+// KeySource reads the key field of a type defined by another subgraph from the
+// key held by the parent value: the representation sent by the router or the
+// key carried by a reference. Message and Number name the proto field that
+// transports the key between this service and that type, so the runtime can
+// apply the scalar codec to the key value.
+type KeySource struct {
+	Message string `json:"message,omitempty"` // proto full name of the message carrying the key
+	Number  int32  `json:"number,omitempty"`  // proto field number carrying the key
+}
 
 // NoopSource always resolves to true. It backs the `_` field that keeps a
 // type with no other fields valid.
@@ -115,9 +144,20 @@ type Binding struct {
 	ParentField  string `json:"parentField"`  // GraphQL field name on the parent type
 }
 
+// EntityResolver describes the RPC that resolves an entity of this service.
+// Either Batch is set for a BatchGet-form lookup, or KeyField and ResponseField
+// describe a Get-form lookup.
 type EntityResolver struct {
 	Procedure string `json:"procedure"` // "/pkg.Service/Method"
-	Batch     Batch  `json:"batch"`
+	// KeyField is the proto field number on the request that receives the key
+	// for a Get-form lookup. It is unused when Batch is set.
+	KeyField int32 `json:"keyField,omitempty"`
+	// ResponseField is the proto field number carrying the entity on the
+	// response for a Get-form lookup; 0 means the whole response is the
+	// entity. It is unused when Batch is set.
+	ResponseField int32 `json:"responseField,omitempty"`
+	// Batch is set for a BatchGet-form lookup.
+	Batch *Batch `json:"batch,omitempty"`
 }
 
 type Batch struct {
@@ -133,7 +173,7 @@ type Argument struct {
 	Description       string  `json:"description,omitempty"`
 	DeprecationReason string  `json:"deprecationReason,omitempty"`
 	Type              TypeRef `json:"type"`
-	RequestField      int32   `json:"requestField,omitempty"` // proto field number on the request; 0 for the `input` and oneof arguments
+	RequestField      int32   `json:"requestField,omitempty"` // proto field number on the request; 0 for the `input`, oneof, and batch lookup key arguments
 	Oneof             string  `json:"oneof,omitempty"`        // proto oneof name on the request when the argument selects a oneof member
 }
 

@@ -17,8 +17,9 @@ import (
 
 func appendixA() *ir.Subgraph {
 	return &ir.Subgraph{
-		Version: ir.Version,
-		Service: "reviews.v1.ReviewService",
+		Version:    ir.Version,
+		Service:    "reviews.v1.ReviewService",
+		Federation: ir.FederationApollo2,
 		Query: []*ir.Field{
 			{
 				Name: "review",
@@ -30,6 +31,7 @@ func appendixA() *ir.Subgraph {
 						RequestField: 1,
 					},
 				},
+				Lookup: true,
 				Source: ir.FieldSource{
 					RPC: &ir.RPCSource{
 						Procedure:     "/reviews.v1.ReviewService/GetReview",
@@ -103,15 +105,8 @@ func appendixA() *ir.Subgraph {
 					},
 				},
 				Key:        []string{"id"},
+				Lookup:     "review",
 				Resolvable: true,
-				EntityResolver: &ir.EntityResolver{
-					Procedure: "/reviews.v1.ReviewService/BatchGetReviews",
-					Batch: ir.Batch{
-						KeyField:    1,
-						EntityField: 1,
-						EntityKey:   1,
-					},
-				},
 			},
 			{
 				Name: "User",
@@ -181,8 +176,9 @@ func appendixA() *ir.Subgraph {
 func features() *ir.Subgraph {
 	unspecified := int32(0)
 	return &ir.Subgraph{
-		Version: ir.Version,
-		Service: "features.v1.FeatureService",
+		Version:    ir.Version,
+		Service:    "features.v1.FeatureService",
+		Federation: ir.FederationApollo2,
 		Objects: []*ir.Object{
 			{
 				Name:        "Thing",
@@ -314,8 +310,9 @@ func features() *ir.Subgraph {
 
 func plain() *ir.Subgraph {
 	return &ir.Subgraph{
-		Version: ir.Version,
-		Service: "plain.v1.PlainService",
+		Version:    ir.Version,
+		Service:    "plain.v1.PlainService",
+		Federation: ir.FederationApollo2,
 		Objects: []*ir.Object{
 			{
 				Name:        "Plain",
@@ -335,8 +332,9 @@ func plain() *ir.Subgraph {
 
 func queryOnly() *ir.Subgraph {
 	return &ir.Subgraph{
-		Version: ir.Version,
-		Service: "ping.v1.PingService",
+		Version:    ir.Version,
+		Service:    "ping.v1.PingService",
+		Federation: ir.FederationApollo2,
 		Query: []*ir.Field{
 			{
 				Name: "ping",
@@ -354,8 +352,9 @@ func queryOnly() *ir.Subgraph {
 
 func shareableOnly() *ir.Subgraph {
 	return &ir.Subgraph{
-		Version: ir.Version,
-		Service: "shared.v1.SharedService",
+		Version:    ir.Version,
+		Service:    "shared.v1.SharedService",
+		Federation: ir.FederationApollo2,
 		Objects: []*ir.Object{
 			{
 				Name:      "Shared",
@@ -374,8 +373,9 @@ func shareableOnly() *ir.Subgraph {
 
 func details() *ir.Subgraph {
 	return &ir.Subgraph{
-		Version: ir.Version,
-		Service: "details.v1.DetailService",
+		Version:    ir.Version,
+		Service:    "details.v1.DetailService",
+		Federation: ir.FederationApollo2,
 		Query: []*ir.Field{
 			{
 				Name:        "search",
@@ -784,7 +784,116 @@ input ParentRequiredOneofInput @oneOf {
 	if strings.Contains(got, "directive @oneOf") {
 		t.Errorf("Print() must not declare @oneOf:\n%s", got)
 	}
-	if strings.Contains(got, `"@oneOf"`) {
-		t.Errorf("Print() must not import @oneOf in @link:\n%s", got)
+}
+
+func TestPrintFederationDirectives(t *testing.T) {
+	t.Parallel()
+
+	s := &ir.Subgraph{
+		Version:    ir.Version,
+		Federation: ir.FederationApollo2,
+		Query: []*ir.Field{{
+			Name:   "review",
+			Type:   ir.TypeRef{Name: "Review", Kind: ir.KindObject, Nullable: true},
+			Args:   []*ir.Argument{{Name: "id", Type: ir.TypeRef{Name: "ID", Kind: ir.KindScalar}}},
+			Lookup: true,
+			Source: ir.FieldSource{RPC: &ir.RPCSource{Procedure: "/r.R/GetReview"}},
+		}},
+		Objects: []*ir.Object{
+			{
+				Name:    "Review",
+				Message: "r.Review",
+				Fields: []*ir.Field{{
+					Name:   "id",
+					Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+					Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 1}},
+				}},
+				Key:        []string{"id"},
+				Resolvable: true,
+			},
+			{
+				Name: "User",
+				Fields: []*ir.Field{
+					{
+						Name:   "id",
+						Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+						Source: ir.FieldSource{Key: &ir.KeySource{}},
+					},
+					{
+						Name:   "reviews",
+						Type:   ir.TypeRef{Name: "Review", Kind: ir.KindObject, List: true, Nullable: true},
+						Source: ir.FieldSource{RPC: &ir.RPCSource{Procedure: "/r.R/ListReviews"}},
+					},
+				},
+				Key:        []string{"id"},
+				Resolvable: true,
+			},
+			{
+				Name: "Ghost",
+				Fields: []*ir.Field{{
+					Name:   "id",
+					Type:   ir.TypeRef{Name: "ID", Kind: ir.KindScalar},
+					Source: ir.FieldSource{Key: &ir.KeySource{}},
+				}},
+				Key: []string{"id"},
+			},
+			{
+				Name:      "Shared",
+				Shareable: true,
+				Fields: []*ir.Field{{
+					Name:   "name",
+					Type:   ir.TypeRef{Name: "String", Kind: ir.KindScalar},
+					Source: ir.FieldSource{ProtoField: &ir.ProtoFieldSource{Number: 1}},
+				}},
+			},
+		},
+	}
+	got := sdl.Print(s)
+	want := `extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key", "@shareable"])
+
+type Query {
+  review(id: ID!): Review
+}
+
+type Review @key(fields: "id") {
+  id: ID!
+}
+
+type User @key(fields: "id") {
+  id: ID!
+  reviews: [Review!]
+}
+
+type Ghost @key(fields: "id", resolvable: false) {
+  id: ID!
+}
+
+type Shared @shareable {
+  name: String!
+}
+`
+	if got != want {
+		t.Errorf("Print() mismatch:\ngot:\n%s\nwant:\n%s", got, want)
+	}
+	if strings.Contains(got, "@lookup") || strings.Contains(got, "@internal") {
+		t.Errorf("Print() must not emit @lookup or @internal:\n%s", got)
+	}
+}
+
+func TestPrintLinkWithoutImports(t *testing.T) {
+	t.Parallel()
+
+	s := &ir.Subgraph{
+		Version:    ir.Version,
+		Federation: ir.FederationApollo2,
+		Objects: []*ir.Object{{
+			Name:   "Plain",
+			Fields: []*ir.Field{{Name: "name", Type: ir.TypeRef{Name: "String", Kind: ir.KindScalar}}},
+		}},
+	}
+	got := sdl.Print(s)
+	if !strings.HasPrefix(got, "extend schema\n  @link(url: \"https://specs.apollo.dev/federation/v2.0\")\n") {
+		t.Errorf("Print() = %q, want @link without import", got)
 	}
 }

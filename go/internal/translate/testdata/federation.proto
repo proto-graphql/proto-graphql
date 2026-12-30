@@ -4,7 +4,7 @@ package translate.testdata.federation;
 
 import "graphql/schema.proto";
 
-// Entity and entity resolver RPC.
+// Entity and lookup RPC.
 message Item {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1 [(graphql.field).id = true];
@@ -16,7 +16,7 @@ message GetItemRequest {
 }
 
 message GetItemResponse {
-  Item item = 1;
+  Item item = 1 [(graphql.field) = { output_nullability: NON_NULL }];
 }
 
 message BatchGetItemsRequest {
@@ -39,25 +39,28 @@ message IgnoredEntityResp {
 service ItemService {
   rpc GetItem(GetItemRequest) returns (GetItemResponse) {
     option (graphql.rpc) = {
-      resolvers: [{ parent: "Query", field: "item", response_field: "item" }]
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        response_field: "item"
+        federation: { lookup: true }
+      }]
     };
   }
   rpc BatchGetItems(BatchGetItemsRequest) returns (BatchGetItemsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" max_batch_size: 100 }
-      federation: { entity_resolver: true }
     };
   }
   rpc IgnoredResolver(IgnoredEntityReq) returns (IgnoredEntityResp) {
     option (graphql.rpc) = {
       ignore: true
-      federation: { entity_resolver: true }
       resolvers: [{ parent: "Query", field: "ignored" }]
     };
   }
 }
 
-// The resolved entity enters the IR even when no resolver returns it.
+// The entity enters the IR even when no ordinary Query field returns it.
 message Tag {
   option (graphql.object_type).federation = { key: ["id"] };
   string id = 1 [(graphql.field).id = true];
@@ -66,6 +69,7 @@ message Tag {
 
 message BatchGetTagsRequest {
   repeated string ids = 1;
+  optional int32 limit = 2;
 }
 
 message BatchGetTagsResponse {
@@ -76,12 +80,16 @@ service TagService {
   rpc BatchGetTags(BatchGetTagsRequest) returns (BatchGetTagsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "tags" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{
+        parent: "Query"
+        field: "tag"
+        federation: { lookup: true }
+      }]
     };
   }
 }
 
-// Entity resolver RPC that also exposes a Query field.
+// BatchGet lookup RPC that also exposes a Query field.
 message Article {
   option (graphql.object_type).federation = { key: ["slug"] };
   string slug = 1;
@@ -100,8 +108,10 @@ service ArticleService {
   rpc GetArticles(GetArticlesRequest) returns (GetArticlesResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "slugs" entity_field: "articles" entity_key: "slug" }
-      federation: { entity_resolver: true }
-      resolvers: [{ parent: "Query", field: "articles", response_field: "articles" }]
+      resolvers: [
+        { parent: "Query", field: "article", federation: { lookup: true } },
+        { parent: "Query", field: "articles", response_field: "articles" }
+      ]
     };
   }
 }
@@ -200,7 +210,11 @@ service LocalCommentService {
   rpc BatchGetLocalUsers(BatchGetLocalUsersRequest) returns (BatchGetLocalUsersResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "users" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{
+        parent: "Query"
+        field: "localUser"
+        federation: { lookup: true }
+      }]
     };
   }
   rpc GetLocalComment(GetLocalCommentRequest) returns (GetLocalCommentResponse) {

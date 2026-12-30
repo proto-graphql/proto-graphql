@@ -1,0 +1,16 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+type Query {
+  matchingHolder: MatchingHolder!
+}
+
+type MatchingHolder {
+  id: String!
+  targets: [MatchingUser!]
+}
+
+type MatchingUser @key(fields: "id") {
+  id: ID!
+  value: String!
+}

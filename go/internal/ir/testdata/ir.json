@@ -1,6 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "service": "reviews.v1.ReviewService",
+  "federation": "apollo2",
   "query": [
     {
       "name": "review",
@@ -21,6 +22,7 @@
           "requestField": 1
         }
       ],
+      "lookup": true,
       "source": {
         "rpc": {
           "procedure": "/reviews.v1.ReviewService/GetReview",
@@ -195,16 +197,8 @@
       "key": [
         "id"
       ],
-      "resolvable": true,
-      "shareable": true,
-      "entityResolver": {
-        "procedure": "/reviews.v1.ReviewService/BatchGetReviews",
-        "batch": {
-          "keyField": 1,
-          "entityField": 1,
-          "entityKey": 1
-        }
-      }
+      "lookup": "review",
+      "shareable": true
     },
     {
       "name": "User",
@@ -222,8 +216,7 @@
       ],
       "key": [
         "id"
-      ],
-      "resolvable": true
+      ]
     },
     {
       "name": "Empty",

@@ -24,7 +24,11 @@ service WidgetService {
   rpc BatchGetWidgets(BatchGetWidgetsRequest) returns (BatchGetWidgetsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "widgets" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{
+        parent: "Query"
+        field: "widget"
+        federation: { lookup: true }
+      }]
     };
   }
 }

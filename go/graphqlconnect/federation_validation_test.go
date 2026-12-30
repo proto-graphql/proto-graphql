@@ -43,9 +43,9 @@ func requireMountErrorContains(t *testing.T, err error, parts ...string) {
 }
 
 func TestMountFederationProcedureChecks(t *testing.T) {
-	t.Run("entity resolver procedure", func(t *testing.T) {
+	t.Run("lookup procedure", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-		findObject(doc, "Product").EntityResolver.Procedure = "/federation.v1.FederationService/MissingProducts"
+		findFieldIn(doc, "query", "product").Source.RPC.Procedure = "/federation.v1.FederationService/MissingProducts"
 		requireMountErrorContains(t, mountFederationIR(t, doc), "not registered", "MissingProducts")
 	})
 	t.Run("batch field procedure", func(t *testing.T) {
@@ -61,19 +61,19 @@ func TestMountFederationProcedureChecks(t *testing.T) {
 }
 
 func TestMountBatchValidation(t *testing.T) {
-	t.Run("entity resolver key field missing", func(t *testing.T) {
+	t.Run("lookup key field missing", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-		findObject(doc, "Product").EntityResolver.Batch.KeyField = 99
+		findFieldIn(doc, "query", "product").Source.RPC.Batch.KeyField = 99
 		requireMountErrorContains(t, mountFederationIR(t, doc), "batch key field number 99")
 	})
-	t.Run("entity resolver entity field missing", func(t *testing.T) {
+	t.Run("lookup entity field missing", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-		findObject(doc, "Product").EntityResolver.Batch.EntityField = 99
+		findFieldIn(doc, "query", "product").Source.RPC.Batch.EntityField = 99
 		requireMountErrorContains(t, mountFederationIR(t, doc), "batch entity field number 99")
 	})
-	t.Run("entity resolver entity key missing", func(t *testing.T) {
+	t.Run("lookup entity key missing", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-		findObject(doc, "Product").EntityResolver.Batch.EntityKey = 99
+		findFieldIn(doc, "query", "product").Source.RPC.Batch.EntityKey = 99
 		requireMountErrorContains(t, mountFederationIR(t, doc), "batch entity key field number 99")
 	})
 	t.Run("object field batch key field missing", func(t *testing.T) {
@@ -129,11 +129,75 @@ func TestMountReferenceValidation(t *testing.T) {
 	})
 }
 
-func TestMountEntityResolverKeyValidation(t *testing.T) {
+func TestMountLookupValidation(t *testing.T) {
+	t.Run("Object lookup does not match Field lookup flag", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "product").Lookup = false
+		requireMountErrorContains(t, mountFederationIR(t, doc), `Query field "product" named by the object type is not marked as a lookup field`)
+	})
+	t.Run("Field lookup does not match Object lookup", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findObject(doc, "Product").Lookup = "review"
+		requireMountErrorContains(t, mountFederationIR(t, doc), `not named by object type "Product"`)
+	})
+	t.Run("Get lookup bindings rejected", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "review").Source.RPC.Bindings = []*ir.Binding{{RequestField: 1, ParentField: "id"}}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "Get lookup field cannot use bindings")
+	})
+	t.Run("lookup argument name mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "product").Args[0].Name = "wrong"
+		requireMountErrorContains(t, mountFederationIR(t, doc), `lookup argument "wrong" must be named "id"`)
+	})
+	t.Run("lookup argument type mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findFieldIn(doc, "query", "product").Args[0].Type.Name = "String"
+		requireMountErrorContains(t, mountFederationIR(t, doc), `lookup argument "id" must have type`)
+	})
+	t.Run("key transport message unreachable", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		key := findField(findObject(doc, "User"), "id").Source.Key
+		key.Message = "federation.v1.UnknownMessage"
+		requireMountErrorContains(t, mountFederationIR(t, doc), "is not reachable from the RPC descriptors on the server")
+	})
+	t.Run("key transport field number missing", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		key := findField(findObject(doc, "User"), "id").Source.Key
+		key.Number = 99
+		requireMountErrorContains(t, mountFederationIR(t, doc), "key transport field number 99 is not found")
+	})
+	t.Run("key transport field not string or integer", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		key := findField(findObject(doc, "User"), "id").Source.Key
+		key.Message = "federation.v1.GetReviewResponse"
+		key.Number = 1
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must be a string or integer field")
+	})
+	t.Run("key transport field missing", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		key := findField(findObject(doc, "User"), "id").Source.Key
+		key.Message = ""
+		key.Number = 0
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must name the proto field carrying the key")
+	})
+	t.Run("Get lookup request proto kind mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "NumericRecord"), "id").Source.ProtoField.Number = 3
+		requireMountErrorContains(t, mountFederationIR(t, doc), "use matching proto kinds")
+	})
+	t.Run("BatchGet lookup key proto kind mismatch", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		findField(findObject(doc, "NumericBatchRecord"), "id").Source.ProtoField.Number = 3
+		requireMountErrorContains(t, mountFederationIR(t, doc), "use matching proto kinds")
+	})
+}
+
+func TestMountEntityKeyValidation(t *testing.T) {
 	t.Run("key empty", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 		findObject(doc, "Product").Key = nil
-		requireMountErrorContains(t, mountFederationIR(t, doc), "entity resolver requires exactly one key")
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must have exactly one key")
 	})
 	t.Run("key field missing", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
@@ -189,24 +253,6 @@ func TestMountKeyScalarConversionChecks(t *testing.T) {
 	})
 }
 
-func TestSubgraphWithoutEntitiesHasNoEntitiesField(t *testing.T) {
-	svc := &testService{}
-	h := buildHandler(t, svc, nil, nil)
-	resp := doGraphQL(t, h, `{ _entities(representations: []) { __typename } }`, nil, nil)
-	if resp.Status != 200 {
-		t.Fatalf("status = %d", resp.Status)
-	}
-	if len(resp.Errors) == 0 {
-		t.Fatal("expected query validation error for _entities")
-	}
-	if resp.HasData {
-		t.Fatalf("unexpected data: %s", resp.Body)
-	}
-	if !strings.Contains(resp.Errors[0].Message, "_entities") {
-		t.Fatalf("error = %q, want mention of _entities", resp.Errors[0].Message)
-	}
-}
-
 func TestMountBindingShapeChecks(t *testing.T) {
 	t.Run("non-batch proto kind mismatch", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
@@ -256,12 +302,12 @@ func TestMountBindingShapeChecks(t *testing.T) {
 func TestMountBatchConsistencyChecks(t *testing.T) {
 	t.Run("key and entity key categories mismatch", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-		findObject(doc, "Product").EntityResolver.Batch.EntityKey = 2
+		findFieldIn(doc, "query", "product").Source.RPC.Batch.EntityKey = 2
 		requireMountErrorContains(t, mountFederationIR(t, doc), "must both be strings or both be integers")
 	})
-	t.Run("entity resolver entity key field mismatch", func(t *testing.T) {
+	t.Run("lookup entity key field mismatch", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-		findObject(doc, "Review").EntityResolver.Batch.EntityKey = 2
+		findFieldIn(doc, "query", "product").Source.RPC.Batch.EntityKey = 2
 		requireMountErrorContains(t, mountFederationIR(t, doc), "does not match batch entity key field")
 	})
 	t.Run("object field entity message mismatch", func(t *testing.T) {
@@ -269,10 +315,10 @@ func TestMountBatchConsistencyChecks(t *testing.T) {
 		findField(findObject(doc, "User"), "reviews").Type.Name = "Member"
 		requireMountErrorContains(t, mountFederationIR(t, doc), "batch entity field message")
 	})
-	t.Run("entity resolver entity message mismatch", func(t *testing.T) {
+	t.Run("lookup entity message mismatch", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 		findObject(doc, "Product").Message = "federation.v1.Review"
-		requireMountErrorContains(t, mountFederationIR(t, doc), "does not match object message")
+		requireMountErrorContains(t, mountFederationIR(t, doc), "does not match object type")
 	})
 	t.Run("group and list mismatch", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
@@ -289,7 +335,7 @@ func TestMountBatchConsistencyChecks(t *testing.T) {
 		findField(findObject(doc, "User"), "reviews").Source.RPC.ReturnsTrue = true
 		requireMountErrorContains(t, mountFederationIR(t, doc), "batch field cannot set returnsTrue")
 	})
-	t.Run("entity resolver key category mismatch", func(t *testing.T) {
+	t.Run("lookup key category mismatch", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 		findField(findObject(doc, "Product"), "id").Source.ProtoField.Number = 2
 		requireMountErrorContains(t, mountFederationIR(t, doc), "does not match batch key field")
@@ -302,17 +348,10 @@ func TestMountBatchConsistencyChecks(t *testing.T) {
 }
 
 func TestMountKeyMessageCombinationChecks(t *testing.T) {
-	t.Run("resolvable keyed object without resolver", func(t *testing.T) {
+	t.Run("lookup field missing on Query", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-		findObject(doc, "Product").EntityResolver = nil
-		findObject(doc, "Product").Resolvable = true
-		requireMountErrorContains(t, mountFederationIR(t, doc), "must have an entity resolver")
-	})
-	t.Run("referenced keyed object without resolver", func(t *testing.T) {
-		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
-		findObject(doc, "Product").EntityResolver = nil
-		findObject(doc, "Product").Resolvable = false
-		requireMountErrorContains(t, mountFederationIR(t, doc), "must have an entity resolver")
+		doc.Query = removeField(doc.Query, "product")
+		requireMountErrorContains(t, mountFederationIR(t, doc), `lookup field "product" named by the object type is not defined on Query`)
 	})
 	t.Run("other subgraph type with proto field", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)

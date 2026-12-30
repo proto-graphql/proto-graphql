@@ -54,14 +54,18 @@ message ListReviewsByUserResponse {
 service ReviewService {
   rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
     option (graphql.rpc) = {
-      resolvers: [{ parent: "Query", field: "review", response_field: "review" }]
+      resolvers: [{
+        parent: "Query"
+        field: "review"
+        response_field: "review"
+        federation: { lookup: true }
+      }]
     };
   }
 
   rpc BatchGetReviews(BatchGetReviewsRequest) returns (BatchGetReviewsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "reviews" entity_key: "id" }
-      federation: { entity_resolver: true }
     };
   }
 

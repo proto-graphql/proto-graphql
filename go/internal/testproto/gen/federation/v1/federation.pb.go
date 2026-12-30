@@ -397,6 +397,8 @@ type Team struct {
 	ProductIds         []int32                `protobuf:"varint,3,rep,packed,name=product_ids,json=productIds,proto3" json:"product_ids,omitempty"`
 	RequiredProductIds []int32                `protobuf:"varint,4,rep,packed,name=required_product_ids,json=requiredProductIds,proto3" json:"required_product_ids,omitempty"`
 	Lead               *Lead                  `protobuf:"bytes,5,opt,name=lead,proto3" json:"lead,omitempty"`
+	LeadReviewId       string                 `protobuf:"bytes,6,opt,name=lead_review_id,json=leadReviewId,proto3" json:"lead_review_id,omitempty"`
+	ReviewIds          []string               `protobuf:"bytes,7,rep,name=review_ids,json=reviewIds,proto3" json:"review_ids,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -462,6 +464,20 @@ func (x *Team) GetRequiredProductIds() []int32 {
 func (x *Team) GetLead() *Lead {
 	if x != nil {
 		return x.Lead
+	}
+	return nil
+}
+
+func (x *Team) GetLeadReviewId() string {
+	if x != nil {
+		return x.LeadReviewId
+	}
+	return ""
+}
+
+func (x *Team) GetReviewIds() []string {
+	if x != nil {
+		return x.ReviewIds
 	}
 	return nil
 }
@@ -1216,7 +1232,7 @@ func (x *BatchGetFeaturedReviewResponse) GetReviews() []*Review {
 
 type RecentReviewsByUserRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        int32                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	Limit         *int32                 `protobuf:"varint,2,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1252,11 +1268,11 @@ func (*RecentReviewsByUserRequest) Descriptor() ([]byte, []int) {
 	return file_federation_v1_federation_proto_rawDescGZIP(), []int{23}
 }
 
-func (x *RecentReviewsByUserRequest) GetUserId() int32 {
+func (x *RecentReviewsByUserRequest) GetUserId() string {
 	if x != nil {
 		return x.UserId
 	}
-	return 0
+	return ""
 }
 
 func (x *RecentReviewsByUserRequest) GetLimit() int32 {
@@ -2092,6 +2108,574 @@ func (x *CheckLeadResponse) GetStatus() Color {
 	return Color_COLOR_UNSPECIFIED
 }
 
+type ListOwnerLabelRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId       int64                  `protobuf:"varint,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListOwnerLabelRequest) Reset() {
+	*x = ListOwnerLabelRequest{}
+	mi := &file_federation_v1_federation_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListOwnerLabelRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListOwnerLabelRequest) ProtoMessage() {}
+
+func (x *ListOwnerLabelRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListOwnerLabelRequest.ProtoReflect.Descriptor instead.
+func (*ListOwnerLabelRequest) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ListOwnerLabelRequest) GetOwnerId() int64 {
+	if x != nil {
+		return x.OwnerId
+	}
+	return 0
+}
+
+type ListGroupLabelRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	GroupName     string                 `protobuf:"bytes,1,opt,name=group_name,json=groupName,proto3" json:"group_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListGroupLabelRequest) Reset() {
+	*x = ListGroupLabelRequest{}
+	mi := &file_federation_v1_federation_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGroupLabelRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGroupLabelRequest) ProtoMessage() {}
+
+func (x *ListGroupLabelRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGroupLabelRequest.ProtoReflect.Descriptor instead.
+func (*ListGroupLabelRequest) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *ListGroupLabelRequest) GetGroupName() string {
+	if x != nil {
+		return x.GroupName
+	}
+	return ""
+}
+
+type ListShelfLabelRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ShelfNo       int32                  `protobuf:"varint,1,opt,name=shelf_no,json=shelfNo,proto3" json:"shelf_no,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListShelfLabelRequest) Reset() {
+	*x = ListShelfLabelRequest{}
+	mi := &file_federation_v1_federation_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListShelfLabelRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListShelfLabelRequest) ProtoMessage() {}
+
+func (x *ListShelfLabelRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListShelfLabelRequest.ProtoReflect.Descriptor instead.
+func (*ListShelfLabelRequest) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ListShelfLabelRequest) GetShelfNo() int32 {
+	if x != nil {
+		return x.ShelfNo
+	}
+	return 0
+}
+
+type LabelResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Label         string                 `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LabelResponse) Reset() {
+	*x = LabelResponse{}
+	mi := &file_federation_v1_federation_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LabelResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LabelResponse) ProtoMessage() {}
+
+func (x *LabelResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LabelResponse.ProtoReflect.Descriptor instead.
+func (*LabelResponse) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *LabelResponse) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+type AccountLabelRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccountLabelRequest) Reset() {
+	*x = AccountLabelRequest{}
+	mi := &file_federation_v1_federation_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountLabelRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountLabelRequest) ProtoMessage() {}
+
+func (x *AccountLabelRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountLabelRequest.ProtoReflect.Descriptor instead.
+func (*AccountLabelRequest) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *AccountLabelRequest) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+type NumericRecord struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	AltId         int32                  `protobuf:"varint,3,opt,name=alt_id,json=altId,proto3" json:"alt_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NumericRecord) Reset() {
+	*x = NumericRecord{}
+	mi := &file_federation_v1_federation_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NumericRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NumericRecord) ProtoMessage() {}
+
+func (x *NumericRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NumericRecord.ProtoReflect.Descriptor instead.
+func (*NumericRecord) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *NumericRecord) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *NumericRecord) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *NumericRecord) GetAltId() int32 {
+	if x != nil {
+		return x.AltId
+	}
+	return 0
+}
+
+type GetNumericRecordRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetNumericRecordRequest) Reset() {
+	*x = GetNumericRecordRequest{}
+	mi := &file_federation_v1_federation_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetNumericRecordRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetNumericRecordRequest) ProtoMessage() {}
+
+func (x *GetNumericRecordRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetNumericRecordRequest.ProtoReflect.Descriptor instead.
+func (*GetNumericRecordRequest) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *GetNumericRecordRequest) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+type NumericBatchRecord struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	AltId         int32                  `protobuf:"varint,3,opt,name=alt_id,json=altId,proto3" json:"alt_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NumericBatchRecord) Reset() {
+	*x = NumericBatchRecord{}
+	mi := &file_federation_v1_federation_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NumericBatchRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NumericBatchRecord) ProtoMessage() {}
+
+func (x *NumericBatchRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NumericBatchRecord.ProtoReflect.Descriptor instead.
+func (*NumericBatchRecord) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *NumericBatchRecord) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *NumericBatchRecord) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *NumericBatchRecord) GetAltId() int32 {
+	if x != nil {
+		return x.AltId
+	}
+	return 0
+}
+
+type BatchGetNumericRecordsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ids           []int64                `protobuf:"varint,1,rep,packed,name=ids,proto3" json:"ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchGetNumericRecordsRequest) Reset() {
+	*x = BatchGetNumericRecordsRequest{}
+	mi := &file_federation_v1_federation_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchGetNumericRecordsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchGetNumericRecordsRequest) ProtoMessage() {}
+
+func (x *BatchGetNumericRecordsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchGetNumericRecordsRequest.ProtoReflect.Descriptor instead.
+func (*BatchGetNumericRecordsRequest) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *BatchGetNumericRecordsRequest) GetIds() []int64 {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
+}
+
+type BatchGetNumericRecordsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Records       []*NumericBatchRecord  `protobuf:"bytes,1,rep,name=records,proto3" json:"records,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BatchGetNumericRecordsResponse) Reset() {
+	*x = BatchGetNumericRecordsResponse{}
+	mi := &file_federation_v1_federation_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchGetNumericRecordsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchGetNumericRecordsResponse) ProtoMessage() {}
+
+func (x *BatchGetNumericRecordsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchGetNumericRecordsResponse.ProtoReflect.Descriptor instead.
+func (*BatchGetNumericRecordsResponse) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *BatchGetNumericRecordsResponse) GetRecords() []*NumericBatchRecord {
+	if x != nil {
+		return x.Records
+	}
+	return nil
+}
+
+type NumericRefs struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	SingleRecordId int64                  `protobuf:"varint,2,opt,name=single_record_id,json=singleRecordId,proto3" json:"single_record_id,omitempty"`
+	RecordIds      []int64                `protobuf:"varint,3,rep,packed,name=record_ids,json=recordIds,proto3" json:"record_ids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *NumericRefs) Reset() {
+	*x = NumericRefs{}
+	mi := &file_federation_v1_federation_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NumericRefs) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NumericRefs) ProtoMessage() {}
+
+func (x *NumericRefs) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NumericRefs.ProtoReflect.Descriptor instead.
+func (*NumericRefs) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *NumericRefs) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *NumericRefs) GetSingleRecordId() int64 {
+	if x != nil {
+		return x.SingleRecordId
+	}
+	return 0
+}
+
+func (x *NumericRefs) GetRecordIds() []int64 {
+	if x != nil {
+		return x.RecordIds
+	}
+	return nil
+}
+
+type GetNumericRefsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetNumericRefsRequest) Reset() {
+	*x = GetNumericRefsRequest{}
+	mi := &file_federation_v1_federation_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetNumericRefsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetNumericRefsRequest) ProtoMessage() {}
+
+func (x *GetNumericRefsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_federation_v1_federation_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetNumericRefsRequest.ProtoReflect.Descriptor instead.
+func (*GetNumericRefsRequest) Descriptor() ([]byte, []int) {
+	return file_federation_v1_federation_proto_rawDescGZIP(), []int{52}
+}
+
 var File_federation_v1_federation_proto protoreflect.FileDescriptor
 
 const file_federation_v1_federation_proto_rawDesc = "" +
@@ -2137,7 +2721,7 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\aProduct\x12\x02id\x1a\aproductR\tproductId\"n\n" +
 	"\x04Lead\x124\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x14.federation.v1.ColorB\x06\u0080\x01\x02X\x02R\x06status\x120\n" +
-	"\aproduct\x18\x02 \x01(\v2\x16.federation.v1.ProductR\aproduct\"\xa1\x02\n" +
+	"\aproduct\x18\x02 \x01(\v2\x16.federation.v1.ProductR\aproduct\"\xb0\x03\n" +
 	"\x04Team\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\x12/\n" +
 	"\amembers\x18\x02 \x03(\v2\x15.federation.v1.MemberR\amembers\x12A\n" +
@@ -2148,7 +2732,16 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\x14required_product_ids\x18\x04 \x03(\x05B*\u0080\x01&X\x02\xa2\x01!\n" +
 	"\x1f\n" +
 	"\aProduct\x12\x02id\x1a\x10requiredProductsR\x12requiredProductIds\x12/\n" +
-	"\x04lead\x18\x05 \x01(\v2\x13.federation.v1.LeadB\x06\u0080\x01\x02X\x02R\x04lead\"\\\n" +
+	"\x04lead\x18\x05 \x01(\v2\x13.federation.v1.LeadB\x06\u0080\x01\x02X\x02R\x04lead\x12I\n" +
+	"\x0elead_review_id\x18\x06 \x01(\tB#\u0080\x01\x1f \x01\xa2\x01\x1a\n" +
+	"\x18\n" +
+	"\x06Review\x12\x02id\x1a\n" +
+	"leadReviewR\fleadReviewId\x12B\n" +
+	"\n" +
+	"review_ids\x18\a \x03(\tB#\u0080\x01\x1f \x01\xa2\x01\x1a\n" +
+	"\x18\n" +
+	"\x06Review\x12\x02id\x1a\n" +
+	"reviewListR\treviewIds\"\\\n" +
 	"\x04Note\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x02id\x12<\n" +
 	"\tauthor_id\x18\x02 \x01(\tB\x1f\u0080\x01\x1b \x01X\x02\xa2\x01\x14\n" +
@@ -2186,7 +2779,7 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\x1eBatchGetFeaturedReviewResponse\x12/\n" +
 	"\areviews\x18\x01 \x03(\v2\x15.federation.v1.ReviewR\areviews\"b\n" +
 	"\x1aRecentReviewsByUserRequest\x12\x1f\n" +
-	"\auser_id\x18\x01 \x01(\x05B\x06\u0080\x01\x02 \x01R\x06userId\x12\x19\n" +
+	"\auser_id\x18\x01 \x01(\tB\x06\u0080\x01\x02 \x01R\x06userId\x12\x19\n" +
 	"\x05limit\x18\x02 \x01(\x05H\x00R\x05limit\x88\x01\x01B\b\n" +
 	"\x06_limit\"N\n" +
 	"\x1bRecentReviewsByUserResponse\x12/\n" +
@@ -2233,26 +2826,67 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\areviews\x18\x01 \x03(\v2\x15.federation.v1.ReviewR\areviews\"\x12\n" +
 	"\x10CheckLeadRequest\"I\n" +
 	"\x11CheckLeadResponse\x124\n" +
-	"\x06status\x18\x01 \x01(\x0e2\x14.federation.v1.ColorB\x06\u0080\x01\x02X\x02R\x06status*V\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x14.federation.v1.ColorB\x06\u0080\x01\x02X\x02R\x06status\"2\n" +
+	"\x15ListOwnerLabelRequest\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\x03R\aownerId\"6\n" +
+	"\x15ListGroupLabelRequest\x12\x1d\n" +
+	"\n" +
+	"group_name\x18\x01 \x01(\tR\tgroupName\"2\n" +
+	"\x15ListShelfLabelRequest\x12\x19\n" +
+	"\bshelf_no\x18\x01 \x01(\x05R\ashelfNo\"%\n" +
+	"\rLabelResponse\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\"<\n" +
+	"\x13AccountLabelRequest\x12%\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\x03B\x06\u0080\x01\x02 \x01R\taccountId\"`\n" +
+	"\rNumericRecord\x12\x16\n" +
+	"\x02id\x18\x01 \x01(\x03B\x06\u0080\x01\x02 \x01R\x02id\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x15\n" +
+	"\x06alt_id\x18\x03 \x01(\x05R\x05altId:\n" +
+	"\u0080\x01\x06*\x04\n" +
+	"\x02id\"1\n" +
+	"\x17GetNumericRecordRequest\x12\x16\n" +
+	"\x02id\x18\x01 \x01(\x03B\x06\u0080\x01\x02 \x01R\x02id\"e\n" +
+	"\x12NumericBatchRecord\x12\x16\n" +
+	"\x02id\x18\x01 \x01(\x03B\x06\u0080\x01\x02 \x01R\x02id\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x15\n" +
+	"\x06alt_id\x18\x03 \x01(\x05R\x05altId:\n" +
+	"\u0080\x01\x06*\x04\n" +
+	"\x02id\"9\n" +
+	"\x1dBatchGetNumericRecordsRequest\x12\x18\n" +
+	"\x03ids\x18\x01 \x03(\x03B\x06\u0080\x01\x02 \x01R\x03ids\"]\n" +
+	"\x1eBatchGetNumericRecordsResponse\x12;\n" +
+	"\arecords\x18\x01 \x03(\v2!.federation.v1.NumericBatchRecordR\arecords\"\xbd\x01\n" +
+	"\vNumericRefs\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12V\n" +
+	"\x10single_record_id\x18\x02 \x01(\x03B,\u0080\x01( \x01\xa2\x01#\n" +
+	"!\n" +
+	"\rNumericRecord\x12\x02id\x1a\fsingleRecordR\x0esingleRecordId\x12F\n" +
+	"\n" +
+	"record_ids\x18\x03 \x03(\x03B'\u0080\x01# \x01\xa2\x01\x1e\n" +
+	"\x1c\n" +
+	"\rNumericRecord\x12\x02id\x1a\arecordsR\trecordIds\"\x17\n" +
+	"\x15GetNumericRefsRequest*V\n" +
 	"\x05Color\x12\x15\n" +
 	"\x11COLOR_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tCOLOR_RED\x10\x01\x12\x16\n" +
 	"\n" +
 	"COLOR_BLUE\x10\x02\x1a\x06\u0080\x01\x02\b\x01\x12\x0f\n" +
-	"\vCOLOR_GREEN\x10\x032\xf2\x13\n" +
-	"\x11FederationService\x12m\n" +
-	"\tGetReview\x12\x1f.federation.v1.GetReviewRequest\x1a .federation.v1.GetReviewResponse\"\x1d\u0080\x01\x192\x17\n" +
-	"\x05Query\x12\x06review\"\x06review\x12c\n" +
+	"\vCOLOR_GREEN\x10\x032\xcc\x1b\n" +
+	"\x11FederationService\x12q\n" +
+	"\tGetReview\x12\x1f.federation.v1.GetReviewRequest\x1a .federation.v1.GetReviewResponse\"!\u0080\x01\x1d2\x1b\n" +
+	"\x05Query\x12\x06review\"\x06review*\x02\b\x01\x12c\n" +
 	"\aGetTeam\x12\x1d.federation.v1.GetTeamRequest\x1a\x1e.federation.v1.GetTeamResponse\"\x19\u0080\x01\x152\x13\n" +
 	"\x05Query\x12\x04team\"\x04team\x12c\n" +
 	"\aGetNote\x12\x1d.federation.v1.GetNoteRequest\x1a\x1e.federation.v1.GetNoteResponse\"\x19\u0080\x01\x152\x13\n" +
 	"\x05Query\x12\x04note\"\x04note\x12k\n" +
 	"\tListTeams\x12\x1f.federation.v1.ListTeamsRequest\x1a .federation.v1.ListTeamsResponse\"\x1b\u0080\x01\x172\x15\n" +
-	"\x05Query\x12\x05teams\"\x05teams\x12~\n" +
-	"\x0fBatchGetReviews\x12%.federation.v1.BatchGetReviewsRequest\x1a&.federation.v1.BatchGetReviewsResponse\"\x1c\u0080\x01\x18*\x12\n" +
-	"\x03ids\x12\areviews\x1a\x02idR\x02\b\x01\x12\x84\x01\n" +
-	"\x10BatchGetProducts\x12&.federation.v1.BatchGetProductsRequest\x1a'.federation.v1.BatchGetProductsResponse\"\x1f\u0080\x01\x1b*\x15\n" +
-	"\x03ids\x12\bproducts\x1a\x02id(\x02R\x02\b\x01\x12\xb5\x01\n" +
+	"\x05Query\x12\x05teams\"\x05teams\x12z\n" +
+	"\x0fBatchGetReviews\x12%.federation.v1.BatchGetReviewsRequest\x1a&.federation.v1.BatchGetReviewsResponse\"\x18\u0080\x01\x14*\x12\n" +
+	"\x03ids\x12\areviews\x1a\x02id\x12\x96\x01\n" +
+	"\x10BatchGetProducts\x12&.federation.v1.BatchGetProductsRequest\x1a'.federation.v1.BatchGetProductsResponse\"1\u0080\x01-*\x15\n" +
+	"\x03ids\x12\bproducts\x1a\x02id(\x022\x14\n" +
+	"\x05Query\x12\aproduct*\x02\b\x01\x12\xb5\x01\n" +
 	"\x13BatchGetUserReviews\x12).federation.v1.BatchGetUserReviewsRequest\x1a*.federation.v1.BatchGetUserReviewsResponse\"G\u0080\x01C* \n" +
 	"\buser_ids\x12\areviews\x1a\tauthor_id \x012\x1f\n" +
 	"\x04User\x12\areviews\x1a\x0e\n" +
@@ -2270,9 +2904,10 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\x13ListReviewsInRegion\x12%.federation.v1.ReviewsInRegionRequest\x1a&.federation.v1.ReviewsInRegionResponse\"D\u0080\x01@2>\n" +
 	"\x06Review\x12\binRegion\x1a\x0f\n" +
 	"\treview_id\x12\x02id\x1a\x10\n" +
-	"\x06region\x12\x06region\"\areviews\x12\x7f\n" +
-	"\x10BatchGetBigItems\x12&.federation.v1.BatchGetBigItemsRequest\x1a'.federation.v1.BatchGetBigItemsResponse\"\x1a\u0080\x01\x16*\x10\n" +
-	"\x03ids\x12\x05items\x1a\x02idR\x02\b\x01\x12\xbf\x01\n" +
+	"\x06region\x12\x06region\"\areviews\x12\x91\x01\n" +
+	"\x10BatchGetBigItems\x12&.federation.v1.BatchGetBigItemsRequest\x1a'.federation.v1.BatchGetBigItemsResponse\",\u0080\x01(*\x10\n" +
+	"\x03ids\x12\x05items\x1a\x02id2\x14\n" +
+	"\x05Query\x12\abigItem*\x02\b\x01\x12\xbf\x01\n" +
 	"\x12ListReviewsByColor\x12(.federation.v1.ListReviewsByColorRequest\x1a).federation.v1.ListReviewsByColorResponse\"T\u0080\x01P2N\n" +
 	"\x06Review\x12\bbyColors\x1a\x0f\n" +
 	"\treview_id\x12\x02id\x1a\x0e\n" +
@@ -2290,7 +2925,28 @@ const file_federation_v1_federation_proto_rawDesc = "" +
 	"\n" +
 	"product_id\x12\x02id\"\areviews\x12q\n" +
 	"\tCheckLead\x12\x1f.federation.v1.CheckLeadRequest\x1a .federation.v1.CheckLeadResponse\"!\u0080\x01\x1d2\x1b\n" +
-	"\x04Lead\x12\vstatusCheck\"\x06statusB]Z[github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/federation/v1;federationv1b\x06proto3"
+	"\x04Lead\x12\vstatusCheck\"\x06status\x12\x81\x01\n" +
+	"\x0eListOwnerLabel\x12$.federation.v1.ListOwnerLabelRequest\x1a\x1c.federation.v1.LabelResponse\"+\u0080\x01'2%\n" +
+	"\x05Owner\x12\x05label\x1a\x0e\n" +
+	"\bowner_id\x12\x02id\"\x05label\x12\x83\x01\n" +
+	"\x0eListGroupLabel\x12$.federation.v1.ListGroupLabelRequest\x1a\x1c.federation.v1.LabelResponse\"-\u0080\x01)2'\n" +
+	"\x05Group\x12\x05label\x1a\x10\n" +
+	"\n" +
+	"group_name\x12\x02id\"\x05label\x12\x81\x01\n" +
+	"\x0eListShelfLabel\x12$.federation.v1.ListShelfLabelRequest\x1a\x1c.federation.v1.LabelResponse\"+\u0080\x01'2%\n" +
+	"\x05Shelf\x12\x05label\x1a\x0e\n" +
+	"\bshelf_no\x12\x02id\"\x05label\x12z\n" +
+	"\x10GetNumericRecord\x12&.federation.v1.GetNumericRecordRequest\x1a\x1c.federation.v1.NumericRecord\" \u0080\x01\x1c2\x1a\n" +
+	"\x05Query\x12\rnumericRecord*\x02\b\x01\x12\xb0\x01\n" +
+	"\x16BatchGetNumericRecords\x12,.federation.v1.BatchGetNumericRecordsRequest\x1a-.federation.v1.BatchGetNumericRecordsResponse\"9\u0080\x015*\x12\n" +
+	"\x03ids\x12\arecords\x1a\x02id2\x1f\n" +
+	"\x05Query\x12\x12numericBatchRecord*\x02\b\x01\x12n\n" +
+	"\x0eGetNumericRefs\x12$.federation.v1.GetNumericRefsRequest\x1a\x1a.federation.v1.NumericRefs\"\x1a\u0080\x01\x162\x14\n" +
+	"\x05Query\x12\vnumericRefs\x12\x85\x01\n" +
+	"\x10ListAccountLabel\x12\".federation.v1.AccountLabelRequest\x1a\x1c.federation.v1.LabelResponse\"/\u0080\x01+2)\n" +
+	"\aAccount\x12\x05label\x1a\x10\n" +
+	"\n" +
+	"account_id\x12\x02id\"\x05labelB]Z[github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/federation/v1;federationv1b\x06proto3"
 
 var (
 	file_federation_v1_federation_proto_rawDescOnce sync.Once
@@ -2305,7 +2961,7 @@ func file_federation_v1_federation_proto_rawDescGZIP() []byte {
 }
 
 var file_federation_v1_federation_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_federation_v1_federation_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
+var file_federation_v1_federation_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
 var file_federation_v1_federation_proto_goTypes = []any{
 	(Color)(0),                              // 0: federation.v1.Color
 	(*Product)(nil),                         // 1: federation.v1.Product
@@ -2349,6 +3005,18 @@ var file_federation_v1_federation_proto_goTypes = []any{
 	(*ListReviewsByProductResponse)(nil),    // 39: federation.v1.ListReviewsByProductResponse
 	(*CheckLeadRequest)(nil),                // 40: federation.v1.CheckLeadRequest
 	(*CheckLeadResponse)(nil),               // 41: federation.v1.CheckLeadResponse
+	(*ListOwnerLabelRequest)(nil),           // 42: federation.v1.ListOwnerLabelRequest
+	(*ListGroupLabelRequest)(nil),           // 43: federation.v1.ListGroupLabelRequest
+	(*ListShelfLabelRequest)(nil),           // 44: federation.v1.ListShelfLabelRequest
+	(*LabelResponse)(nil),                   // 45: federation.v1.LabelResponse
+	(*AccountLabelRequest)(nil),             // 46: federation.v1.AccountLabelRequest
+	(*NumericRecord)(nil),                   // 47: federation.v1.NumericRecord
+	(*GetNumericRecordRequest)(nil),         // 48: federation.v1.GetNumericRecordRequest
+	(*NumericBatchRecord)(nil),              // 49: federation.v1.NumericBatchRecord
+	(*BatchGetNumericRecordsRequest)(nil),   // 50: federation.v1.BatchGetNumericRecordsRequest
+	(*BatchGetNumericRecordsResponse)(nil),  // 51: federation.v1.BatchGetNumericRecordsResponse
+	(*NumericRefs)(nil),                     // 52: federation.v1.NumericRefs
+	(*GetNumericRefsRequest)(nil),           // 53: federation.v1.GetNumericRefsRequest
 }
 var file_federation_v1_federation_proto_depIdxs = []int32{
 	0,  // 0: federation.v1.Review.color:type_name -> federation.v1.Color
@@ -2376,45 +3044,60 @@ var file_federation_v1_federation_proto_depIdxs = []int32{
 	3,  // 22: federation.v1.ListReviewsByPickResponse.reviews:type_name -> federation.v1.Review
 	3,  // 23: federation.v1.ListReviewsByProductResponse.reviews:type_name -> federation.v1.Review
 	0,  // 24: federation.v1.CheckLeadResponse.status:type_name -> federation.v1.Color
-	8,  // 25: federation.v1.FederationService.GetReview:input_type -> federation.v1.GetReviewRequest
-	10, // 26: federation.v1.FederationService.GetTeam:input_type -> federation.v1.GetTeamRequest
-	12, // 27: federation.v1.FederationService.GetNote:input_type -> federation.v1.GetNoteRequest
-	14, // 28: federation.v1.FederationService.ListTeams:input_type -> federation.v1.ListTeamsRequest
-	16, // 29: federation.v1.FederationService.BatchGetReviews:input_type -> federation.v1.BatchGetReviewsRequest
-	18, // 30: federation.v1.FederationService.BatchGetProducts:input_type -> federation.v1.BatchGetProductsRequest
-	20, // 31: federation.v1.FederationService.BatchGetUserReviews:input_type -> federation.v1.BatchGetUserReviewsRequest
-	22, // 32: federation.v1.FederationService.BatchGetFeaturedReview:input_type -> federation.v1.BatchGetFeaturedReviewRequest
-	24, // 33: federation.v1.FederationService.RecentReviewsByUser:input_type -> federation.v1.RecentReviewsByUserRequest
-	26, // 34: federation.v1.FederationService.ListRelatedReviews:input_type -> federation.v1.RelatedReviewsRequest
-	28, // 35: federation.v1.FederationService.ListReviewsInRegion:input_type -> federation.v1.ReviewsInRegionRequest
-	30, // 36: federation.v1.FederationService.BatchGetBigItems:input_type -> federation.v1.BatchGetBigItemsRequest
-	32, // 37: federation.v1.FederationService.ListReviewsByColor:input_type -> federation.v1.ListReviewsByColorRequest
-	34, // 38: federation.v1.FederationService.BatchGetReviewsByRegion:input_type -> federation.v1.BatchGetReviewsByRegionRequest
-	36, // 39: federation.v1.FederationService.ListReviewsByPick:input_type -> federation.v1.ListReviewsByPickRequest
-	38, // 40: federation.v1.FederationService.ListReviewsByProduct:input_type -> federation.v1.ListReviewsByProductRequest
-	40, // 41: federation.v1.FederationService.CheckLead:input_type -> federation.v1.CheckLeadRequest
-	9,  // 42: federation.v1.FederationService.GetReview:output_type -> federation.v1.GetReviewResponse
-	11, // 43: federation.v1.FederationService.GetTeam:output_type -> federation.v1.GetTeamResponse
-	13, // 44: federation.v1.FederationService.GetNote:output_type -> federation.v1.GetNoteResponse
-	15, // 45: federation.v1.FederationService.ListTeams:output_type -> federation.v1.ListTeamsResponse
-	17, // 46: federation.v1.FederationService.BatchGetReviews:output_type -> federation.v1.BatchGetReviewsResponse
-	19, // 47: federation.v1.FederationService.BatchGetProducts:output_type -> federation.v1.BatchGetProductsResponse
-	21, // 48: federation.v1.FederationService.BatchGetUserReviews:output_type -> federation.v1.BatchGetUserReviewsResponse
-	23, // 49: federation.v1.FederationService.BatchGetFeaturedReview:output_type -> federation.v1.BatchGetFeaturedReviewResponse
-	25, // 50: federation.v1.FederationService.RecentReviewsByUser:output_type -> federation.v1.RecentReviewsByUserResponse
-	27, // 51: federation.v1.FederationService.ListRelatedReviews:output_type -> federation.v1.RelatedReviewsResponse
-	29, // 52: federation.v1.FederationService.ListReviewsInRegion:output_type -> federation.v1.ReviewsInRegionResponse
-	31, // 53: federation.v1.FederationService.BatchGetBigItems:output_type -> federation.v1.BatchGetBigItemsResponse
-	33, // 54: federation.v1.FederationService.ListReviewsByColor:output_type -> federation.v1.ListReviewsByColorResponse
-	35, // 55: federation.v1.FederationService.BatchGetReviewsByRegion:output_type -> federation.v1.BatchGetReviewsByRegionResponse
-	37, // 56: federation.v1.FederationService.ListReviewsByPick:output_type -> federation.v1.ListReviewsByPickResponse
-	39, // 57: federation.v1.FederationService.ListReviewsByProduct:output_type -> federation.v1.ListReviewsByProductResponse
-	41, // 58: federation.v1.FederationService.CheckLead:output_type -> federation.v1.CheckLeadResponse
-	42, // [42:59] is the sub-list for method output_type
-	25, // [25:42] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	49, // 25: federation.v1.BatchGetNumericRecordsResponse.records:type_name -> federation.v1.NumericBatchRecord
+	8,  // 26: federation.v1.FederationService.GetReview:input_type -> federation.v1.GetReviewRequest
+	10, // 27: federation.v1.FederationService.GetTeam:input_type -> federation.v1.GetTeamRequest
+	12, // 28: federation.v1.FederationService.GetNote:input_type -> federation.v1.GetNoteRequest
+	14, // 29: federation.v1.FederationService.ListTeams:input_type -> federation.v1.ListTeamsRequest
+	16, // 30: federation.v1.FederationService.BatchGetReviews:input_type -> federation.v1.BatchGetReviewsRequest
+	18, // 31: federation.v1.FederationService.BatchGetProducts:input_type -> federation.v1.BatchGetProductsRequest
+	20, // 32: federation.v1.FederationService.BatchGetUserReviews:input_type -> federation.v1.BatchGetUserReviewsRequest
+	22, // 33: federation.v1.FederationService.BatchGetFeaturedReview:input_type -> federation.v1.BatchGetFeaturedReviewRequest
+	24, // 34: federation.v1.FederationService.RecentReviewsByUser:input_type -> federation.v1.RecentReviewsByUserRequest
+	26, // 35: federation.v1.FederationService.ListRelatedReviews:input_type -> federation.v1.RelatedReviewsRequest
+	28, // 36: federation.v1.FederationService.ListReviewsInRegion:input_type -> federation.v1.ReviewsInRegionRequest
+	30, // 37: federation.v1.FederationService.BatchGetBigItems:input_type -> federation.v1.BatchGetBigItemsRequest
+	32, // 38: federation.v1.FederationService.ListReviewsByColor:input_type -> federation.v1.ListReviewsByColorRequest
+	34, // 39: federation.v1.FederationService.BatchGetReviewsByRegion:input_type -> federation.v1.BatchGetReviewsByRegionRequest
+	36, // 40: federation.v1.FederationService.ListReviewsByPick:input_type -> federation.v1.ListReviewsByPickRequest
+	38, // 41: federation.v1.FederationService.ListReviewsByProduct:input_type -> federation.v1.ListReviewsByProductRequest
+	40, // 42: federation.v1.FederationService.CheckLead:input_type -> federation.v1.CheckLeadRequest
+	42, // 43: federation.v1.FederationService.ListOwnerLabel:input_type -> federation.v1.ListOwnerLabelRequest
+	43, // 44: federation.v1.FederationService.ListGroupLabel:input_type -> federation.v1.ListGroupLabelRequest
+	44, // 45: federation.v1.FederationService.ListShelfLabel:input_type -> federation.v1.ListShelfLabelRequest
+	48, // 46: federation.v1.FederationService.GetNumericRecord:input_type -> federation.v1.GetNumericRecordRequest
+	50, // 47: federation.v1.FederationService.BatchGetNumericRecords:input_type -> federation.v1.BatchGetNumericRecordsRequest
+	53, // 48: federation.v1.FederationService.GetNumericRefs:input_type -> federation.v1.GetNumericRefsRequest
+	46, // 49: federation.v1.FederationService.ListAccountLabel:input_type -> federation.v1.AccountLabelRequest
+	9,  // 50: federation.v1.FederationService.GetReview:output_type -> federation.v1.GetReviewResponse
+	11, // 51: federation.v1.FederationService.GetTeam:output_type -> federation.v1.GetTeamResponse
+	13, // 52: federation.v1.FederationService.GetNote:output_type -> federation.v1.GetNoteResponse
+	15, // 53: federation.v1.FederationService.ListTeams:output_type -> federation.v1.ListTeamsResponse
+	17, // 54: federation.v1.FederationService.BatchGetReviews:output_type -> federation.v1.BatchGetReviewsResponse
+	19, // 55: federation.v1.FederationService.BatchGetProducts:output_type -> federation.v1.BatchGetProductsResponse
+	21, // 56: federation.v1.FederationService.BatchGetUserReviews:output_type -> federation.v1.BatchGetUserReviewsResponse
+	23, // 57: federation.v1.FederationService.BatchGetFeaturedReview:output_type -> federation.v1.BatchGetFeaturedReviewResponse
+	25, // 58: federation.v1.FederationService.RecentReviewsByUser:output_type -> federation.v1.RecentReviewsByUserResponse
+	27, // 59: federation.v1.FederationService.ListRelatedReviews:output_type -> federation.v1.RelatedReviewsResponse
+	29, // 60: federation.v1.FederationService.ListReviewsInRegion:output_type -> federation.v1.ReviewsInRegionResponse
+	31, // 61: federation.v1.FederationService.BatchGetBigItems:output_type -> federation.v1.BatchGetBigItemsResponse
+	33, // 62: federation.v1.FederationService.ListReviewsByColor:output_type -> federation.v1.ListReviewsByColorResponse
+	35, // 63: federation.v1.FederationService.BatchGetReviewsByRegion:output_type -> federation.v1.BatchGetReviewsByRegionResponse
+	37, // 64: federation.v1.FederationService.ListReviewsByPick:output_type -> federation.v1.ListReviewsByPickResponse
+	39, // 65: federation.v1.FederationService.ListReviewsByProduct:output_type -> federation.v1.ListReviewsByProductResponse
+	41, // 66: federation.v1.FederationService.CheckLead:output_type -> federation.v1.CheckLeadResponse
+	45, // 67: federation.v1.FederationService.ListOwnerLabel:output_type -> federation.v1.LabelResponse
+	45, // 68: federation.v1.FederationService.ListGroupLabel:output_type -> federation.v1.LabelResponse
+	45, // 69: federation.v1.FederationService.ListShelfLabel:output_type -> federation.v1.LabelResponse
+	47, // 70: federation.v1.FederationService.GetNumericRecord:output_type -> federation.v1.NumericRecord
+	51, // 71: federation.v1.FederationService.BatchGetNumericRecords:output_type -> federation.v1.BatchGetNumericRecordsResponse
+	52, // 72: federation.v1.FederationService.GetNumericRefs:output_type -> federation.v1.NumericRefs
+	45, // 73: federation.v1.FederationService.ListAccountLabel:output_type -> federation.v1.LabelResponse
+	50, // [50:74] is the sub-list for method output_type
+	26, // [26:50] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_federation_v1_federation_proto_init() }
@@ -2437,7 +3120,7 @@ func file_federation_v1_federation_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_federation_v1_federation_proto_rawDesc), len(file_federation_v1_federation_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   41,
+			NumMessages:   53,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

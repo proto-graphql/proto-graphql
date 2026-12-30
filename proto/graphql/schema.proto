@@ -70,7 +70,7 @@ message GraphqlObjectTypeOptions {
   string name = 4;
 
   // EXPERIMENTAL: this option is under active development and may change without notice.
-  // Apollo Federation settings for the object type.
+  // Federation settings for the object type.
   GraphqlObjectTypeFederationOptions federation = 5;
 }
 
@@ -158,7 +158,7 @@ message GraphqlFieldOptions {
   Nullability partial_input_nullability = 13;
 
   // EXPERIMENTAL: this option is under active development and may change without notice.
-  // Apollo Federation settings for the field.
+  // Federation settings for the field.
   GraphqlFieldFederationOptions federation = 20;
 }
 
@@ -256,23 +256,42 @@ extend google.protobuf.EnumValueOptions {
 // Controls how an individual RPC is exposed in GraphQL. Each RPC declares the
 // GraphQL fields it resolves via `resolvers`.
 message GraphqlRpcOptions {
-  reserved 2 to 4;
+  reserved 2 to 4, 10;
 
   // Disables generation for this RPC while keeping its other options in
   // place, so it can be re-enabled later without losing the annotation.
   bool ignore = 1;
 
-  // Declares this RPC as a batch loader generation target, independent of
-  // federation. Consumed by protoc-gen-dataloader; see
-  // docs/design/protoc-gen-dataloader/design.md for details.
+  // Declares this RPC as a batch loader generation target. A resolver with
+  // `federation.lookup` uses it as a batch lookup of an entity. Consumed by
+  // protoc-gen-dataloader; see docs/design/protoc-gen-dataloader/design.md for
+  // details.
+  //
+  // ```proto
+  // rpc BatchGetReviews(BatchGetReviewsRequest) returns (BatchGetReviewsResponse) {
+  //   option (graphql.rpc) = {
+  //     batch: { key_field: "ids" entity_field: "reviews" entity_key: "id" }
+  //     resolvers: [{
+  //       parent: "Query"
+  //       field: "review"
+  //       federation: { lookup: true }
+  //     }]
+  //   };
+  // }
+  // ```
+  //
+  // ```graphql
+  // type Query {
+  //   review(id: ID!): Review
+  // }
+  // ```
   GraphqlRpcBatchOptions batch = 5;
 
   // GraphQL fields resolved by this RPC. Each element generates one field.
-  // An RPC without resolvers is not exposed as a GraphQL field.
+  // An RPC without resolvers is not exposed as a GraphQL field. A resolver on
+  // `Query` with `federation.lookup = true` declares a lookup field for an
+  // entity of this service; see GraphqlRpcResolver.federation.
   repeated GraphqlRpcResolver resolvers = 6;
-
-  // Apollo Federation settings for the RPC.
-  GraphqlRpcFederationOptions federation = 10;
 }
 
 // EXPERIMENTAL: this option is under active development and may change without notice.
@@ -316,7 +335,8 @@ message GraphqlRpcOptions {
 // ```
 message GraphqlRpcResolver {
   // GraphQL type the field is added to: "Query", "Mutation", or the GraphQL
-  // name of an object type. Required.
+  // name of an object type. Required. A resolver with `federation.lookup`
+  // must use "Query".
   string parent = 1;
   // GraphQL field name. Defaults to the camelCase of the RPC name.
   string field = 2;
@@ -332,8 +352,74 @@ message GraphqlRpcResolver {
   // whole response message.
   //
   // Not allowed when `parent` is an object type and the RPC declares
-  // `batch`: the field then returns the entities matched by key.
+  // `batch`, or when the resolver declares a `federation.lookup` on a batch
+  // RPC: the field then returns the entities matched by key.
   string response_field = 4;
+  // Federation settings for the field. A lookup field declares an
+  // entity of this service; see GraphqlRpcResolverFederationOptions.
+  //
+  // ```proto
+  // rpc GetReview(GetReviewRequest) returns (Review) {
+  //   option (graphql.rpc) = {
+  //     resolvers: [{
+  //       parent: "Query"
+  //       field: "review"
+  //       federation: { lookup: true internal: true }
+  //     }]
+  //   };
+  // }
+  // ```
+  //
+  // With the plugin argument `federation=apollo2`, an internal lookup is not a Query field.
+  GraphqlRpcResolverFederationOptions federation = 5;
+}
+
+// EXPERIMENTAL: this option is under active development and may change without notice.
+// Federation settings for one GraphQL field resolved by the RPC.
+message GraphqlRpcResolverFederationOptions {
+  // Declares the field as a lookup of the entity it returns. The field is
+  // declared on `Query`, takes exactly one argument whose name, GraphQL type,
+  // and proto kind match the entity's key field, and returns the entity as a
+  // nullable value.
+  //
+  // ```proto
+  // message GetReviewRequest {
+  //   string id = 1 [(graphql.field).id = true];
+  // }
+  // rpc GetReview(GetReviewRequest) returns (Review) {
+  //   option (graphql.rpc) = {
+  //     resolvers: [{
+  //       parent: "Query"
+  //       field: "review"
+  //       federation: { lookup: true }
+  //     }]
+  //   };
+  // }
+  // ```
+  //
+  // ```graphql
+  // type Query {
+  //   review(id: ID!): Review
+  // }
+  // ```
+  bool lookup = 1;
+  // Hides the lookup field from the schema the gateway exposes. Requires
+  // `lookup = true`. With the plugin argument `federation=apollo2`, the field
+  // is not exposed as a Query field; the entity is resolved through federation
+  // entity resolution.
+  //
+  // ```proto
+  // rpc GetReview(GetReviewRequest) returns (Review) {
+  //   option (graphql.rpc) = {
+  //     resolvers: [{
+  //       parent: "Query"
+  //       field: "review"
+  //       federation: { lookup: true internal: true }
+  //     }]
+  //   };
+  // }
+  // ```
+  bool internal = 2;
 }
 
 // EXPERIMENTAL: this option is under active development and may change without notice.
@@ -343,14 +429,6 @@ message GraphqlRpcBinding {
   string request_field = 1;
   // GraphQL field name on the parent type whose value is passed.
   string parent_field = 2;
-}
-
-// EXPERIMENTAL: this option is under active development and may change without notice.
-message GraphqlRpcFederationOptions {
-  // Uses this RPC to resolve references to the entity it returns. Requires
-  // `batch` without `group`, with `batch.entity_key` naming the entity's
-  // federation key.
-  bool entity_resolver = 1;
 }
 
 // EXPERIMENTAL: this option is under active development and may change without notice.

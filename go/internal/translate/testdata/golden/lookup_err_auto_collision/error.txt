@@ -1,0 +1,1 @@
+collisionUser: automatic lookup field "collisionUserById" for type "collisionUser" conflicts with the automatic lookup for type "CollisionUser"; rename one of the types or change their key fields so the lookup names are unique

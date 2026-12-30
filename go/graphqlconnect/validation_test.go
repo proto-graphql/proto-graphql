@@ -116,7 +116,7 @@ func TestMountNilArguments(t *testing.T) {
 }
 
 func TestMountIRDecodeErrorAlone(t *testing.T) {
-	bad := graphqlconnect.NewSubgraph(`{"version": 2}`)
+	bad := graphqlconnect.NewSubgraph(`{"version": 1}`)
 	_, err := graphqlconnect.NewHandler(nil, bad, graphqlconnect.WithScalar("String", graphqlconnect.Int64String))
 	if err == nil {
 		t.Fatal("expected decode error")
@@ -385,7 +385,8 @@ func TestMountScalarOptionErrors(t *testing.T) {
 
 func TestMountSchemaBuildError(t *testing.T) {
 	doc := &ir.Subgraph{
-		Version: ir.Version,
+		Version:    ir.Version,
+		Federation: ir.FederationApollo2,
 		Objects: []*ir.Object{
 			{
 				Name:    "Dup",
@@ -420,7 +421,10 @@ func TestMountSchemaBuildError(t *testing.T) {
 func TestMountMultipleErrorsJoined(t *testing.T) {
 	doc := generatedItemsIR(t)
 	findObject(doc, "Item").Key = []string{"id"}
-	findObject(doc, "Item").EntityResolver = &ir.EntityResolver{Procedure: "/items.v1.ItemService/Missing"}
+	findObject(doc, "Item").Lookup = "item"
+	itemField := findFieldIn(doc, "query", "item")
+	itemField.Lookup = true
+	itemField.Source.RPC.Procedure = "/items.v1.ItemService/Missing"
 	opts := []graphqlconnect.Option{
 		graphqlconnect.WithScalar("Byte", graphqlconnect.ByteBase64),
 		graphqlconnect.WithScalar("DateTime", graphqlconnect.DateTimeISO8601),
@@ -449,19 +453,19 @@ func TestMountNullIRListElements(t *testing.T) {
 		name string
 		doc  *ir.Subgraph
 	}{
-		{name: "query", doc: &ir.Subgraph{Version: ir.Version, Query: []*ir.Field{nil}}},
-		{name: "mutation", doc: &ir.Subgraph{Version: ir.Version, Mutation: []*ir.Field{nil}}},
-		{name: "objects", doc: &ir.Subgraph{Version: ir.Version, Objects: []*ir.Object{nil}}},
-		{name: "object fields", doc: &ir.Subgraph{Version: ir.Version, Objects: []*ir.Object{{Name: "X", Fields: []*ir.Field{nil}}}}},
-		{name: "inputs", doc: &ir.Subgraph{Version: ir.Version, Inputs: []*ir.Input{nil}}},
-		{name: "input fields", doc: &ir.Subgraph{Version: ir.Version, Inputs: []*ir.Input{{Name: "X", Fields: []*ir.InputField{nil}}}}},
-		{name: "enums", doc: &ir.Subgraph{Version: ir.Version, Enums: []*ir.Enum{nil}}},
-		{name: "enum values", doc: &ir.Subgraph{Version: ir.Version, Enums: []*ir.Enum{{Name: "X", Values: []*ir.EnumValue{nil}}}}},
-		{name: "unions", doc: &ir.Subgraph{Version: ir.Version, Unions: []*ir.Union{nil}}},
-		{name: "union members", doc: &ir.Subgraph{Version: ir.Version, Unions: []*ir.Union{{Name: "X", Members: []*ir.UnionMember{nil}}}}},
+		{name: "query", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Query: []*ir.Field{nil}}},
+		{name: "mutation", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Mutation: []*ir.Field{nil}}},
+		{name: "objects", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Objects: []*ir.Object{nil}}},
+		{name: "object fields", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Objects: []*ir.Object{{Name: "X", Fields: []*ir.Field{nil}}}}},
+		{name: "inputs", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Inputs: []*ir.Input{nil}}},
+		{name: "input fields", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Inputs: []*ir.Input{{Name: "X", Fields: []*ir.InputField{nil}}}}},
+		{name: "enums", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Enums: []*ir.Enum{nil}}},
+		{name: "enum values", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Enums: []*ir.Enum{{Name: "X", Values: []*ir.EnumValue{nil}}}}},
+		{name: "unions", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Unions: []*ir.Union{nil}}},
+		{name: "union members", doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Unions: []*ir.Union{{Name: "X", Members: []*ir.UnionMember{nil}}}}},
 		{
 			name: "field args",
-			doc: &ir.Subgraph{Version: ir.Version, Query: []*ir.Field{{
+			doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Query: []*ir.Field{{
 				Name:   "x",
 				Args:   []*ir.Argument{nil},
 				Source: ir.FieldSource{RPC: &ir.RPCSource{Procedure: "/x.S/M"}},
@@ -469,7 +473,7 @@ func TestMountNullIRListElements(t *testing.T) {
 		},
 		{
 			name: "rpc bindings",
-			doc: &ir.Subgraph{Version: ir.Version, Query: []*ir.Field{{
+			doc: &ir.Subgraph{Version: ir.Version, Federation: ir.FederationApollo2, Query: []*ir.Field{{
 				Name: "x",
 				Source: ir.FieldSource{RPC: &ir.RPCSource{
 					Procedure: "/x.S/M",
@@ -867,6 +871,16 @@ func findInputField(in *ir.Input, name string) *ir.InputField {
 		}
 	}
 	return nil
+}
+
+func removeField(fields []*ir.Field, name string) []*ir.Field {
+	out := fields[:0]
+	for _, f := range fields {
+		if f.Name != name {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func findFieldIn(doc *ir.Subgraph, kind, name string) *ir.Field {

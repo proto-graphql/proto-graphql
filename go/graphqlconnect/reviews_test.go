@@ -13,7 +13,6 @@ import (
 
 	"github.com/proto-graphql/proto-graphql/go/graphqlconnect"
 	"github.com/proto-graphql/proto-graphql/go/internal/ir"
-	"github.com/proto-graphql/proto-graphql/go/internal/sdl"
 	reviewsv1 "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/reviews/v1"
 	"github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/reviews/v1/reviewsconnect"
 	reviewsgraphqlconnect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/reviews/v1/reviewsgraphqlconnect"
@@ -47,6 +46,7 @@ type testReviewService struct {
 	reviews      map[string]*reviewsv1.Review
 	batchCalls   [][]string
 	listCalls    []reviewListCall
+	getReview    func(context.Context, *reviewsv1.GetReviewRequest) (*reviewsv1.GetReviewResponse, error)
 	batchReviews func([]string) ([]*reviewsv1.Review, error)
 }
 
@@ -60,7 +60,10 @@ func newTestReviewService() *testReviewService {
 	}
 }
 
-func (s *testReviewService) GetReview(_ context.Context, req *reviewsv1.GetReviewRequest) (*reviewsv1.GetReviewResponse, error) {
+func (s *testReviewService) GetReview(ctx context.Context, req *reviewsv1.GetReviewRequest) (*reviewsv1.GetReviewResponse, error) {
+	if s.getReview != nil {
+		return s.getReview(ctx, req)
+	}
 	return &reviewsv1.GetReviewResponse{Review: s.reviews[req.GetId()]}, nil
 }
 
@@ -170,112 +173,96 @@ func TestAppendixAQueries(t *testing.T) {
 		}
 	})
 
-	t.Run("service sdl excludes federation definitions", func(t *testing.T) {
+	t.Run("lookup fields resolve local types and references", func(t *testing.T) {
 		svc := newTestReviewService()
 		h := buildReviewHandler(t, svc)
-		resp := doGraphQL(t, h, `{ _service { sdl } }`, nil, nil)
-		assertNoErrors(t, resp)
-		got := resp.Data.(map[string]any)["_service"].(map[string]any)["sdl"].(string)
-		doc := generatedSubgraphIR(t, "../internal/testproto/gen/reviews/v1/reviewsgraphqlconnect/reviews.graphqlconnect.go")
-		want := sdl.Print(doc)
-		if got != want {
-			t.Fatalf("sdl mismatch\ngot:  %q\nwant: %q", got, want)
-		}
-		for _, forbidden := range []string{"_Any", "_Entity", "_entities"} {
-			if strings.Contains(got, forbidden) {
-				t.Fatalf("sdl contains %q: %s", forbidden, got)
-			}
-		}
-	})
-
-	t.Run("entities mixes resolvable entity and other subgraph type", func(t *testing.T) {
-		svc := newTestReviewService()
-		h := buildReviewHandler(t, svc)
-		query := `query($reps: [_Any!]!) {
-			_entities(representations: $reps) {
-				__typename
-				... on Review { id body author { __typename id reviews { id } } }
-				... on User { id reviews { id } }
-			}
-		}`
-		resp := doGraphQL(t, h, query, map[string]any{
-			"reps": []any{
-				map[string]any{"__typename": "Review", "id": "r1"},
-				map[string]any{"__typename": "User", "id": "u2"},
-			},
-		}, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{
+		resp := doGraphQL(t, h, `{
+			review(id: "r1") { __typename id body author { __typename id reviews { id } } }
+		}`, nil, nil)
+		assertJSONData(t, resp, `{
+			"review": {
 				"__typename": "Review",
 				"id": "r1",
 				"body": "body-one",
 				"author": {"__typename": "User", "id": "u1", "reviews": [{"id": "r1"}, {"id": "r2"}]}
-			},
-			{
-				"__typename": "User",
-				"id": "u2",
-				"reviews": [{"id": "r3"}]
 			}
-		]}`)
+		}`)
 		batchCalls, _ := svc.snapshot()
-		if len(batchCalls) != 1 || len(batchCalls[0]) != 1 || batchCalls[0][0] != "r1" {
-			t.Fatalf("BatchGetReviews calls = %v, want one call with [r1]", batchCalls)
+		if len(batchCalls) != 0 {
+			t.Fatalf("BatchGetReviews calls = %v, want none", batchCalls)
 		}
 	})
 
-	t.Run("entities inline literal", func(t *testing.T) {
+	t.Run("lookup variable and alias", func(t *testing.T) {
+		svc := newTestReviewService()
+		h := buildReviewHandler(t, svc)
+		resp := doGraphQL(t, h, `query($id: ID!) {
+			found: review(id: $id) { id body }
+		}`, map[string]any{"id": "r2"}, nil)
+		assertJSONData(t, resp, `{
+			"found": {"id": "r2", "body": "body-two"}
+		}`)
+	})
+
+	t.Run("lookup missing entity returns null", func(t *testing.T) {
 		svc := newTestReviewService()
 		h := buildReviewHandler(t, svc)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [{__typename: "Review", id: "r2"}, {__typename: "User", id: "u2"}]) {
-				__typename
-				... on Review { id body }
-				... on User { id }
-			}
+			missing: review(id: "missing") { id body }
+			present: review(id: "r1") { id body }
 		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [
-			{"__typename": "Review", "id": "r2", "body": "body-two"},
-			{"__typename": "User", "id": "u2"}
-		]}`)
+		assertJSONData(t, resp, `{
+			"missing": null,
+			"present": {"id": "r1", "body": "body-one"}
+		}`)
 	})
 
-	t.Run("entities missing key returns null", func(t *testing.T) {
+	t.Run("Get lookup NOT_FOUND returns null without errors", func(t *testing.T) {
 		svc := newTestReviewService()
+		svc.getReview = func(context.Context, *reviewsv1.GetReviewRequest) (*reviewsv1.GetReviewResponse, error) {
+			return nil, connect.NewError(connect.CodeNotFound, "review not found")
+		}
 		h := buildReviewHandler(t, svc)
-		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Review", id: "missing"},
-				{__typename: "Review", id: "r1"}
-			]) {
-				... on Review { id body }
-			}
-		}`, nil, nil)
-		assertJSONData(t, resp, `{"_entities": [null, {"id": "r1", "body": "body-one"}]}`)
+		resp := doGraphQL(t, h, `{ review(id: "missing") { id body } }`, nil, nil)
+		assertJSONData(t, resp, `{"review": null}`)
+		if len(resp.Errors) != 0 {
+			t.Fatalf("errors = %+v, want none", resp.Errors)
+		}
 	})
 
-	t.Run("entity resolver error marks each included position", func(t *testing.T) {
+	t.Run("Get lookup other RPC error propagates", func(t *testing.T) {
 		svc := newTestReviewService()
-		svc.batchReviews = func(ids []string) ([]*reviewsv1.Review, error) {
-			return nil, connect.NewError(connect.CodeUnavailable, "batch unavailable")
+		svc.getReview = func(context.Context, *reviewsv1.GetReviewRequest) (*reviewsv1.GetReviewResponse, error) {
+			return nil, connect.NewError(connect.CodeUnavailable, "lookup unavailable")
+		}
+		h := buildReviewHandler(t, svc)
+		resp := doGraphQL(t, h, `{ review(id: "r1") { id } }`, nil, nil)
+		assertJSONDataOnly(t, resp, `{"review": null}`)
+		if len(resp.Errors) != 1 || resp.Errors[0].Message != "lookup unavailable" || resp.Errors[0].Extensions["code"] != "UNAVAILABLE" {
+			t.Fatalf("errors = %+v", resp.Errors)
+		}
+	})
+
+	t.Run("lookup error marks each included position", func(t *testing.T) {
+		svc := newTestReviewService()
+		svc.getReview = func(context.Context, *reviewsv1.GetReviewRequest) (*reviewsv1.GetReviewResponse, error) {
+			return nil, connect.NewError(connect.CodeUnavailable, "lookup unavailable")
 		}
 		h := buildReviewHandler(t, svc)
 		resp := doGraphQL(t, h, `{
-			_entities(representations: [
-				{__typename: "Review", id: "r1"},
-				{__typename: "User", id: "u1"},
-				{__typename: "Review", id: "r2"}
-			]) { __typename }
+			a: review(id: "r1") { __typename }
+			b: review(id: "r2") { __typename }
 		}`, nil, nil)
-		assertJSONDataOnly(t, resp, `{"_entities": [null, {"__typename": "User"}, null]}`)
+		assertJSONDataOnly(t, resp, `{"a": null, "b": null}`)
 		if len(resp.Errors) != 2 {
 			t.Fatalf("errors = %+v, want 2", resp.Errors)
 		}
-		for i, wantPath := range [][]string{{"_entities", "0"}, {"_entities", "2"}} {
+		for i, wantPath := range [][]string{{"a"}, {"b"}} {
 			got := pathStrings(resp.Errors[i].Path)
 			if strings.Join(got, ".") != strings.Join(wantPath, ".") {
 				t.Fatalf("error[%d] path = %v, want %v", i, got, wantPath)
 			}
-			if resp.Errors[i].Message != "batch unavailable" || resp.Errors[i].Extensions["code"] != "UNAVAILABLE" {
+			if resp.Errors[i].Message != "lookup unavailable" || resp.Errors[i].Extensions["code"] != "UNAVAILABLE" {
 				t.Fatalf("error[%d] = %+v", i, resp.Errors[i])
 			}
 		}

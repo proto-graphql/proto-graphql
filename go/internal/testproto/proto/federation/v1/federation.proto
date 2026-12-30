@@ -74,6 +74,14 @@ message Team {
     federation: { reference: { type: "Product", key: "id", name: "requiredProducts" } }
   }];
   Lead lead = 5 [(graphql.field) = { output_nullability: NON_NULL }];
+  string lead_review_id = 6 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "Review", key: "id", name: "leadReview" } }
+  }];
+  repeated string review_ids = 7 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "Review", key: "id", name: "reviewList" } }
+  }];
 }
 
 message Note {
@@ -148,7 +156,7 @@ message BatchGetFeaturedReviewResponse {
 }
 
 message RecentReviewsByUserRequest {
-  int32 user_id = 1 [(graphql.field).id = true];
+  string user_id = 1 [(graphql.field).id = true];
   optional int32 limit = 2;
 }
 
@@ -227,10 +235,77 @@ message CheckLeadResponse {
   Color status = 1 [(graphql.field) = { output_nullability: NON_NULL }];
 }
 
+message ListOwnerLabelRequest {
+  int64 owner_id = 1;
+}
+
+message ListGroupLabelRequest {
+  string group_name = 1;
+}
+
+message ListShelfLabelRequest {
+  int32 shelf_no = 1;
+}
+
+message LabelResponse {
+  string label = 1;
+}
+
+message AccountLabelRequest {
+  int64 account_id = 1 [(graphql.field).id = true];
+}
+
+message NumericRecord {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  int64 id = 1 [(graphql.field).id = true];
+  string label = 2;
+  int32 alt_id = 3;
+}
+
+message GetNumericRecordRequest {
+  int64 id = 1 [(graphql.field).id = true];
+}
+
+message NumericBatchRecord {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  int64 id = 1 [(graphql.field).id = true];
+  string label = 2;
+  int32 alt_id = 3;
+}
+
+message BatchGetNumericRecordsRequest {
+  repeated int64 ids = 1 [(graphql.field).id = true];
+}
+
+message BatchGetNumericRecordsResponse {
+  repeated NumericBatchRecord records = 1;
+}
+
+message NumericRefs {
+  string id = 1;
+  int64 single_record_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "NumericRecord", key: "id", name: "singleRecord" } }
+  }];
+  repeated int64 record_ids = 3 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "NumericRecord", key: "id", name: "records" } }
+  }];
+}
+
+message GetNumericRefsRequest {}
+
 service FederationService {
   rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
     option (graphql.rpc) = {
-      resolvers: [{ parent: "Query", field: "review", response_field: "review" }]
+      resolvers: [{
+        parent: "Query"
+        field: "review"
+        response_field: "review"
+        federation: { lookup: true }
+      }]
     };
   }
 
@@ -255,14 +330,17 @@ service FederationService {
   rpc BatchGetReviews(BatchGetReviewsRequest) returns (BatchGetReviewsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "reviews" entity_key: "id" }
-      federation: { entity_resolver: true }
     };
   }
 
   rpc BatchGetProducts(BatchGetProductsRequest) returns (BatchGetProductsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "products" entity_key: "id" max_batch_size: 2 }
-      federation: { entity_resolver: true }
+      resolvers: [{
+        parent: "Query"
+        field: "product"
+        federation: { lookup: true }
+      }]
     };
   }
 
@@ -327,7 +405,11 @@ service FederationService {
   rpc BatchGetBigItems(BatchGetBigItemsRequest) returns (BatchGetBigItemsResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{
+        parent: "Query"
+        field: "bigItem"
+        federation: { lookup: true }
+      }]
     };
   }
 
@@ -382,6 +464,77 @@ service FederationService {
   rpc CheckLead(CheckLeadRequest) returns (CheckLeadResponse) {
     option (graphql.rpc) = {
       resolvers: [{ parent: "Lead", field: "statusCheck", response_field: "status" }]
+    };
+  }
+
+  rpc ListOwnerLabel(ListOwnerLabelRequest) returns (LabelResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Owner"
+        field: "label"
+        response_field: "label"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListGroupLabel(ListGroupLabelRequest) returns (LabelResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Group"
+        field: "label"
+        response_field: "label"
+        bindings: [{ request_field: "group_name", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListShelfLabel(ListShelfLabelRequest) returns (LabelResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Shelf"
+        field: "label"
+        response_field: "label"
+        bindings: [{ request_field: "shelf_no", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc GetNumericRecord(GetNumericRecordRequest) returns (NumericRecord) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "numericRecord"
+        federation: { lookup: true }
+      }]
+    };
+  }
+
+  rpc BatchGetNumericRecords(BatchGetNumericRecordsRequest) returns (BatchGetNumericRecordsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "records" entity_key: "id" }
+      resolvers: [{
+        parent: "Query"
+        field: "numericBatchRecord"
+        federation: { lookup: true }
+      }]
+    };
+  }
+
+  rpc GetNumericRefs(GetNumericRefsRequest) returns (NumericRefs) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "numericRefs" }]
+    };
+  }
+
+  rpc ListAccountLabel(AccountLabelRequest) returns (LabelResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Account"
+        field: "label"
+        response_field: "label"
+        bindings: [{ request_field: "account_id", parent_field: "id" }]
+      }]
     };
   }
 }

@@ -26,9 +26,6 @@ const (
 const (
 	// ReviewServiceGetReviewProcedure is the procedure name of the ReviewService's GetReview RPC.
 	ReviewServiceGetReviewProcedure = "/reviews.v1.ReviewService/GetReview"
-	// ReviewServiceBatchGetReviewsProcedure is the procedure name of the ReviewService's
-	// BatchGetReviews RPC.
-	ReviewServiceBatchGetReviewsProcedure = "/reviews.v1.ReviewService/BatchGetReviews"
 	// ReviewServiceCreateReviewProcedure is the procedure name of the ReviewService's CreateReview RPC.
 	ReviewServiceCreateReviewProcedure = "/reviews.v1.ReviewService/CreateReview"
 	// ReviewServiceListReviewsByUserProcedure is the procedure name of the ReviewService's
@@ -42,13 +39,6 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_reviews_v1_reviews_proto.Services().ByName("ReviewService").Methods().ByName("GetReview"),
 			Procedure:  ReviewServiceGetReviewProcedure,
-		}
-	})
-	reviewServiceBatchGetReviewsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_reviews_v1_reviews_proto.Services().ByName("ReviewService").Methods().ByName("BatchGetReviews"),
-			Procedure:  ReviewServiceBatchGetReviewsProcedure,
 		}
 	})
 	reviewServiceCreateReviewSpec = sync.OnceValue(func() connect.Spec {
@@ -69,10 +59,8 @@ var (
 
 // ReviewServiceClient is a client for the reviews.v1.ReviewService service.
 type ReviewServiceClient interface {
-	// Query.review
+	// Query.review (lookup of the Review entity).
 	GetReview(context.Context, *v1.GetReviewRequest) (*v1.GetReviewResponse, error)
-	// Resolves the Review entity.
-	BatchGetReviews(context.Context, *v1.BatchGetReviewsRequest) (*v1.BatchGetReviewsResponse, error)
 	// Mutation.createReview
 	CreateReview(context.Context, *v1.CreateReviewRequest) (*v1.CreateReviewResponse, error)
 	// Query.reviewsByUser and User.reviews.
@@ -87,10 +75,8 @@ func NewReviewServiceClient(client *connect.Client) ReviewServiceClient {
 
 // ReviewServiceHandler is an implementation of the reviews.v1.ReviewService service.
 type ReviewServiceHandler interface {
-	// Query.review
+	// Query.review (lookup of the Review entity).
 	GetReview(context.Context, *v1.GetReviewRequest) (*v1.GetReviewResponse, error)
-	// Resolves the Review entity.
-	BatchGetReviews(context.Context, *v1.BatchGetReviewsRequest) (*v1.BatchGetReviewsResponse, error)
 	// Mutation.createReview
 	CreateReview(context.Context, *v1.CreateReviewRequest) (*v1.CreateReviewResponse, error)
 	// Query.reviewsByUser and User.reviews.
@@ -103,7 +89,6 @@ func RegisterReviewServiceHandler(server *connect.Server, svc ReviewServiceHandl
 	adapter := reviewServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: reviewServiceGetReviewSpec(), Handler: adapter.getReview},
-		connect.Method{Spec: reviewServiceBatchGetReviewsSpec(), Handler: adapter.batchGetReviews},
 		connect.Method{Spec: reviewServiceCreateReviewSpec(), Handler: adapter.createReview},
 		connect.Method{Spec: reviewServiceListReviewsByUserSpec(), Handler: adapter.listReviewsByUser},
 	)
@@ -114,10 +99,6 @@ type UnimplementedReviewServiceHandler struct{}
 
 func (UnimplementedReviewServiceHandler) GetReview(context.Context, *v1.GetReviewRequest) (*v1.GetReviewResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "reviews.v1.ReviewService.GetReview is not implemented")
-}
-
-func (UnimplementedReviewServiceHandler) BatchGetReviews(context.Context, *v1.BatchGetReviewsRequest) (*v1.BatchGetReviewsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "reviews.v1.ReviewService.BatchGetReviews is not implemented")
 }
 
 func (UnimplementedReviewServiceHandler) CreateReview(context.Context, *v1.CreateReviewRequest) (*v1.CreateReviewResponse, error) {
@@ -135,14 +116,6 @@ type reviewServiceClient struct {
 func (c *reviewServiceClient) GetReview(ctx context.Context, req *v1.GetReviewRequest) (*v1.GetReviewResponse, error) {
 	var res v1.GetReviewResponse
 	if err := c.client.CallUnary(ctx, reviewServiceGetReviewSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *reviewServiceClient) BatchGetReviews(ctx context.Context, req *v1.BatchGetReviewsRequest) (*v1.BatchGetReviewsResponse, error) {
-	var res v1.BatchGetReviewsResponse
-	if err := c.client.CallUnary(ctx, reviewServiceBatchGetReviewsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -172,18 +145,6 @@ func (h reviewServiceHandler) getReview(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	res, err := h.svc.GetReview(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h reviewServiceHandler) batchGetReviews(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.BatchGetReviewsRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.BatchGetReviews(ctx, &req)
 	if err != nil {
 		return err
 	}

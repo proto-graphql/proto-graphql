@@ -10,8 +10,9 @@ import (
 
 // OrderServiceSubgraph is the GraphQL subgraph of the custom.v1.OrderService service.
 var OrderServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "custom.v1.OrderService",
+  "federation": "apollo2",
   "query": [
     {
       "name": "getOrder",

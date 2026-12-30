@@ -1,7 +1,0 @@
-extend schema
-  @link(url: "https://specs.apollo.dev/federation/v2.0")
-
-type OneofUser {
-  id: String!
-  sameUser(limit: Int): OneofUser
-}

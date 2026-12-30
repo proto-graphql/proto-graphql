@@ -1,1 +1,0 @@
-translate.testdata.federationerrors.EntityResolverGroupService.Resolve: an entity resolver RPC cannot use batch.group = true; an entity resolver must return one entity per key; remove group

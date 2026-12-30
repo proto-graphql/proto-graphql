@@ -1,0 +1,92 @@
+syntax = "proto3";
+
+package translate.testdata.lookupmultifix;
+
+import "graphql/schema.proto";
+
+message Item {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message FixedMultiResponse {
+  Item author = 1;
+  Item book = 2;
+}
+
+service FixedLookupMultipleResponseFieldsService {
+  rpc Get(GetRequest) returns (FixedMultiResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "multiLookup"
+        response_field: "author"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+message FixedListResponse {
+  repeated Item items = 1;
+  Item item = 2;
+}
+
+service FixedLookupListOnlyResponseService {
+  rpc Get(GetRequest) returns (FixedListResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "listLookup"
+        response_field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+
+message BatchGetListItemsRequest {
+  repeated string ids = 1 [(graphql.field).id = true];
+}
+
+message ListBatchResponse {
+  repeated Item items = 1;
+}
+
+service FixedLookupListFieldOnlyResponseService {
+  rpc BatchGet(BatchGetListItemsRequest) returns (ListBatchResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      resolvers: [{
+        parent: "Query"
+        field: "listFieldLookup"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+message MixedFixedResponse {
+  repeated Item items = 1;
+  Item item = 2;
+}
+
+service FixedLookupListAndSingleFieldResponseService {
+  rpc Get(GetRequest) returns (MixedFixedResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "mixedFieldLookup"
+        response_field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}

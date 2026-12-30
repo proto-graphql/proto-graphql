@@ -23,10 +23,11 @@ type collectedField struct {
 }
 
 type executor struct {
-	c       *compiled
-	doc     *ast.QueryDocument
-	vars    map[string]any
-	httpReq *http.Request
+	c          *compiled
+	doc        *ast.QueryDocument
+	vars       map[string]any
+	httpReq    *http.Request
+	rootLookup <-chan rootLookupOutcome
 }
 
 type panicWithStack struct {
@@ -139,13 +140,18 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 		panicStack []byte
 		errs       []*graphQLError
 	}
+	lookupChans, fetchWG := ex.startRootBatchLookups(cfs)
 	slots := make([]slot, len(cfs))
 	var wg sync.WaitGroup
 	for i := range cfs {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			sub := &executor{c: ex.c, doc: ex.doc, vars: ex.vars, httpReq: ex.httpReq}
+			var lookupCh <-chan rootLookupOutcome
+			if i < len(lookupChans) {
+				lookupCh = lookupChans[i]
+			}
+			sub := &executor{c: ex.c, doc: ex.doc, vars: ex.vars, httpReq: ex.httpReq, rootLookup: lookupCh}
 			defer func() {
 				if r := recover(); r != nil {
 					slots[i].panicked = true
@@ -162,6 +168,7 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 		}(i)
 	}
 	wg.Wait()
+	fetchWG.Wait()
 	for i := range slots {
 		if !slots[i].panicked {
 			continue
@@ -274,6 +281,31 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 			return nil, true, errs
 		}
 		tr := irField.Type
+		if irField.Lookup && irField.Source.RPC != nil && irField.Source.RPC.Batch != nil {
+			if ex.rootLookup == nil {
+				errs := []*graphQLError{errAt(path, prefixPath(path, "batch lookup was not prepared"), nil)}
+				if tr.Nullable {
+					return nil, false, errs
+				}
+				return nil, true, errs
+			}
+			outcome := <-ex.rootLookup
+			if outcome.panicked {
+				if outcome.panicValue == http.ErrAbortHandler {
+					panic(http.ErrAbortHandler)
+				}
+				panic(panicWithStack{value: outcome.panicValue, stack: outcome.panicStack})
+			}
+			if outcome.err != nil {
+				errs := errorsAt(path, outcome.err)
+				if tr.Nullable {
+					return nil, false, errs
+				}
+				return nil, true, errs
+			}
+			c := ex.completeSingle(outcome.raw, tr, false, cf.selection, path)
+			return c.value, c.fatal, c.errors
+		}
 		raw, ferr := ex.resolveRootField(irField, astField, path)
 		if ferr != nil {
 			errs := errorsAt(path, ferr)
@@ -1022,7 +1054,7 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 
 func (ex *executor) fieldCallsRPC(typeName string, cf *collectedField) bool {
 	name := cf.field.Name
-	if name == "__typename" || typeName == "_Service" {
+	if name == "__typename" {
 		return false
 	}
 	obj := ex.c.objects[typeName]
@@ -1037,9 +1069,7 @@ func (ex *executor) fieldCallsRPC(typeName string, cf *collectedField) bool {
 		return true
 	}
 	if f.Source.Reference != nil {
-		if target := ex.c.objects[f.Type.Name]; target != nil && target.EntityResolver != nil {
-			return true
-		}
+		return ex.referenceCallsRPC(f.Type.Name)
 	}
 	return false
 }
@@ -1120,6 +1150,22 @@ func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, c
 	}
 }
 
+func (c *compiled) keyTransportField(keyField *ir.Field) (protoreflect.FieldDescriptor, error) {
+	ks := keyField.Source.Key
+	if ks == nil || ks.Message == "" || ks.Number == 0 {
+		return nil, fmt.Errorf("key field %q does not name the proto field carrying the key", keyField.Name)
+	}
+	md := c.messages[ks.Message]
+	if md == nil {
+		return nil, fmt.Errorf("key transport message %q is not reachable from the RPC descriptors on the server", ks.Message)
+	}
+	fd := md.Fields().ByNumber(protoreflect.FieldNumber(ks.Number))
+	if fd == nil {
+		return nil, fmt.Errorf("key transport field number %d is not found on %s", ks.Number, ks.Message)
+	}
+	return fd, nil
+}
+
 func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, path []any) (any, *fieldError) {
 	rpc := irField.Source.RPC
 	if rpc == nil {
@@ -1139,6 +1185,9 @@ func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, pat
 	}
 	resp, ferr := ex.callRPC(irField, req)
 	if ferr != nil {
+		if irField.Lookup && isNotFoundFieldError(ferr) {
+			return nil, nil
+		}
 		return nil, ferr
 	}
 	return ex.readRPCResponse(irField, rpc, resp, path)
