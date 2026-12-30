@@ -1,6 +1,6 @@
 module github.com/proto-graphql/proto-graphql/go/benchmarks
 
-go 1.27.5
+go 1.26.0
 
 require (
 	connectrpc.com/connect/v2 v2.2.0
