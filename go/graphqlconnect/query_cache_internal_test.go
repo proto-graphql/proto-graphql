@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"regexp"
 	"runtime"
 	"strings"
@@ -87,9 +88,13 @@ func queryCacheTestOptions(opts ...Option) []Option {
 }
 
 func newQueryCacheTestHandler(t testing.TB, opts ...Option) *handler {
+	return newQueryCacheTestHandlerWithService(t, queryCacheTestService{}, opts...)
+}
+
+func newQueryCacheTestHandlerWithService(t testing.TB, svc itemsv1connect.ItemServiceHandler, opts ...Option) *handler {
 	t.Helper()
 	server := connect.NewServer()
-	itemsv1connect.RegisterItemServiceHandler(server, queryCacheTestService{})
+	itemsv1connect.RegisterItemServiceHandler(server, svc)
 	h, err := NewHandler(server, queryCacheTestSubgraph(t), queryCacheTestOptions(opts...)...)
 	if err != nil {
 		t.Fatalf("NewHandler: %v", err)
@@ -412,6 +417,174 @@ fragment ItemFields on Item {
 `
 }
 
+func commentHeavyQuery() string {
+	return `{ item(id: "a") {` + strings.Repeat("\n#", 1000) + "\n id } }"
+}
+
+func typenameFieldsQuery() string {
+	return `{ item(id: "a") { ` + strings.Repeat("__typename ", 120) + `} }`
+}
+
+func blockStringValueQuery() string {
+	return `{ previewItem(id: "a", opt: """` + strings.Repeat(" ", 2000) + `x""") { item { id } } }`
+}
+
+func weightShapeSchema(t *testing.T) *ast.Schema {
+	t.Helper()
+	schema, err := gqlparser.LoadSchema(&ast.Source{Name: "weight-shapes.graphql", Input: `
+type Query {
+  item(id: String!, opt: String): Item
+  previewItem(id: String, tags: [String!], scores: [Int64!], detailList: [DetailInput!], opt: String): CreateItemResponse
+  matrix(values: [[String!]!]!): Item
+  node: Node
+}
+type Item {
+  id: ID!
+  s: String
+  i32: Int
+}
+type CreateItemResponse {
+  item: Item
+}
+type Node {
+  id: ID!
+  child: Node
+}
+input DetailInput {
+  note: String!
+}
+scalar Int64
+`})
+	if err != nil {
+		t.Fatalf("LoadSchema: %v", err)
+	}
+	return schema
+}
+
+func commentsEverywhereQuery() string {
+	return `# operation comment
+query Commented(
+  # variable definition comment
+  $id: String! = "item-1"
+  # boolean variable comment
+  $show: Boolean! = true
+) {
+  # root field comment
+  item(
+    # argument comment
+    id: $id
+  ) {
+    # field comment
+    ...ItemFields
+    # directive comment
+    @include(if: $show)
+    # inline fragment comment
+    ... on Item @skip(if: $show) { id }
+  }
+  # preview field comment
+  previewItem(
+    # argument comment
+    id: $id
+    # list value comment
+    tags: [ # list element comment
+      "alpha"
+      # list element comment
+      "beta"
+    ]
+    # object list value comment
+    detailList: [ # object element comment
+      { # object field comment
+        note: # scalar value comment
+        "note"
+      }
+    ]
+  ) {
+    # selection comment
+    item {
+      # nested field comment
+      id
+    }
+  }
+}
+# fragment definition comment
+fragment ItemFields on Item {
+  # field comment
+  id
+  # field comment
+  s
+  # directive comment
+  @include(if: true)
+}
+`
+}
+
+func longStringValueQuery() string {
+	return `{ item(id: "a", opt: "` + strings.Repeat("a", 2000) + `") { id } }`
+}
+
+func directiveHeavyQuery() string {
+	var b strings.Builder
+	b.WriteString(`{ item(id: "a") {`)
+	for i := 0; i < 80; i++ {
+		fmt.Fprintf(&b, " f%d: s @include(if: %t) @skip(if: %t)", i, i%2 == 0, i%3 == 0)
+	}
+	b.WriteString(" } }")
+	return b.String()
+}
+
+func manyVariablesQuery() string {
+	const count = 30
+	var b strings.Builder
+	b.WriteString("query ManyVars(\n")
+	for i := 0; i < count; i++ {
+		fmt.Fprintf(&b, "  $v%d: [[String!]!]! = [[\"a%d\"], [\"b%d\", \"c%d\"]]\n", i, i, i, i)
+	}
+	b.WriteString("  $details: [DetailInput!]! = [{note: \"default-note\"}]\n")
+	b.WriteString(") {\n")
+	for i := 0; i < count; i++ {
+		fmt.Fprintf(&b, "  m%d: matrix(values: $v%d) { id }\n", i, i)
+	}
+	b.WriteString("  p: previewItem(id: \"a\", detailList: $details) { item { id } }\n")
+	b.WriteString("}\n")
+	return b.String()
+}
+
+func manyFragmentsQuery() string {
+	const count = 40
+	var b strings.Builder
+	b.WriteString("query Frags { item(id: \"a\") { ...F39 } }\n")
+	for i := 0; i < count; i++ {
+		fmt.Fprintf(&b, "fragment F%d on Item { id", i)
+		if i > 0 {
+			fmt.Fprintf(&b, " ...F%d", i-1)
+		}
+		b.WriteString(" }\n")
+	}
+	return b.String()
+}
+
+func manyAliasesQuery() string {
+	var b strings.Builder
+	b.WriteString(`{ item(id: "a") {`)
+	for i := 0; i < 120; i++ {
+		fmt.Fprintf(&b, " a%d: id", i)
+	}
+	b.WriteString(" } }")
+	return b.String()
+}
+
+func deepNestingQuery() string {
+	const depth = 40
+	var b strings.Builder
+	b.WriteString(`{ node { id`)
+	for i := 0; i < depth; i++ {
+		b.WriteString(" child { id")
+	}
+	b.WriteString(strings.Repeat(" }", depth))
+	b.WriteString(" } }")
+	return b.String()
+}
+
 func measureHeldDocumentsHeap(t *testing.T, schema *ast.Schema, query string, count int) (uint64, int) {
 	t.Helper()
 	doc, errs := gqlparser.LoadQuery(schema, query)
@@ -449,23 +622,35 @@ func measureHeldDocumentsHeap(t *testing.T, schema *ast.Schema, query string, co
 
 func TestQueryDocumentWeightMatchesHeap(t *testing.T) {
 	h := newQueryCacheTestHandler(t)
-	schema := h.c.schema
+	itemSchema := h.c.schema
+	shapeSchema := weightShapeSchema(t)
 	const docs = 300
 	normal := normalQuery()
 	if len(normal) < 1024 || len(normal) > 2048 {
 		t.Fatalf("normal query length = %d, want 1024..2048", len(normal))
 	}
 	cases := []struct {
-		name  string
-		query string
+		name   string
+		query  string
+		schema *ast.Schema
 	}{
-		{name: "short fields", query: shortFieldsQuery(120)},
-		{name: "list values", query: listValuesQuery(120)},
-		{name: "normal query", query: normal},
+		{name: "short fields", query: shortFieldsQuery(120), schema: itemSchema},
+		{name: "list values", query: listValuesQuery(120), schema: itemSchema},
+		{name: "normal query", query: normal, schema: itemSchema},
+		{name: "comment heavy", query: commentHeavyQuery(), schema: itemSchema},
+		{name: "typename sequence", query: typenameFieldsQuery(), schema: itemSchema},
+		{name: "block string", query: blockStringValueQuery(), schema: itemSchema},
+		{name: "comments everywhere", query: commentsEverywhereQuery(), schema: shapeSchema},
+		{name: "long string value", query: longStringValueQuery(), schema: shapeSchema},
+		{name: "directive heavy", query: directiveHeavyQuery(), schema: shapeSchema},
+		{name: "many variables", query: manyVariablesQuery(), schema: shapeSchema},
+		{name: "many fragments", query: manyFragmentsQuery(), schema: shapeSchema},
+		{name: "many aliases", query: manyAliasesQuery(), schema: shapeSchema},
+		{name: "deep nesting", query: deepNestingQuery(), schema: shapeSchema},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			heapBytes, estimate := measureHeldDocumentsHeap(t, schema, tc.query, docs)
+			heapBytes, estimate := measureHeldDocumentsHeap(t, tc.schema, tc.query, docs)
 			ratio := float64(estimate) / float64(heapBytes)
 			t.Logf("%s: query=%dB docs=%d estimate=%d heap=%d ratio=%.2f", tc.name, len(tc.query), docs, estimate, heapBytes, ratio)
 			if ratio < 0.8 || ratio > 3.0 {
@@ -629,5 +814,195 @@ func TestQueryCacheConcurrentHits(t *testing.T) {
 	fentries, fhits, fsize := queryCacheStats(fh.c.queryCache)
 	if fentries == 0 || fhits == 0 || fsize <= 0 {
 		t.Fatalf("federation cache entries=%d hits=%d size=%d, want all > 0", fentries, fhits, fsize)
+	}
+}
+
+func TestQueryCacheConcurrentEviction(t *testing.T) {
+	sharedQuery, variants, limit := concurrentEvictionQueries(t)
+	variantCount := len(variants)
+	queryTypes := 1 + variantCount
+	h := newQueryCacheTestHandler(t, WithQueryCacheSize(limit))
+
+	const goroutines = 16
+	const iterations = 40
+	var wg sync.WaitGroup
+	errs := make(chan string, goroutines*iterations)
+	for g := 0; g < goroutines; g++ {
+		g := g
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for it := 0; it < iterations; it++ {
+				var query string
+				var vars map[string]any
+				var want any
+				if g%2 == 0 {
+					id := fmt.Sprintf("g%d-%d", g, it)
+					show := (g+it)%2 == 0
+					query = sharedQuery
+					vars = map[string]any{"id": id, "show": show}
+					item := map[string]any{"id": id}
+					if show {
+						item["s"] = "s-" + id
+					}
+					want = map[string]any{"data": map[string]any{"item": item}}
+				} else {
+					v := (g*7 + it) % variantCount
+					query = variants[v]
+					id := fmt.Sprintf("v%02d", v)
+					show := (g+it)%2 == 0
+					vars = map[string]any{"id": id, "show": show}
+					item := map[string]any{"id": id}
+					if show {
+						item["s"] = "s-" + id
+					}
+					want = map[string]any{"data": map[string]any{"item": item}}
+				}
+				body, err := sendQueryCacheRequestRaw(h, query, vars)
+				if err != nil {
+					errs <- err.Error()
+					continue
+				}
+				var got any
+				dec := json.NewDecoder(bytes.NewReader(body))
+				dec.UseNumber()
+				if err := dec.Decode(&got); err != nil {
+					errs <- fmt.Sprintf("decode response %s: %v", body, err)
+					continue
+				}
+				if !reflect.DeepEqual(got, want) {
+					errs <- fmt.Sprintf("response mismatch\ngot:  %s\nwant: %v", body, want)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for msg := range errs {
+		t.Error(msg)
+	}
+	entries, hits, size := queryCacheStats(h.c.queryCache)
+	t.Logf("cache entries=%d hits=%d size=%d limit=%d queryTypes=%d", entries, hits, size, limit, queryTypes)
+	if hits == 0 {
+		t.Fatal("cache was never hit during concurrent execution")
+	}
+	if entries == 0 || entries >= queryTypes {
+		t.Fatalf("cache entries=%d, want 0 < entries < %d so eviction happened", entries, queryTypes)
+	}
+	if size > limit {
+		t.Fatalf("cache size=%d, want <= %d", size, limit)
+	}
+}
+
+type blockingQueryCacheTestService struct {
+	itemsv1connect.UnimplementedItemServiceHandler
+	entered chan string
+	release <-chan struct{}
+}
+
+func (s *blockingQueryCacheTestService) GetItem(_ context.Context, req *itemsv1.GetItemRequest) (*itemsv1.GetItemResponse, error) {
+	if req.GetId() == "hold" {
+		s.entered <- req.GetId()
+		<-s.release
+	}
+	return &itemsv1.GetItemResponse{Item: &itemsv1.Item{Id: req.GetId(), S: "s-" + req.GetId()}}, nil
+}
+
+func concurrentEvictionQueries(t testing.TB) (string, []string, int) {
+	const variantCount = 24
+	sharedQuery := `query Concurrent($id: ID!, $show: Boolean!) {
+		item(id: $id) { id s @include(if: $show) }
+	}`
+	variants := make([]string, variantCount)
+	for i := range variants {
+		variants[i] = fmt.Sprintf(`query Variant%02d($id: ID!, $show: Boolean!) {
+			item(id: $id) { id s @include(if: $show) }
+		}`, i)
+	}
+	maxLen := len(sharedQuery)
+	for _, q := range variants {
+		if len(q) > maxLen {
+			maxLen = len(q)
+		}
+	}
+	pad := func(q string) string {
+		return q + strings.Repeat(" ", maxLen-len(q))
+	}
+	sharedQuery = pad(sharedQuery)
+	for i := range variants {
+		variants[i] = pad(variants[i])
+	}
+	base := newQueryCacheTestHandler(t)
+	maxWeight := 0
+	totalWeight := 0
+	for _, q := range append([]string{sharedQuery}, variants...) {
+		w := queryWeightForSchema(t, base.c.schema, q)
+		totalWeight += w
+		if w > maxWeight {
+			maxWeight = w
+		}
+	}
+	limit := 16 * maxWeight
+	if totalWeight <= limit {
+		t.Fatalf("test queries weigh %d, need more than limit %d to force eviction", totalWeight, limit)
+	}
+	return sharedQuery, variants, limit
+}
+
+func TestQueryCacheEvictionDuringExecution(t *testing.T) {
+	sharedQuery, variants, limit := concurrentEvictionQueries(t)
+	entered := make(chan string, 1)
+	release := make(chan struct{})
+	svc := &blockingQueryCacheTestService{entered: entered, release: release}
+	h := newQueryCacheTestHandlerWithService(t, svc, WithQueryCacheSize(limit))
+
+	seedBody, err := sendQueryCacheRequestRaw(h, sharedQuery, map[string]any{"id": "seed", "show": false})
+	if err != nil {
+		t.Fatalf("seed request: %v", err)
+	}
+	if !bytes.Contains(seedBody, []byte(`"id":"seed"`)) {
+		t.Fatalf("seed response = %s", seedBody)
+	}
+
+	var wg sync.WaitGroup
+	var holdBody []byte
+	var holdErr error
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		holdBody, holdErr = sendQueryCacheRequestRaw(h, sharedQuery, map[string]any{"id": "hold", "show": true})
+	}()
+	<-entered
+
+	for i := 0; i < 16; i++ {
+		id := fmt.Sprintf("v%02d", i)
+		body, err := sendQueryCacheRequestRaw(h, variants[i], map[string]any{"id": id, "show": false})
+		if err != nil {
+			t.Fatalf("variant %d request: %v", i, err)
+		}
+		if !bytes.Contains(body, []byte(`"id":"`+id+`"`)) {
+			t.Fatalf("variant %d response = %s", i, body)
+		}
+	}
+	sharedCached := queryCacheHas(h.c.queryCache, sharedQuery)
+	entries, hits, size := queryCacheStats(h.c.queryCache)
+	t.Logf("while request runs: entries=%d hits=%d size=%d sharedCached=%v", entries, hits, size, sharedCached)
+
+	close(release)
+	wg.Wait()
+	if holdErr != nil {
+		t.Fatalf("held request: %v", holdErr)
+	}
+	if !bytes.Contains(holdBody, []byte(`"id":"hold"`)) || !bytes.Contains(holdBody, []byte(`"s":"s-hold"`)) {
+		t.Fatalf("held response = %s", holdBody)
+	}
+	if sharedCached {
+		t.Fatal("shared query was not evicted while the held request was executing")
+	}
+	if hits == 0 {
+		t.Fatalf("cache hits=%d, want > 0 from the held request", hits)
+	}
+	if entries == 0 || entries >= 25 {
+		t.Fatalf("cache entries=%d, want 0 < entries < 25", entries)
 	}
 }
