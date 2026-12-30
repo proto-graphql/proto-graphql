@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package translate.testdata.inhabitable;
+
+import "graphql/schema.proto";
+
+// OneOf Input Object whose only member returns to itself.
+message SquashSelfOnly {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    SquashSelfOnly self = 1;
+  }
+}
+
+// Required oneof whose only member returns to the message holding the oneof.
+message RequiredSelfOneof {
+  // Required. choose.
+  oneof choice {
+    RequiredSelfOneof self = 1;
+  }
+}
+
+// Non-null fields forming a cycle between two input types.
+message RequiredCycleA {
+  // Required. b.
+  RequiredCycleB b = 1;
+}
+
+message RequiredCycleB {
+  // Required. a.
+  RequiredCycleA a = 1;
+}
+
+// Three-message cycle that can still be terminated with a scalar member.
+message ChainA {
+  // Required. next.
+  oneof next {
+    ChainB b = 1;
+    string stop = 2;
+  }
+}
+
+message ChainB {
+  // Required. next.
+  oneof next {
+    ChainC c = 1;
+    string stop = 2;
+  }
+}
+
+message ChainC {
+  // Required. next.
+  oneof next {
+    ChainA a = 1;
+    string stop = 2;
+  }
+}
+
+message Leaf {
+  string body = 1;
+}
+
+// Self-referencing message used in both output and input.
+message SelfObject {
+  string name = 1;
+
+  oneof cond {
+    SelfObject self = 2;
+    Leaf leaf = 3;
+  }
+}
+
+// Input type outside the cycle that requires an uninhabitable type.
+message OuterRequiredCycle {
+  // Required. a.
+  RequiredCycleA a = 1;
+}
+
+message OuterCycleResponse {
+  string body = 1;
+}
+
+service OuterCycleService {
+  rpc CreateOuter(OuterRequiredCycle) returns (OuterCycleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
+  }
+}

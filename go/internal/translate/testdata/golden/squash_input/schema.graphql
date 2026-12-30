@@ -1,0 +1,44 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type SquashBlog {
+  body: String!
+}
+
+type SquashVideo {
+  url: String!
+}
+
+type SquashWrapper {
+  content: SquashContent
+  contents: [SquashContent!]
+  named: Custom
+}
+
+input CustomInput @oneOf {
+  blog: SquashBlogInput
+  video: SquashVideoInput
+}
+
+input SquashBlogInput {
+  body: String!
+}
+
+input SquashContentInput @oneOf {
+  blog: SquashBlogInput
+  video: SquashVideoInput
+}
+
+input SquashVideoInput {
+  url: String!
+}
+
+input SquashWrapperInput {
+  content: SquashContentInput
+  contents: [SquashContentInput!]
+  named: CustomInput
+}
+
+union Custom = SquashBlog | SquashVideo
+
+union SquashContent = SquashBlog | SquashVideo

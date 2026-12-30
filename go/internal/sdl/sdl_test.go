@@ -735,3 +735,56 @@ func normalizeSDL(text string) string {
 	sort.Strings(defs)
 	return strings.Join(defs, "\n\n") + "\n"
 }
+
+func TestPrintOneOfInput(t *testing.T) {
+	t.Parallel()
+
+	s := &ir.Subgraph{
+		Version: ir.Version,
+		Inputs: []*ir.Input{
+			{
+				Name:    "ParentInput",
+				Message: "example.v1.Parent",
+				Fields:  []*ir.InputField{{Name: "normal", Type: ir.TypeRef{Name: "String", Kind: ir.KindScalar}, Number: 1}},
+			},
+			{
+				Name:    "ParentRequiredOneofInput",
+				Message: "example.v1.Parent",
+				OneOf:   true,
+				Oneof:   "required_oneof",
+			},
+		},
+	}
+	s.Inputs[0].Fields = append(s.Inputs[0].Fields, &ir.InputField{
+		Name:  "requiredOneof",
+		Type:  ir.TypeRef{Name: "ParentRequiredOneofInput", Kind: ir.KindInput},
+		Oneof: "required_oneof",
+	})
+	s.Inputs[1].Fields = []*ir.InputField{
+		{Name: "a", Type: ir.TypeRef{Name: "AInput", Kind: ir.KindInput, Nullable: true}, Number: 2},
+		{Name: "b", Type: ir.TypeRef{Name: "BInput", Kind: ir.KindInput, Nullable: true}, Number: 3},
+	}
+	got := sdl.Print(s)
+	want := `extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+input ParentInput {
+  normal: String!
+  requiredOneof: ParentRequiredOneofInput!
+}
+
+input ParentRequiredOneofInput @oneOf {
+  a: AInput
+  b: BInput
+}
+`
+	if got != want {
+		t.Errorf("Print() mismatch:\ngot:\n%s\nwant:\n%s", got, want)
+	}
+	if strings.Contains(got, "directive @oneOf") {
+		t.Errorf("Print() must not declare @oneOf:\n%s", got)
+	}
+	if strings.Contains(got, `"@oneOf"`) {
+		t.Errorf("Print() must not import @oneOf in @link:\n%s", got)
+	}
+}

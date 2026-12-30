@@ -97,6 +97,9 @@ func printInput(in *ir.Input) string {
 	writeDescription(&b, in.Description, "")
 	b.WriteString("input ")
 	b.WriteString(in.Name)
+	if in.OneOf {
+		b.WriteString(" @oneOf")
+	}
 	if len(in.Fields) == 0 {
 		b.WriteString(" {\n}")
 		return b.String()

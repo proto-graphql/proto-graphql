@@ -43,6 +43,15 @@ const (
 	ItemServiceWaitBProcedure = "/items.v1.ItemService/WaitB"
 	// ItemServiceCreateItemProcedure is the procedure name of the ItemService's CreateItem RPC.
 	ItemServiceCreateItemProcedure = "/items.v1.ItemService/CreateItem"
+	// ItemServicePickItemProcedure is the procedure name of the ItemService's PickItem RPC.
+	ItemServicePickItemProcedure = "/items.v1.ItemService/PickItem"
+	// ItemServicePickItemMutationProcedure is the procedure name of the ItemService's PickItemMutation
+	// RPC.
+	ItemServicePickItemMutationProcedure = "/items.v1.ItemService/PickItemMutation"
+	// ItemServicePreviewSquashProcedure is the procedure name of the ItemService's PreviewSquash RPC.
+	ItemServicePreviewSquashProcedure = "/items.v1.ItemService/PreviewSquash"
+	// ItemServiceCreateSquashProcedure is the procedure name of the ItemService's CreateSquash RPC.
+	ItemServiceCreateSquashProcedure = "/items.v1.ItemService/CreateSquash"
 )
 
 var (
@@ -109,6 +118,34 @@ var (
 			Procedure:  ItemServiceCreateItemProcedure,
 		}
 	})
+	itemServicePickItemSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_items_v1_items_proto.Services().ByName("ItemService").Methods().ByName("PickItem"),
+			Procedure:  ItemServicePickItemProcedure,
+		}
+	})
+	itemServicePickItemMutationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_items_v1_items_proto.Services().ByName("ItemService").Methods().ByName("PickItemMutation"),
+			Procedure:  ItemServicePickItemMutationProcedure,
+		}
+	})
+	itemServicePreviewSquashSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_items_v1_items_proto.Services().ByName("ItemService").Methods().ByName("PreviewSquash"),
+			Procedure:  ItemServicePreviewSquashProcedure,
+		}
+	})
+	itemServiceCreateSquashSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_items_v1_items_proto.Services().ByName("ItemService").Methods().ByName("CreateSquash"),
+			Procedure:  ItemServiceCreateSquashProcedure,
+		}
+	})
 )
 
 // ItemServiceClient is a client for the items.v1.ItemService service.
@@ -131,6 +168,14 @@ type ItemServiceClient interface {
 	WaitB(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
 	// Mutation.createItem
 	CreateItem(context.Context, *v1.CreateItemRequest) (*v1.CreateItemResponse, error)
+	// Query.pickItem
+	PickItem(context.Context, *v1.PickItemRequest) (*v1.GetItemResponse, error)
+	// Mutation.pickItem
+	PickItemMutation(context.Context, *v1.PickItemRequest) (*v1.CreateItemResponse, error)
+	// Query.previewSquash
+	PreviewSquash(context.Context, *v1.SquashRequest) (*v1.GetItemResponse, error)
+	// Mutation.createSquash
+	CreateSquash(context.Context, *v1.SquashRequest) (*v1.CreateItemResponse, error)
 }
 
 // NewItemServiceClient constructs a client for the items.v1.ItemService service. Multiple service
@@ -159,6 +204,14 @@ type ItemServiceHandler interface {
 	WaitB(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
 	// Mutation.createItem
 	CreateItem(context.Context, *v1.CreateItemRequest) (*v1.CreateItemResponse, error)
+	// Query.pickItem
+	PickItem(context.Context, *v1.PickItemRequest) (*v1.GetItemResponse, error)
+	// Mutation.pickItem
+	PickItemMutation(context.Context, *v1.PickItemRequest) (*v1.CreateItemResponse, error)
+	// Query.previewSquash
+	PreviewSquash(context.Context, *v1.SquashRequest) (*v1.GetItemResponse, error)
+	// Mutation.createSquash
+	CreateSquash(context.Context, *v1.SquashRequest) (*v1.CreateItemResponse, error)
 }
 
 // RegisterItemServiceHandler registers svc as the items.v1.ItemService implementation on server.
@@ -174,6 +227,10 @@ func RegisterItemServiceHandler(server *connect.Server, svc ItemServiceHandler) 
 		connect.Method{Spec: itemServiceWaitASpec(), Handler: adapter.waitA},
 		connect.Method{Spec: itemServiceWaitBSpec(), Handler: adapter.waitB},
 		connect.Method{Spec: itemServiceCreateItemSpec(), Handler: adapter.createItem},
+		connect.Method{Spec: itemServicePickItemSpec(), Handler: adapter.pickItem},
+		connect.Method{Spec: itemServicePickItemMutationSpec(), Handler: adapter.pickItemMutation},
+		connect.Method{Spec: itemServicePreviewSquashSpec(), Handler: adapter.previewSquash},
+		connect.Method{Spec: itemServiceCreateSquashSpec(), Handler: adapter.createSquash},
 	)
 }
 
@@ -214,6 +271,22 @@ func (UnimplementedItemServiceHandler) WaitB(context.Context, *emptypb.Empty) (*
 
 func (UnimplementedItemServiceHandler) CreateItem(context.Context, *v1.CreateItemRequest) (*v1.CreateItemResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "items.v1.ItemService.CreateItem is not implemented")
+}
+
+func (UnimplementedItemServiceHandler) PickItem(context.Context, *v1.PickItemRequest) (*v1.GetItemResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "items.v1.ItemService.PickItem is not implemented")
+}
+
+func (UnimplementedItemServiceHandler) PickItemMutation(context.Context, *v1.PickItemRequest) (*v1.CreateItemResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "items.v1.ItemService.PickItemMutation is not implemented")
+}
+
+func (UnimplementedItemServiceHandler) PreviewSquash(context.Context, *v1.SquashRequest) (*v1.GetItemResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "items.v1.ItemService.PreviewSquash is not implemented")
+}
+
+func (UnimplementedItemServiceHandler) CreateSquash(context.Context, *v1.SquashRequest) (*v1.CreateItemResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "items.v1.ItemService.CreateSquash is not implemented")
 }
 
 type itemServiceClient struct {
@@ -287,6 +360,38 @@ func (c *itemServiceClient) WaitB(ctx context.Context, req *emptypb.Empty) (*emp
 func (c *itemServiceClient) CreateItem(ctx context.Context, req *v1.CreateItemRequest) (*v1.CreateItemResponse, error) {
 	var res v1.CreateItemResponse
 	if err := c.client.CallUnary(ctx, itemServiceCreateItemSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *itemServiceClient) PickItem(ctx context.Context, req *v1.PickItemRequest) (*v1.GetItemResponse, error) {
+	var res v1.GetItemResponse
+	if err := c.client.CallUnary(ctx, itemServicePickItemSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *itemServiceClient) PickItemMutation(ctx context.Context, req *v1.PickItemRequest) (*v1.CreateItemResponse, error) {
+	var res v1.CreateItemResponse
+	if err := c.client.CallUnary(ctx, itemServicePickItemMutationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *itemServiceClient) PreviewSquash(ctx context.Context, req *v1.SquashRequest) (*v1.GetItemResponse, error) {
+	var res v1.GetItemResponse
+	if err := c.client.CallUnary(ctx, itemServicePreviewSquashSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *itemServiceClient) CreateSquash(ctx context.Context, req *v1.SquashRequest) (*v1.CreateItemResponse, error) {
+	var res v1.CreateItemResponse
+	if err := c.client.CallUnary(ctx, itemServiceCreateSquashSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -396,6 +501,54 @@ func (h itemServiceHandler) createItem(ctx context.Context, _ connect.Spec, stre
 		return err
 	}
 	res, err := h.svc.CreateItem(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h itemServiceHandler) pickItem(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PickItemRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.PickItem(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h itemServiceHandler) pickItemMutation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PickItemRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.PickItemMutation(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h itemServiceHandler) previewSquash(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SquashRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.PreviewSquash(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h itemServiceHandler) createSquash(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SquashRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateSquash(ctx, &req)
 	if err != nil {
 		return err
 	}

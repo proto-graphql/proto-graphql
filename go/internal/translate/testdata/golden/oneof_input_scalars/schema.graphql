@@ -1,0 +1,28 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+"""Required. disallow not_set."""
+input ScalarMembersChoiceInput @oneOf {
+  text: String
+  count: Int
+  kind: Kind
+  numericId: ID
+  """Renamed member."""
+  title: String
+  old: String @deprecated(reason: "translate.testdata.oneofinput.ScalarMembers.old is mark as deprecated in a *.proto file.")
+}
+
+input ScalarMembersInput {
+  """Required. disallow not_set."""
+  choice: ScalarMembersChoiceInput!
+  optionalChoice: ScalarMembersOptionalChoiceInput
+}
+
+input ScalarMembersOptionalChoiceInput @oneOf {
+  note: String
+}
+
+enum Kind {
+  ALPHA
+  BETA
+}

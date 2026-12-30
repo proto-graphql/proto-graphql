@@ -1,0 +1,1 @@
+GraphQL type name "CollisionParentChoiceInput" is used by multiple proto types: translate.testdata.oneofinput.CollisionParent.choice, translate.testdata.oneofinput.CollisionParentChoice; set (graphql.object_type).name or (graphql.enum_type).name, or rename the proto type, to make them unique

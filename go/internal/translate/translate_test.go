@@ -467,6 +467,111 @@ func TestTypesGolden(t *testing.T) {
 			outputs: []string{p + "multipleerrors.Root"},
 			wantErr: true,
 		},
+		{
+			name:    "oneof_input",
+			outputs: []string{p + "oneofinput.Nested"},
+			inputs:  []string{p + "oneofinput.Nested", p + "oneofinput.Messages"},
+		},
+		{
+			name:   "oneof_input_scalars",
+			inputs: []string{p + "oneofinput.ScalarMembers"},
+		},
+		{
+			name:    "oneof_input_member_non_null",
+			inputs:  []string{p + "oneofinput.BadMemberOption"},
+			wantErr: true,
+		},
+		{
+			name:    "oneof_input_member_required",
+			inputs:  []string{p + "oneofinput.BadMemberRequired"},
+			wantErr: true,
+		},
+		{
+			name:    "oneof_input_collision",
+			inputs:  []string{p + "oneofinput.CollisionParent", p + "oneofinput.CollisionParentChoice"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_input",
+			outputs: []string{p + "oneofinput.SquashWrapper"},
+			inputs:  []string{p + "oneofinput.SquashWrapper"},
+		},
+		{
+			name:    "squash_input_no_members",
+			inputs:  []string{p + "oneofinput.SquashNoMembersHolder"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_input_invalid_only",
+			inputs:  []string{p + "oneofinput.SquashInvalid"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_input_and_output_error_once",
+			outputs: []string{p + "oneofinput.SquashInvalid"},
+			inputs:  []string{p + "oneofinput.SquashInvalid"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_input_output_only_oneof",
+			inputs:  []string{p + "oneofinput.SquashOutputOnly"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_output_output_only_oneof",
+			outputs: []string{p + "oneofinput.SquashOutputOnly"},
+		},
+		{
+			name:    "squash_output_input_only_oneof",
+			outputs: []string{p + "oneofinput.SquashInputOnly"},
+			wantErr: true,
+		},
+		{
+			name:   "squash_input_input_only_oneof",
+			inputs: []string{p + "oneofinput.SquashInputOnly"},
+		},
+		{
+			name:   "oneof_input_squash_member",
+			inputs: []string{p + "oneofinput.SquashMemberOuter"},
+		},
+		{
+			name:   "squash_input_self_reference",
+			inputs: []string{p + "oneofinput.SquashSelf"},
+		},
+		{
+			name:    "oneof_input_interface_only",
+			inputs:  []string{p + "oneofinput.OneofInterfaceOnly"},
+			wantErr: true,
+		},
+		{
+			name:    "squash_input_interface_only",
+			inputs:  []string{p + "oneofinput.SquashInterfaceOnly"},
+			wantErr: true,
+		},
+		{
+			name:    "inhabitable_squash_self",
+			inputs:  []string{p + "inhabitable.SquashSelfOnly"},
+			wantErr: true,
+		},
+		{
+			name:    "inhabitable_required_oneof_self",
+			inputs:  []string{p + "inhabitable.RequiredSelfOneof"},
+			wantErr: true,
+		},
+		{
+			name:    "inhabitable_required_cycle",
+			inputs:  []string{p + "inhabitable.RequiredCycleA"},
+			wantErr: true,
+		},
+		{
+			name:   "inhabitable_three_message_cycle",
+			inputs: []string{p + "inhabitable.ChainA"},
+		},
+		{
+			name:    "self_reference_output_and_input",
+			outputs: []string{p + "inhabitable.SelfObject"},
+			inputs:  []string{p + "inhabitable.SelfObject"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -555,6 +660,15 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_batch_on_query", service: svcPkg + "BatchOnQueryService"},
 		{name: "service_oneof_scalar", service: svcPkg + "OneofScalarService"},
 		{name: "service_oneof_binding", service: svcPkg + "OneofBindingService"},
+		{name: "service_oneof_input_args", service: "translate.testdata.oneofinputservices.OneofInputService"},
+		{name: "service_oneof_input_cycles", service: "translate.testdata.oneofinputcycles.OneofInputCycleService"},
+		{name: "service_squash_request_binding", service: "translate.testdata.oneofinputservices.SquashRequestBindingService"},
+		{name: "inhabitable_outer_cycle", service: "translate.testdata.inhabitable.OuterCycleService", wantErr: true},
+		{name: "service_err_entity_resolver_oneof_required", service: "translate.testdata.oneofinputerrors.EntityResolverOneofRequiredService", wantErr: true},
+		{name: "service_err_entity_resolver_squash", service: "translate.testdata.oneofinputerrors.EntityResolverSquashService", wantErr: true},
+		{name: "service_err_batch_squash", service: "translate.testdata.oneofinputerrors.BatchSquashService", wantErr: true},
+		{name: "service_err_squash_outside_binding", service: "translate.testdata.oneofinputerrors.SquashOutsideBindingService", wantErr: true},
+		{name: "service_err_squash_two_oneofs_binding", service: "translate.testdata.oneofinputerrors.SquashTwoOneofsBindingService", wantErr: true},
 		{name: "service_mutual_fields", service: svcPkg + "MutualService"},
 		{name: "service_id_binding", service: svcPkg + "IDBindingService"},
 		{name: "service_descriptions", service: svcPkg + "DescriptionService"},
@@ -619,6 +733,10 @@ func TestServiceGolden(t *testing.T) {
 		{name: "federation_err_other_key_name_conflict", service: fedErrPkg + "ConflictKeyNameService", wantErr: true},
 		{name: "federation_err_other_key_type_conflict", service: fedErrPkg + "ConflictKeyTypeService", wantErr: true},
 		{name: "federation_err_reference_collisions", service: fedErrPkg + "CollisionReferenceService", wantErr: true},
+		{name: "federation_err_reference_oneof_input_later", service: fedErrPkg + "ReferenceOneofInputLaterService", wantErr: true},
+		{name: "federation_err_reference_oneof_input_earlier", service: fedErrPkg + "ReferenceOneofInputEarlierService", wantErr: true},
+		{name: "federation_err_reference_message_input_later", service: fedErrPkg + "ReferenceMessageInputLaterService", wantErr: true},
+		{name: "federation_err_reference_message_input_earlier", service: fedErrPkg + "ReferenceMessageInputEarlierService", wantErr: true},
 		{name: "federation_err_other_duplicate_field", service: fedErrPkg + "DuplicateOtherFieldService", wantErr: true},
 		{name: "federation_err_other_parent_invalid_name", service: fedErrPkg + "InvalidOtherParentNameService", wantErr: true},
 		{name: "federation_err_reference_duplicate_name", service: fedErrPkg + "DuplicateReferenceNameService", wantErr: true},
@@ -640,6 +758,10 @@ func TestServiceGolden(t *testing.T) {
 		{name: "service_err_duplicate_object_message", service: errPkg + "DuplicateObjectMessageService", wantErr: true},
 		{name: "service_err_duplicate_object_rpc", service: errPkg + "DuplicateObjectRPCService", wantErr: true},
 		{name: "service_err_parent_kinds", service: errPkg + "ParentKindsService", wantErr: true},
+		{name: "service_err_parent_oneof_input_later", service: errPkg + "ParentOneofInputLaterService", wantErr: true},
+		{name: "service_err_parent_oneof_input_earlier", service: errPkg + "ParentOneofInputEarlierService", wantErr: true},
+		{name: "service_err_parent_message_input_later", service: errPkg + "ParentMessageInputLaterService", wantErr: true},
+		{name: "service_err_parent_message_input_earlier", service: errPkg + "ParentMessageInputEarlierService", wantErr: true},
 		{name: "service_err_bindings", service: errPkg + "BindingErrorsService", wantErr: true},
 		{name: "service_err_response_field", service: errPkg + "ResponseFieldErrorsService", wantErr: true},
 		{name: "service_err_batch", service: errPkg + "BatchErrorsService", wantErr: true},
@@ -985,5 +1107,205 @@ func TestErrorsJoined(t *testing.T) {
 	}
 	if got := len(unwrap.Unwrap()); got != 5 {
 		t.Fatalf("joined error count = %d, want 5: %v", got, err)
+	}
+}
+
+func TestOneofInputDeclarationOrderIndependent(t *testing.T) {
+	const source = `syntax = "proto3";
+
+package translate.testdata.order;
+
+import "graphql/schema.proto";
+
+message Filter {
+  string name = 1;
+  oneof cond {
+    Filter not = 2;
+    string text = 3;
+  }
+}
+
+message Result {
+  string body = 1;
+}
+
+service OrderService {
+  rpc QueryFilter(Filter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "queryFilter" }] };
+  }
+
+  rpc CreateFilter(Filter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createFilter" }] };
+  }
+}
+`
+	const swapped = `syntax = "proto3";
+
+package translate.testdata.order;
+
+import "graphql/schema.proto";
+
+message Filter {
+  string name = 1;
+  oneof cond {
+    Filter not = 2;
+    string text = 3;
+  }
+}
+
+message Result {
+  string body = 1;
+}
+
+service OrderService {
+  rpc CreateFilter(Filter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createFilter" }] };
+  }
+
+  rpc QueryFilter(Filter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "queryFilter" }] };
+  }
+}
+`
+	compile := func(src string) protoreflect.ServiceDescriptor {
+		t.Helper()
+		dir := t.TempDir()
+		const path = "order.proto"
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(src), 0o600); err != nil {
+			t.Fatalf("write proto: %v", err)
+		}
+		compiler := protocompile.Compiler{
+			Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{
+				ImportPaths: []string{dir, "../../../proto"},
+			}),
+			SourceInfoMode: protocompile.SourceInfoStandard,
+		}
+		files, err := compiler.Compile(context.Background(), path)
+		if err != nil {
+			t.Fatalf("compile proto: %v", err)
+		}
+		svc := files[0].Services().ByName("OrderService")
+		if svc == nil {
+			t.Fatal("OrderService not found")
+		}
+		return svc
+	}
+	translateAndEncode := func(svc protoreflect.ServiceDescriptor) (string, string) {
+		t.Helper()
+		doc, err := translate.Service(svc, translate.Options{})
+		if err != nil {
+			t.Fatalf("Service() error = %v", err)
+		}
+		encoded, err := ir.Encode(doc)
+		if err != nil {
+			t.Fatalf("Encode() error = %v", err)
+		}
+		return sdl.Print(doc), encoded
+	}
+	firstSDL, firstIR := translateAndEncode(compile(source))
+	secondSDL, secondIR := translateAndEncode(compile(swapped))
+	if firstSDL != secondSDL {
+		t.Fatalf("SDL depends on RPC declaration order:\nfirst:\n%s\nsecond:\n%s", firstSDL, secondSDL)
+	}
+	if firstIR != secondIR {
+		t.Fatalf("IR depends on RPC declaration order:\nfirst:\n%s\nsecond:\n%s", firstIR, secondIR)
+	}
+}
+
+func TestSquashRequestDeclarationOrderIndependent(t *testing.T) {
+	const source = `syntax = "proto3";
+
+package translate.testdata.squashorder;
+
+import "graphql/schema.proto";
+
+message SquashFilter {
+  option (graphql.object_type).squash_union = true;
+  oneof cond {
+    SquashFilter not = 1;
+    string text = 2;
+  }
+}
+
+message Result {
+  string body = 1;
+}
+
+service OrderService {
+  rpc QuerySquash(SquashFilter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "querySquash" }] };
+  }
+
+  rpc CreateSquash(SquashFilter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createSquash" }] };
+  }
+}
+`
+	const swapped = `syntax = "proto3";
+
+package translate.testdata.squashorder;
+
+import "graphql/schema.proto";
+
+message SquashFilter {
+  option (graphql.object_type).squash_union = true;
+  oneof cond {
+    SquashFilter not = 1;
+    string text = 2;
+  }
+}
+
+message Result {
+  string body = 1;
+}
+
+service OrderService {
+  rpc CreateSquash(SquashFilter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createSquash" }] };
+  }
+
+  rpc QuerySquash(SquashFilter) returns (Result) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "querySquash" }] };
+  }
+}
+`
+	translateAndEncode := func(src string) (string, string) {
+		t.Helper()
+		dir := t.TempDir()
+		const path = "squash_order.proto"
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(src), 0o600); err != nil {
+			t.Fatalf("write proto: %v", err)
+		}
+		compiler := protocompile.Compiler{
+			Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{
+				ImportPaths: []string{dir, "../../../proto"},
+			}),
+			SourceInfoMode: protocompile.SourceInfoStandard,
+		}
+		files, err := compiler.Compile(context.Background(), path)
+		if err != nil {
+			t.Fatalf("compile proto: %v", err)
+		}
+		svc := files[0].Services().ByName("OrderService")
+		if svc == nil {
+			t.Fatal("OrderService not found")
+		}
+		doc, err := translate.Service(svc, translate.Options{})
+		if err != nil {
+			t.Fatalf("Service() error = %v", err)
+		}
+		encoded, err := ir.Encode(doc)
+		if err != nil {
+			t.Fatalf("Encode() error = %v", err)
+		}
+		return sdl.Print(doc), encoded
+	}
+	firstSDL, firstIR := translateAndEncode(source)
+	secondSDL, secondIR := translateAndEncode(swapped)
+	if firstSDL != secondSDL {
+		t.Fatalf("SDL depends on RPC declaration order:\nfirst:\n%s\nsecond:\n%s", firstSDL, secondSDL)
+	}
+	if firstIR != secondIR {
+		t.Fatalf("IR depends on RPC declaration order:\nfirst:\n%s\nsecond:\n%s", firstIR, secondIR)
 	}
 }

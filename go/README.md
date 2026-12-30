@@ -504,9 +504,12 @@ element error and the list field becomes null (or bubbles up when the list
 itself is non-null). A repeated field produces a list.
 
 If the referenced type has an entity resolver in this service, the reference is
-resolved through that BatchGet RPC. Otherwise the reference value holds only the
-key, and the router obtains the remaining fields from the subgraph that owns
-the type.
+resolved through that BatchGet RPC. References at the same field position (the
+same parent type and response key) are batched into one call; references from
+different field positions call the RPC separately even when they point at the
+same entity type, and their results are not reused. Otherwise the reference
+value holds only the key, and the router obtains the remaining fields from the
+subgraph that owns the type.
 
 You can also add fields to a type from another subgraph by using its GraphQL
 name as `parent`. `bindings` is required in that case and must use a single
@@ -614,7 +617,8 @@ by `federation.key` for an entity. Field and message names default to the proto
 JSON/camelCase names;
 `(graphql.field).name` and `(graphql.object_type).name` override them (oneof
 member fields that become union members have no field name, so
-`(graphql.field).name` does not apply there), and
+`(graphql.field).name` does not apply there; member fields of a OneOf Input
+Object do have field names and follow the input field naming rules), and
 `(graphql.schema).type_prefix` prefixes type names. Name collisions, invalid
 GraphQL names, reserved names (`Query`, `_Service`, built-in scalars, ...), and
 duplicate fields are generation errors.
@@ -656,7 +660,10 @@ Nullability is determined as follows:
   nullable, even when `input_nullability: NON_NULL` is specified.
 - Oneof member fields that become union members have no field name or
   nullability, so `(graphql.field).name` and `output_nullability` do not apply
-  to them.
+  to them in output types. Fields of a OneOf Input Object are always nullable;
+  `(graphql.field).name` and `input_nullability: NULLABLE` are accepted, while
+  `input_nullability: NON_NULL` and a `Required` comment on a member are
+  generation errors.
 - Without an option, a proto3 `optional` field is nullable. A `Required`
   comment does not override `optional`; use an explicit nullability option to
   make it non-null.
@@ -668,9 +675,11 @@ Nullability is determined as follows:
   field, a proto2 `required` field, or a `Required` comment).
 - `Required`, `Input only`, and `Output only` behavior comments are recognized
   in the first two dot-separated sentences of the leading comment. `Required`
-  marks a field or oneof non-null; `Input only` removes the field from output
+  marks a field or oneof non-null (on a oneof, the input field or argument
+  selecting it is non-null); `Input only` removes the field or oneof from output
   types; `Output only` removes it from input types.
-- Deprecated input fields are nullable and keep `@deprecated(...)`.
+- Deprecated input fields and members of OneOf Input Objects are nullable and
+  keep `@deprecated(...)`.
 
 Root fields returned via `response_field` take that field's nullability.
 Whole-response fields and Mutation `input` arguments are non-null. References
@@ -701,54 +710,119 @@ the `<ENUM_NAME>_` prefix removed. Ignored values and unknown numbers produce
 output errors, and an enum with no remaining values is a generation error;
 enum aliases with duplicate numbers are not supported.
 
-Oneofs become unions in output types and individual fields in input types:
+Oneofs become unions in output types and OneOf Input Objects (`@oneOf`) in
+input types:
 
 ```proto
 message Parent {
-  oneof choice {
+  // Required. disallow not_set.
+  oneof required_choice {
     A a = 1;
     B b = 2;
   }
+  oneof optional_choice {
+    A c = 3;
+    B d = 4;
+  }
+}
+
+message Use {
+  Parent parent = 1;
 }
 ```
 
 ```graphql
 type Parent {
-  choice: ParentChoice
+  """Required. disallow not_set."""
+  requiredChoice: ParentRequiredChoice!
+  optionalChoice: ParentOptionalChoice
 }
 
-union ParentChoice = A | B
+"""Required. disallow not_set."""
+union ParentRequiredChoice = A | B
+
+union ParentOptionalChoice = A | B
+
+input ParentInput {
+  """Required. disallow not_set."""
+  requiredChoice: ParentRequiredChoiceInput!
+  optionalChoice: ParentOptionalChoiceInput
+}
+
+"""Required. disallow not_set."""
+input ParentRequiredChoiceInput @oneOf {
+  a: AInput
+  b: BInput
+}
+
+input ParentOptionalChoiceInput @oneOf {
+  c: AInput
+  d: BInput
+}
 ```
 
 In an output type, oneof members must be messages that become object types;
-scalar, enum, and `id` members are rejected. In an input type (arguments and
-input object fields), every oneof member becomes its own field, including
-scalar and enum members. With the default nullability, scalar members are
-non-null (for example `text: String!` and `count: Int!`) while enum and message
-members are nullable. A oneof with more than one non-null scalar member cannot
-be called as-is: passing both members of the same oneof is a runtime error, and
-passing only one leaves the others missing. Set `input_nullability: NULLABLE`
-on scalar members to make the oneof usable:
+scalar, enum, and `id` members are rejected.
+
+In input types (message input types, `Mutation` `input`, and Query or
+object-field arguments), each oneof becomes one field or argument. Its name
+follows the output union field rule (camelCase of the oneof name), and its type
+is the union type name with `Input` appended: `ParentRequiredChoiceInput` above.
+The OneOf Input Object is marked `@oneOf`, a built-in GraphQL directive that is
+neither declared in the SDL nor added to the federation `@link` imports. An
+argument is named and typed the same way, and a BatchGet-shaped request expands
+its oneof into an argument the same way. OneOf Input Objects have the same type
+name checks and collision errors as other types.
+
+The fields of a OneOf Input Object are the oneof members exposed in input, named
+and typed by the normal input field rules (`(graphql.field).name`, scalar
+mapping, `id`, enums, message input types, and wrappers). They are always
+nullable; `graphql` clients must supply exactly one field with a non-null value.
+Every input type in the generated schema must allow at least one finite value: a
+OneOf Input Object needs a member whose type can represent a value, and a
+non-OneOf input type cannot require a non-null, non-list field whose type only
+cycles back to it. Generation fails when an input type cannot represent any
+finite value (for example a `squash_union` message whose only member is itself,
+or a `Required.` oneof whose only member returns to the message). The error names
+the required field and the uninhabitable type it points to, or the OneOf members
+and their types; remove the non-null or `Required.` requirement or add a field
+or member whose type can represent a value.
+`input_nullability: NON_NULL` and a `Required` comment on a member are
+generation errors because a OneOf Input Object field cannot be non-null;
+`input_nullability: NULLABLE` is accepted. Member deprecation works like other
+input fields. Members omitted from input (`(graphql.field).ignore = true`,
+`Output only`, or an ignored input type) are not fields of the OneOf Input
+Object. A oneof with no members exposed in input is omitted entirely: no field
+or argument and no OneOf Input Object type, and no error. An `Output only` oneof
+is omitted from input types; an `Input only` oneof is omitted from output
+types. The oneof description becomes the description of both the field or
+argument and the OneOf Input Object; the `Required` comment on the oneof makes
+the input field or argument non-null.
+
+Scalar and enum members are ordinary fields of the OneOf Input Object, so a
+request with mixed member kinds works without options:
 
 ```proto
-message SearchRequest {
-  oneof query {
-    string text = 1 [(graphql.field) = { input_nullability: NULLABLE }];
-    int32 count = 2 [(graphql.field) = { input_nullability: NULLABLE }];
-  }
-  oneof status_choice {
-    Status status = 3;
-  }
-}
-
 enum Status {
   STATUS_UNSPECIFIED = 0;
   STATUS_OPEN = 1;
 }
+
+message SearchRequest {
+  oneof query {
+    string text = 1;
+    int32 count = 2;
+    Status status = 3;
+  }
+}
 ```
 
 ```graphql
-input SearchRequestInput {
+type Query {
+  search(query: SearchRequestQueryInput): [Result!]
+}
+
+input SearchRequestQueryInput @oneOf {
   text: String
   count: Int
   status: Status
@@ -759,11 +833,71 @@ enum Status {
 }
 ```
 
-Setting more than one member of the same oneof in an input is a runtime error.
-`(graphql.object_type).squash_union = true` turns a message whose fields are
-all in exactly one oneof into a union at the message name. It is an output-type
-option: a message reached only as an input type still becomes a normal input
-type, and `squash_union` does not apply there. See
+If a binding binds a oneof member, that oneof produces no argument or input
+type. Binding two members of the same oneof is a generation error. An entity
+resolver request cannot take a non-null oneof either: a required oneof counts
+as a non-null request field and is a generation error just like any other
+non-null request field besides `batch.key_field`.
+
+`(graphql.object_type).squash_union = true` turns a message whose fields are all
+in exactly one oneof into a union at the message name in output, and into a
+OneOf Input Object at the message's input type name in input:
+
+```proto
+message Content {
+  option (graphql.object_type).squash_union = true;
+  oneof content {
+    Blog blog = 1;
+    Video video = 2;
+  }
+}
+
+message Post {
+  string title = 1;
+  Content content = 2;
+}
+```
+
+```graphql
+type Post {
+  title: String!
+  content: Content
+}
+
+union Content = Blog | Video
+
+input PostInput {
+  title: String!
+  content: ContentInput
+}
+
+input ContentInput @oneOf {
+  blog: BlogInput
+  video: VideoInput
+}
+```
+
+The input type is the message's own input type name (`ContentInput`, affected by
+`name` overrides and `type_prefix`), not an intermediate type for the oneof. Its
+fields follow the OneOf Input Object member rules above, and a field whose type
+is the message keeps the normal message field nullability rule (single or
+repeated). The squash conditions (exactly one non-synthetic oneof, no fields
+outside it, the oneof not ignored) are checked when the message is used only as
+input too, including a request used only by an entity resolver RPC without
+resolver fields, and an error is reported once even when the message is used in
+both output and input. An entity resolver request cannot be a squash_union
+message because `batch.key_field` must be repeated outside the oneof. Because the oneof is the whole message, `Input only` on a
+squash_union oneof is an error when the message is used as output, and
+`Output only` is an error when it is used as input; member-level `Input only`
+and `Output only` comments still omit just that member. A squash_union message
+with no members exposed in input is a generation error, because a OneOf Input
+Object needs at least one field. When an
+RPC request message itself is a `squash_union`, a Mutation `input` argument has
+the message's OneOf Input Object type, and a Query or object-field argument is
+a single oneof argument whose type is that message input type. A BatchGet-shaped
+request cannot be a squash_union message: `batch.key_field` must be repeated,
+oneof members cannot be repeated, and so a field outside the oneof is
+required. See
 [`proto/graphql/schema.proto`](../proto/graphql/schema.proto) for all options
 and their comments.
 
@@ -842,8 +976,11 @@ when any check fails. Checks include:
   registered on the connect server, its `Spec.Schema` is not a
   `protoreflect.MethodDescriptor`, it is not unary, or its descriptors do not
   match the generated definition (messages, enums, unions, input types, field
-  numbers, list shapes, kinds, oneofs, batch/entity shapes, reference targets
-  and keys, bindings).
+  numbers, list shapes, kinds, oneofs, OneOf Input Object membership and
+  nullability, oneof/type/message correspondence, flat oneof members on inputs
+  or arguments that are not OneOf Input Objects, duplicate oneof fields or
+  arguments, batch/entity shapes, reference targets and keys, bindings, and a
+  bound oneof not remaining as an argument).
 - `WithScalar`: empty name, a built-in scalar name (`String`, `Boolean`, `Int`,
   `Float`, `ID`), duplicate registration, or nil codec.
 - A custom scalar used by the schema has no codec. A built-in scalar is mapped
@@ -903,15 +1040,21 @@ Execution and grouping:
   `data` null, later root fields still run.
 - For a regular RPC field on an object type, the runtime calls the RPC once per
   parent object (concurrently across parents).
-- A batch RPC field groups all parents at the same field position (including
-  across nested lists) into one call per chunk, deduplicating keys; results are
-  matched by key. Non-batch fields never group.
-- References and `_entities` batch keys per target entity type, deduplicate
-  them, split by `max_batch_size`, and run entity types and chunks
-  concurrently. Results are matched by key. A missing entity becomes `null` (a
-  field error when that position is non-null, for example an element of a
-  repeated reference); grouped batch fields return an empty list for a missing
-  key. More than one result for a single key is a field error.
+- A batch RPC field groups all parents at the same field position (the same
+  parent type and response key, including across nested lists) into one call
+  per chunk, deduplicating keys; results are matched by key. Non-batch fields
+  never group.
+- References group by field position the same way: references at the same
+  parent type and response key are batched into one call per chunk, while
+  references at different field positions call the RPC separately even when
+  they point at the same entity type, and results are not reused across
+  positions.
+- `_entities` groups keys per target entity type, deduplicates them, splits by
+  `max_batch_size`, and runs entity types and chunks concurrently. Results are
+  matched by key. A missing entity becomes `null` (a field error when that
+  position is non-null, for example an element of a repeated reference);
+  grouped batch fields return an empty list for a missing key. More than one
+  result for a single key is a field error.
 
 ### Error mapping
 
@@ -937,19 +1080,20 @@ When an RPC returns an error:
 GraphQL validation (syntax, schema, literal types) and variable validation
 happen before execution. Errors there fail the whole request: the response has
 `errors` without `data` or `path`, no fields run (even earlier Mutation
-fields), and no RPC is called. Variable validation rejects wrong JSON types,
-non-integer or out-of-range `Int` values, invalid enum names, unknown or
-missing required input-object fields, wrong list types or null list elements,
-and missing or null non-null variables.
+fields), and no RPC is called. GraphQL validation rejects OneOf Input Object
+literals that do not specify exactly one non-null field. Variable validation
+rejects wrong JSON types, non-integer or out-of-range `Int` values, invalid
+enum names, unknown or missing required input-object fields, OneOf Input Object
+values that do not contain exactly one non-null field, wrong list types or null
+list elements, and missing or null non-null variables.
 
 Input conversion during execution becomes a field error with `path` and no
 `extensions`; no RPC is called for that field. Examples are a custom scalar
 codec `Decode` failure (for a literal or a variable), a literal conversion
 error (such as a negative value for an unsigned proto field, an invalid
 `Int64`/`Byte`/`DateTime` literal, or a non-numeric `ID` for an integer field),
-setting more than one member of the same oneof, and a null passed through a
-nullable variable (including a variable default) into a non-null argument,
-input field, or list element. These errors follow the null propagation and
+and a null passed through a nullable variable (including a variable default)
+into a non-null argument, input field, or list element. These errors follow the null propagation and
 error ordering rules below, so the field becomes `null` or the failure bubbles
 to a nullable parent.
 
@@ -994,7 +1138,7 @@ have no `extensions`.
 - Federation composite keys are not supported (generation error).
 - Interfaces are not supported: `(graphql.object_type).interface = true` is a
   generation error, including on request and response messages of a declared
-  RPC. Oneof unions work, but `interface` does not.
+  RPC. Oneof unions and OneOf input objects work, but `interface` does not.
 - `map` fields are not supported (generation error).
 - Introspection (`__schema`, `__type`) is not supported at runtime.
 - Only HTTP `POST` with `application/json` is supported; there is no GET

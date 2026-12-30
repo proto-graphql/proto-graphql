@@ -1,0 +1,36 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+"""Three-message cycle that can still be terminated with a scalar member."""
+input ChainAInput {
+  """Required. next."""
+  next: ChainANextInput!
+}
+
+"""Required. next."""
+input ChainANextInput @oneOf {
+  b: ChainBInput
+  stop: String
+}
+
+input ChainBInput {
+  """Required. next."""
+  next: ChainBNextInput!
+}
+
+"""Required. next."""
+input ChainBNextInput @oneOf {
+  c: ChainCInput
+  stop: String
+}
+
+input ChainCInput {
+  """Required. next."""
+  next: ChainCNextInput!
+}
+
+"""Required. next."""
+input ChainCNextInput @oneOf {
+  a: ChainAInput
+  stop: String
+}

@@ -351,7 +351,7 @@ func TestMountOneofBindingConflicts(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
 		rpc := findField(findObject(doc, "Review"), "byPick").Source.RPC
 		rpc.Bindings = append(rpc.Bindings, &ir.Binding{RequestField: 2, ParentField: "body"})
-		requireMountErrorContains(t, mountFederationIR(t, doc), "conflicts with another member of oneof")
+		requireMountErrorContains(t, mountFederationIR(t, doc), "is still exposed as argument")
 	})
 	t.Run("two bindings share oneof", func(t *testing.T) {
 		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
@@ -363,5 +363,15 @@ func TestMountOneofBindingConflicts(t *testing.T) {
 			{RequestField: 3, ParentField: "body"},
 		}
 		requireMountErrorContains(t, mountFederationIR(t, doc), "conflicts with another member of oneof")
+	})
+	t.Run("object argument flat oneof member", func(t *testing.T) {
+		doc := generatedSubgraphIR(t, federationGeneratedIRPath)
+		field := findField(findObject(doc, "Review"), "byPick")
+		field.Args = []*ir.Argument{{
+			Name:         "text",
+			Type:         ir.TypeRef{Name: "String", Kind: ir.KindScalar, Nullable: true},
+			RequestField: 2,
+		}}
+		requireMountErrorContains(t, mountFederationIR(t, doc), "must be passed through a OneOf Input Object")
 	})
 }

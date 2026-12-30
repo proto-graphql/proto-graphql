@@ -41,7 +41,7 @@ var optionAuditTable = []optionAuditEntry{
 
 	// GraphqlObjectTypeOptions
 	{message: "graphql.GraphqlObjectTypeOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the message's GraphQL object and input types and fields whose type is the message from output, input, and argument lists; combining it with federation.key or federation.shareable is rejected regardless of how the message is reached, while a message in a file with (graphql.schema).ignore is outside the check. Fields named by response_field or batch.entity_field are rejected when ignored, request wiring named by bindings.request_field or batch.key_field is allowed, and a declared RPC request or response message that is ignored is rejected as a translation root."},
-	{message: "graphql.GraphqlObjectTypeOptions", field: "squash_union", handling: optionHandlingUsed, note: "Emits a GraphQL union instead of an object type for the message in output types; it is an output-type option and does not apply when the message is reached only as an input type (the message becomes a normal input type)."},
+	{message: "graphql.GraphqlObjectTypeOptions", field: "squash_union", handling: optionHandlingUsed, note: "Emits a GraphQL union instead of an object type for the message in output types, and emits the message's input type as a OneOf Input Object when the message is used as an input type; the same squash conditions are checked on both sides."},
 	{message: "graphql.GraphqlObjectTypeOptions", field: "interface", handling: optionHandlingError, note: "Rejected because GraphQL interfaces are not supported; checked on translated types and on declared RPC request and response messages. Use an object type or remove the option."},
 	{message: "graphql.GraphqlObjectTypeOptions", field: "name", handling: optionHandlingUsed, note: "Overrides the generated GraphQL type name of the message."},
 	{message: "graphql.GraphqlObjectTypeOptions", field: "federation", handling: optionHandlingUsed, note: "Reads the nested federation options (key and shareable) for the object type."},
@@ -56,11 +56,11 @@ var optionAuditTable = []optionAuditEntry{
 
 	// GraphqlFieldOptions
 	{message: "graphql.GraphqlFieldOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the field from GraphQL output and input types and arguments; fields named by response_field or batch.entity_field must be exposed as output and are rejected when ignored, while request wiring named by bindings.request_field or batch.key_field does not need to be exposed."},
-	{message: "graphql.GraphqlFieldOptions", field: "name", handling: optionHandlingUsed, note: "Overrides the GraphQL field or argument name; oneof member fields that become union members have no field name, so the option does not apply there."},
+	{message: "graphql.GraphqlFieldOptions", field: "name", handling: optionHandlingUsed, note: "Overrides the GraphQL field or argument name; oneof member fields that become union members have no field name, so the option does not apply there, while it applies to fields of OneOf Input Objects."},
 	{message: "graphql.GraphqlFieldOptions", field: "skip_resolver", handling: optionHandlingError, note: "Rejected when the field is translated into the output schema (object field, union member, response_field target, federation reference field, or batch.entity_field) because the Go implementation cannot call a resolver written by hand; one error is reported per field. Remove the option, and for response_field, entity key, and batch.entity_field fields ignore = true does not fix it; for regular object and union member fields, ignore = true omits the field."},
 	{message: "graphql.GraphqlFieldOptions", field: "id", handling: optionHandlingUsed, note: "Maps the field to the GraphQL ID scalar in output and input types."},
 	{message: "graphql.GraphqlFieldOptions", field: "output_nullability", handling: optionHandlingUsed, note: "Controls whether the field is non-null in GraphQL output types and reference fields; oneof member fields that become union members have no nullability, so the option does not apply there."},
-	{message: "graphql.GraphqlFieldOptions", field: "input_nullability", handling: optionHandlingUsed, note: "Controls whether the field is non-null in GraphQL input types and entity resolver requests."},
+	{message: "graphql.GraphqlFieldOptions", field: "input_nullability", handling: optionHandlingUsed, note: "Controls whether the field is non-null in GraphQL input types and entity resolver requests; NON_NULL is rejected on members of OneOf Input Objects, whose fields are always nullable, while NULLABLE is accepted."},
 	{message: "graphql.GraphqlFieldOptions", field: "partial_input_nullability", handling: optionHandlingNoop, note: "Partial input types are never generated, so partial input nullability cannot change the output."},
 	{message: "graphql.GraphqlFieldOptions", field: "federation", handling: optionHandlingUsed, note: "Reads the nested federation options (reference) for the field."},
 
@@ -73,7 +73,7 @@ var optionAuditTable = []optionAuditEntry{
 	{message: "graphql.GraphqlReferenceOptions", field: "name", handling: optionHandlingUsed, note: "Sets the GraphQL field name that replaces the annotated field in the output type."},
 
 	// GraphqlOneofOptions
-	{message: "graphql.GraphqlOneofOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the oneof union from the object type and its members from output and input types."},
+	{message: "graphql.GraphqlOneofOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the oneof union from object types and omits the oneof field or argument, its OneOf Input Object, and its members from input types."},
 
 	// GraphqlEnumOptions
 	{message: "graphql.GraphqlEnumOptions", field: "ignore", handling: optionHandlingUsed, note: "Omits the enum type and fields whose enum type is ignored from output, input, and argument lists; fields named by response_field or batch.entity_field must be exposed as output and are rejected when ignored, while request wiring named by bindings.request_field or batch.key_field does not need to be exposed."},

@@ -1,0 +1,11 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Item {
+  id: String!
+  body: String!
+  bySquashKey: Item
+  squashIgnored: Item
+  squashOutputOnly: Item
+  squashRequiredMember: Item
+}

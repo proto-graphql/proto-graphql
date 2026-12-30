@@ -29,13 +29,31 @@ input BInput {
 
 input ParentInput {
   normal: String!
-  a: AInput
-  b: BInput
+  opt: String
+  """Required. disallow not_set."""
+  requiredOneof: ParentRequiredOneofInput!
+  optionalOneof: ParentOptionalOneofInput
+  option_2: ParentOption_2Input
+  line_1Text: ParentLine_1TextInput
+}
+
+input ParentLine_1TextInput @oneOf {
+  numberedMember: BInput
+}
+
+input ParentOption_2Input @oneOf {
+  numberedOption: AInput
+}
+
+input ParentOptionalOneofInput @oneOf {
   c: AInput
   d: BInput
-  opt: String
-  numberedOption: AInput
-  numberedMember: BInput
+}
+
+"""Required. disallow not_set."""
+input ParentRequiredOneofInput @oneOf {
+  a: AInput
+  b: BInput
 }
 
 union ParentLine_1Text = B

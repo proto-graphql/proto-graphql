@@ -178,15 +178,6 @@
           "number": 9
         },
         {
-          "name": "a",
-          "type": {
-            "name": "MemberInput",
-            "kind": "input",
-            "nullable": true
-          },
-          "number": 10
-        },
-        {
           "name": "glued",
           "description": "Required.Output only.",
           "type": {
@@ -194,6 +185,34 @@
             "kind": "scalar"
           },
           "number": 11
+        },
+        {
+          "name": "reqOneof",
+          "description": "Required. disallow not_set.",
+          "type": {
+            "name": "CommentedReqOneofInput",
+            "kind": "input"
+          },
+          "number": 0,
+          "oneof": "req_oneof"
+        }
+      ]
+    },
+    {
+      "name": "CommentedReqOneofInput",
+      "description": "Required. disallow not_set.",
+      "message": "translate.testdata.comments.Commented",
+      "oneOf": true,
+      "oneof": "req_oneof",
+      "fields": [
+        {
+          "name": "a",
+          "type": {
+            "name": "MemberInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 10
         }
       ]
     },

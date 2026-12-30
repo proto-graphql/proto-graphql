@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"github.com/proto-graphql/proto-graphql/go/graphqlpb"
 	"github.com/proto-graphql/proto-graphql/go/internal/ir"
 )
 
@@ -60,10 +61,12 @@ type Translator struct {
 	scalars            map[string]string
 	objects            map[string]*ir.Object
 	inputs             map[string]*ir.Input
+	oneofInputs        map[string]*ir.Input
 	enums              map[string]*ir.Enum
 	unions             map[string]*ir.Union
 	doneObjects        map[string]bool
 	doneInputs         map[string]bool
+	doneOneofInputs    map[string]bool
 	doneEnums          map[string]bool
 	doneUnions         map[string]bool
 	usedScalars        map[string]bool
@@ -77,6 +80,7 @@ type Translator struct {
 	mutationFields     []*ir.Field
 	rpcFieldNames      map[string]map[string]bool
 	messageDescs       map[string]protoreflect.MessageDescriptor
+	inputFieldProtos   map[string]map[string]string
 
 	shareableOptions      map[string]bool
 	entityKeys            map[string]*entityKeyInfo
@@ -105,10 +109,12 @@ func New(opts Options) *Translator {
 		scalars:            scalars,
 		objects:            map[string]*ir.Object{},
 		inputs:             map[string]*ir.Input{},
+		oneofInputs:        map[string]*ir.Input{},
 		enums:              map[string]*ir.Enum{},
 		unions:             map[string]*ir.Union{},
 		doneObjects:        map[string]bool{},
 		doneInputs:         map[string]bool{},
+		doneOneofInputs:    map[string]bool{},
 		doneEnums:          map[string]bool{},
 		doneUnions:         map[string]bool{},
 		usedScalars:        map[string]bool{},
@@ -117,6 +123,7 @@ func New(opts Options) *Translator {
 		errSeen:            map[string]bool{},
 		skipResolverErrors: map[string]bool{},
 		messageDescs:       map[string]protoreflect.MessageDescriptor{},
+		inputFieldProtos:   map[string]map[string]string{},
 
 		shareableOptions:      map[string]bool{},
 		entityKeys:            map[string]*entityKeyInfo{},
@@ -218,6 +225,7 @@ func (t *Translator) Build() (*ir.Subgraph, error) {
 	t.addNameValidationErrors()
 	t.addCollisionErrors()
 	t.flushSkipResolverErrors()
+	t.checkInhabitableInputs()
 	if err := t.err(); err != nil {
 		return nil, err
 	}
@@ -229,7 +237,14 @@ func (t *Translator) Build() (*ir.Subgraph, error) {
 		Mutation: t.mutationFields,
 	}
 	s.Objects = t.allObjects()
-	for _, in := range sortedByName(t.inputs, func(in *ir.Input) string { return in.Name }) {
+	inputs := make(map[string]*ir.Input, len(t.inputs)+len(t.oneofInputs))
+	for k, in := range t.inputs {
+		inputs[k] = in
+	}
+	for k, in := range t.oneofInputs {
+		inputs[k] = in
+	}
+	for _, in := range sortedByName(inputs, func(in *ir.Input) string { return in.Name }) {
 		s.Inputs = append(s.Inputs, in)
 	}
 	for _, e := range sortedByName(t.enums, func(e *ir.Enum) string { return e.Name }) {
@@ -576,6 +591,7 @@ func (t *Translator) addObjectMessage(m protoreflect.MessageDescriptor) {
 			continue
 		}
 		fields = append(fields, field)
+		t.recordInputFieldProto(name, field.Name, string(fd.FullName()))
 		members = append(members, namedMember{name: field.Name, protoFull: string(fd.FullName())})
 	}
 	for i := 0; i < m.Oneofs().Len(); i++ {
@@ -715,7 +731,11 @@ func (t *Translator) addSquashedUnion(m protoreflect.MessageDescriptor) string {
 	}
 	if od, ok := t.squashOneof(m); ok {
 		u.Oneof = string(od.Name())
-		u.Members = t.oneofMembers(full, name, od)
+		if isInputOnlyField(od) {
+			t.addError(full, "%s: squash_union message oneof %q is Input only, but the message is used as an output type; remove Input only from the oneof or stop using the message as an output type", full, od.Name())
+		} else {
+			u.Members = t.oneofMembers(full, name, od)
+		}
 	}
 	t.unions[key] = u
 	return name
@@ -835,6 +855,10 @@ func (t *Translator) addInputMessage(m protoreflect.MessageDescriptor) {
 		t.addInterfaceError(m)
 		return
 	}
+	if t.objectTypeOptions(m).GetSquashUnion() {
+		t.addSquashInputMessage(m)
+		return
+	}
 	name := t.inputTypeName(m)
 	t.registerType(name, "input", full, full)
 
@@ -847,12 +871,43 @@ func (t *Translator) addInputMessage(m protoreflect.MessageDescriptor) {
 	var members []namedMember
 	for i := 0; i < m.Fields().Len(); i++ {
 		fd := m.Fields().Get(i)
+		if o := fd.ContainingOneof(); o != nil && !o.IsSynthetic() {
+			continue
+		}
 		field, ok := t.AddInputField(fd)
 		if !ok {
 			continue
 		}
 		fields = append(fields, field)
+		t.recordInputFieldProto(name, field.Name, string(fd.FullName()))
 		members = append(members, namedMember{name: field.Name, protoFull: string(fd.FullName())})
+	}
+	for i := 0; i < m.Oneofs().Len(); i++ {
+		od := m.Oneofs().Get(i)
+		if od.IsSynthetic() || isOutputOnlyField(od) || t.isIgnoredField(od) {
+			continue
+		}
+		oneofIn := t.addOneofInputType(od, m)
+		if oneofIn == nil {
+			continue
+		}
+		fieldName := camelCase(string(od.Name()))
+		t.validateFieldName(fieldName, string(od.FullName()))
+		reason := t.deprecationReason(od)
+		fields = append(fields, &ir.InputField{
+			Name:              fieldName,
+			Description:       description(od),
+			DeprecationReason: reason,
+			Type: ir.TypeRef{
+				Name:     oneofIn.Name,
+				Kind:     ir.KindInput,
+				Nullable: reason != "" || !t.isRequiredField(od, inputNullability),
+			},
+			Number: 0,
+			Oneof:  string(od.Name()),
+		})
+		t.recordInputFieldProto(name, fieldName, string(od.FullName()))
+		members = append(members, namedMember{name: fieldName, protoFull: string(od.FullName())})
 	}
 	if len(fields) == 0 {
 		fields = append(fields, &ir.InputField{
@@ -865,6 +920,272 @@ func (t *Translator) addInputMessage(m protoreflect.MessageDescriptor) {
 	t.checkDuplicateNames("input field", name, full, members)
 	in.Fields = fields
 	t.inputs[full] = in
+}
+
+func (t *Translator) addSquashInputMessage(m protoreflect.MessageDescriptor) {
+	full := string(m.FullName())
+	name := t.inputTypeName(m)
+	t.registerType(name, "input", full, full)
+	in := &ir.Input{
+		Name:        name,
+		Description: description(m),
+		Message:     full,
+		OneOf:       true,
+	}
+	t.inputs[full] = in
+	od, ok := t.squashOneof(m)
+	if !ok {
+		return
+	}
+	in.Oneof = string(od.Name())
+	if isOutputOnlyField(od) {
+		t.addError(full, "%s: squash_union message oneof %q is Output only, but the message is used as an input type; remove Output only from the oneof or stop using the message as an input type", full, od.Name())
+		return
+	}
+	if !t.oneofHasInputMembers(od) {
+		t.addError(full, "%s: squash_union input type %q has no input fields; keep at least one oneof member exposed as input or ignore the whole message", full, name)
+		return
+	}
+	fields, members := t.oneofInputFields(od)
+	for _, m := range members {
+		t.recordInputFieldProto(name, m.name, m.protoFull)
+	}
+	t.checkDuplicateNames("input field", name, full, members)
+	in.Fields = fields
+}
+
+func (t *Translator) addOneofInputType(od protoreflect.OneofDescriptor, parent protoreflect.MessageDescriptor) *ir.Input {
+	fullName := string(parent.FullName()) + "." + string(od.Name())
+	key := "oneof:" + fullName
+	if t.doneOneofInputs[key] {
+		return t.oneofInputs[key]
+	}
+	t.doneOneofInputs[key] = true
+	t.checkFile(parent.ParentFile())
+	if !t.oneofHasInputMembers(od) {
+		return nil
+	}
+	name := t.gqlTypeName(od) + "Input"
+	t.registerType(name, "input", key, fullName)
+	in := &ir.Input{
+		Name:        name,
+		Description: description(od),
+		Message:     string(parent.FullName()),
+		OneOf:       true,
+		Oneof:       string(od.Name()),
+	}
+	t.oneofInputs[key] = in
+	fields, members := t.oneofInputFields(od)
+	for _, m := range members {
+		t.recordInputFieldProto(name, m.name, m.protoFull)
+	}
+	t.checkDuplicateNames("input field", name, fullName, members)
+	in.Fields = fields
+	return in
+}
+
+func (t *Translator) recordInputFieldProto(typeName, fieldName, protoFull string) {
+	m := t.inputFieldProtos[typeName]
+	if m == nil {
+		m = map[string]string{}
+		t.inputFieldProtos[typeName] = m
+	}
+	m[fieldName] = protoFull
+}
+
+func (t *Translator) inputFieldProto(typeName string, in *ir.Input, fieldName string) string {
+	if m := t.inputFieldProtos[typeName]; m != nil {
+		if full := m[fieldName]; full != "" {
+			return full
+		}
+	}
+	return in.Message + "." + fieldName
+}
+
+func (t *Translator) oneofInputFields(od protoreflect.OneofDescriptor) ([]*ir.InputField, []namedMember) {
+	var fields []*ir.InputField
+	var members []namedMember
+	for i := 0; i < od.Fields().Len(); i++ {
+		fd := od.Fields().Get(i)
+		if t.isIgnoredInputField(fd) {
+			continue
+		}
+		fieldFull := string(fd.FullName())
+		if t.fieldOptions(fd).GetInputNullability() == graphqlpb.Nullability_NON_NULL {
+			t.addError(fieldFull, "%s: oneof member cannot be non-null in a OneOf Input Object because every field of a OneOf Input Object must be nullable; remove (graphql.field).input_nullability = NON_NULL from the member", fieldFull)
+		}
+		if hasBehavior(fd, "Required") {
+			t.addError(fieldFull, "%s: oneof member has a Required behavior comment, but every field of a OneOf Input Object must be nullable; remove Required from the member's comment", fieldFull)
+		}
+		t.validateFieldReference(fd)
+		if fd.IsMap() {
+			t.addMapError(fd)
+			continue
+		}
+		name, kind, ok := t.resolveInputFieldType(fd)
+		if !ok {
+			continue
+		}
+		gqlName := t.fieldName(fd)
+		t.validateFieldName(gqlName, fieldFull)
+		fields = append(fields, &ir.InputField{
+			Name:              gqlName,
+			Description:       description(fd),
+			DeprecationReason: t.deprecationReason(fd),
+			Type: ir.TypeRef{
+				Name:     name,
+				Kind:     kind,
+				List:     fd.IsList(),
+				Nullable: true,
+			},
+			Number: int32(fd.Number()),
+		})
+		members = append(members, namedMember{name: gqlName, protoFull: fieldFull})
+	}
+	return fields, members
+}
+
+func (t *Translator) oneofHasInputMembers(od protoreflect.OneofDescriptor) bool {
+	for i := 0; i < od.Fields().Len(); i++ {
+		if !t.isIgnoredInputField(od.Fields().Get(i)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *Translator) oneofExposesInput(od protoreflect.OneofDescriptor) bool {
+	if od.IsSynthetic() || t.isIgnoredField(od) || isOutputOnlyField(od) {
+		return false
+	}
+	return t.oneofHasInputMembers(od)
+}
+
+func (t *Translator) checkInhabitableInputs() {
+	inputs := make(map[string]*ir.Input, len(t.inputs)+len(t.oneofInputs))
+	for _, in := range t.inputs {
+		inputs[in.Name] = in
+	}
+	for _, in := range t.oneofInputs {
+		inputs[in.Name] = in
+	}
+	names := make([]string, 0, len(inputs))
+	for name := range inputs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	inhabitable := map[string]bool{}
+	// A OneOf Input Object with no fields can be registered while its member
+	// conversion fails; its error is already reported, so it must not seed a
+	// second inhabitable-cycle error.
+	for _, name := range names {
+		in := inputs[name]
+		if in.OneOf && len(in.Fields) == 0 {
+			inhabitable[name] = true
+		}
+	}
+	typeInhabitable := func(tr ir.TypeRef) bool {
+		if tr.List {
+			return true
+		}
+		switch tr.Kind {
+		case ir.KindScalar, ir.KindEnum:
+			return true
+		case ir.KindInput:
+			ok, known := inhabitable[tr.Name]
+			if !known {
+				if _, exists := inputs[tr.Name]; !exists {
+					return true
+				}
+			}
+			return ok
+		default:
+			return true
+		}
+	}
+	for {
+		changed := false
+		for _, name := range names {
+			if inhabitable[name] {
+				continue
+			}
+			in := inputs[name]
+			ok := !in.OneOf
+			if in.OneOf {
+				for _, f := range in.Fields {
+					if typeInhabitable(f.Type) {
+						ok = true
+						break
+					}
+				}
+			} else {
+				for _, f := range in.Fields {
+					if f.Type.List || f.Type.Nullable {
+						continue
+					}
+					if !typeInhabitable(f.Type) {
+						ok = false
+						break
+					}
+				}
+			}
+			if ok {
+				inhabitable[name] = true
+				changed = true
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+	for _, name := range names {
+		if inhabitable[name] {
+			continue
+		}
+		in := inputs[name]
+		if in.OneOf {
+			full := in.Message
+			if in.Oneof != "" {
+				full = in.Message + "." + in.Oneof
+			}
+			members := make([]string, 0, len(in.Fields))
+			for _, f := range in.Fields {
+				members = append(members, fmt.Sprintf("%s (%s)", t.inputFieldProto(in.Name, in, f.Name), f.Type.Name))
+			}
+			sort.Strings(members)
+			t.addError(in.Name, "%s: GraphQL input type %q (proto oneof %s) cannot represent any finite value because none of its members can represent a finite value: %s; add a member whose type can represent a value or remove the non-null requirement that forces this oneof", in.Name, in.Name, full, strings.Join(members, ", "))
+			continue
+		}
+		type ref struct {
+			field    string
+			typeName string
+		}
+		var refs []ref
+		for _, f := range in.Fields {
+			if f.Type.List || f.Type.Nullable {
+				continue
+			}
+			if typeInhabitable(f.Type) {
+				continue
+			}
+			refs = append(refs, ref{field: t.inputFieldProto(in.Name, in, f.Name), typeName: f.Type.Name})
+		}
+		sort.Slice(refs, func(i, j int) bool {
+			if refs[i].field != refs[j].field {
+				return refs[i].field < refs[j].field
+			}
+			return refs[i].typeName < refs[j].typeName
+		})
+		if len(refs) == 1 {
+			t.addError(in.Name, "%s: GraphQL input type %q (proto message %s) cannot represent any finite value because required field %s has type %q, which cannot represent any finite value; remove the non-null requirement from %s or add a field that can represent a value to %q", in.Name, in.Name, in.Message, refs[0].field, refs[0].typeName, refs[0].field, refs[0].typeName)
+			continue
+		}
+		parts := make([]string, len(refs))
+		for i, r := range refs {
+			parts[i] = fmt.Sprintf("%s has type %q", r.field, r.typeName)
+		}
+		t.addError(in.Name, "%s: GraphQL input type %q (proto message %s) cannot represent any finite value because required fields %s, which cannot represent any finite value; remove the non-null requirement from those fields or add a field that can represent a value to those types", in.Name, in.Name, in.Message, strings.Join(parts, "; "))
+	}
 }
 
 func (t *Translator) inputField(fd protoreflect.FieldDescriptor) (*ir.InputField, bool) {

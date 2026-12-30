@@ -11,20 +11,13 @@
       },
       "args": [
         {
-          "name": "text",
+          "name": "pick",
           "type": {
-            "name": "String",
-            "kind": "scalar"
+            "name": "OneofScalarRequestPickInput",
+            "kind": "input",
+            "nullable": true
           },
-          "requestField": 1
-        },
-        {
-          "name": "count",
-          "type": {
-            "name": "Int",
-            "kind": "scalar"
-          },
-          "requestField": 2
+          "oneof": "pick"
         }
       ],
       "source": {
@@ -63,6 +56,34 @@
               "number": 2
             }
           }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "OneofScalarRequestPickInput",
+      "message": "translate.testdata.services.OneofScalarRequest",
+      "oneOf": true,
+      "oneof": "pick",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
         }
       ]
     }
