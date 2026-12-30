@@ -156,16 +156,22 @@ func queryDocumentWeight(query string, doc *ast.QueryDocument) int {
 	astBytes += sliceWeight(doc.Fragments, unsafe.Sizeof((*ast.FragmentDefinition)(nil)))
 	astBytes += positionWeight(doc.Position)
 	astBytes += commentGroupWeight(doc.Comment)
+	descCopy := false
 	for _, op := range doc.Operations {
-		astBytes += operationDefinitionWeight(op)
+		astBytes += operationDefinitionWeight(op, &descCopy)
 	}
 	for _, frag := range doc.Fragments {
-		astBytes += fragmentDefinitionWeight(frag)
+		astBytes += fragmentDefinitionWeight(frag, &descCopy)
 	}
 	// Allocator size classes and slice growth leave spare bytes around nodes
 	// and backing arrays; account for them with a conservative overhead.
 	astBytes = (astBytes*5 + 3) / 4
 	weight += astBytes
+	if descCopy {
+		// Every block string copy is a slice of a disjoint part of the query,
+		// so all copies together stay below the query length.
+		weight += uint64(len(query))
+	}
 	if weight > uint64(^uint(0)>>1) {
 		return int(^uint(0) >> 1)
 	}
@@ -205,13 +211,16 @@ func commentGroupWeight(group *ast.CommentGroup) uint64 {
 	return w
 }
 
-func operationDefinitionWeight(op *ast.OperationDefinition) uint64 {
+func operationDefinitionWeight(op *ast.OperationDefinition, descCopy *bool) uint64 {
 	if op == nil {
 		return 0
 	}
 	w := uint64(unsafe.Sizeof(ast.OperationDefinition{}))
+	if op.Description != "" {
+		*descCopy = true
+	}
 	w += uint64(len(op.Description) + len(op.Name))
-	w += variableDefinitionsWeight(op.VariableDefinitions)
+	w += variableDefinitionsWeight(op.VariableDefinitions, descCopy)
 	w += directivesWeight(op.Directives)
 	w += selectionSetWeight(op.SelectionSet)
 	w += positionWeight(op.Position)
@@ -219,13 +228,16 @@ func operationDefinitionWeight(op *ast.OperationDefinition) uint64 {
 	return w
 }
 
-func fragmentDefinitionWeight(frag *ast.FragmentDefinition) uint64 {
+func fragmentDefinitionWeight(frag *ast.FragmentDefinition, descCopy *bool) uint64 {
 	if frag == nil {
 		return 0
 	}
 	w := uint64(unsafe.Sizeof(ast.FragmentDefinition{}))
+	if frag.Description != "" {
+		*descCopy = true
+	}
 	w += uint64(len(frag.Description) + len(frag.Name) + len(frag.TypeCondition))
-	w += variableDefinitionsWeight(frag.VariableDefinition)
+	w += variableDefinitionsWeight(frag.VariableDefinition, descCopy)
 	w += directivesWeight(frag.Directives)
 	w += selectionSetWeight(frag.SelectionSet)
 	w += positionWeight(frag.Position)
@@ -233,13 +245,16 @@ func fragmentDefinitionWeight(frag *ast.FragmentDefinition) uint64 {
 	return w
 }
 
-func variableDefinitionsWeight(defs ast.VariableDefinitionList) uint64 {
+func variableDefinitionsWeight(defs ast.VariableDefinitionList, descCopy *bool) uint64 {
 	w := sliceWeight(defs, unsafe.Sizeof((*ast.VariableDefinition)(nil)))
 	for _, def := range defs {
 		if def == nil {
 			continue
 		}
 		w += uint64(unsafe.Sizeof(ast.VariableDefinition{}))
+		if def.Description != "" {
+			*descCopy = true
+		}
 		w += uint64(len(def.Description) + len(def.Variable))
 		w += typeWeight(def.Type)
 		w += valueWeight(def.DefaultValue)
@@ -343,7 +358,13 @@ func valueWeight(value *ast.Value) uint64 {
 		return 0
 	}
 	w := uint64(unsafe.Sizeof(ast.Value{}))
-	w += uint64(len(value.Raw))
+	rawLen := uint64(len(value.Raw))
+	if value.Kind == ast.BlockValue && value.Position != nil {
+		if span := value.Position.End - value.Position.Start; span > 0 && uint64(span) > rawLen {
+			rawLen = uint64(span)
+		}
+	}
+	w += rawLen
 	w += sliceWeight(value.Children, unsafe.Sizeof((*ast.ChildValue)(nil)))
 	for _, child := range value.Children {
 		if child == nil {

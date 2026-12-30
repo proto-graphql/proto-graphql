@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/vektah/gqlparser/v2"
@@ -429,6 +430,38 @@ func blockStringValueQuery() string {
 	return `{ previewItem(id: "a", opt: """` + strings.Repeat(" ", 2000) + `x""") { item { id } } }`
 }
 
+func blockStringTrimmedQuery(spaces int) string {
+	return `{ previewItem(id: "a", opt: """` + strings.Repeat(" ", spaces) + "\n" + `x""") { item { id } } }`
+}
+
+func operationDescriptionBlockStringQuery(spaces int) string {
+	return `"""` + strings.Repeat(" ", spaces) + "\n" + `x""" query OperationDescription { item(id: "a") { id } }`
+}
+
+func fragmentDescriptionBlockStringQuery(spaces int) string {
+	return `query FragDesc { item(id: "a") { ...F } } """` + strings.Repeat(" ", spaces) + "\n" + `x""" fragment F on Item { id }`
+}
+
+func variableDescriptionBlockStringQuery(spaces int) string {
+	return `query VarDesc("""` + strings.Repeat(" ", spaces) + "\n" + `x""" $id: ID! = "a") { item(id: $id) { id } }`
+}
+
+func operationDescriptionStringQuery() string {
+	return `"operation description" query OperationDescriptionString { item(id: "a") { id } }`
+}
+
+func fragmentDescriptionStringQuery() string {
+	return `query FragDescString { item(id: "a") { ...F } } "fragment description" fragment F on Item { id }`
+}
+
+func variableDescriptionStringQuery() string {
+	return `query VarDescString("variable description" $id: ID! = "a") { item(id: $id) { id } }`
+}
+
+func noDescriptionQuery() string {
+	return `query OperationDescription { item(id: "a") { id } }`
+}
+
 func weightShapeSchema(t *testing.T) *ast.Schema {
 	t.Helper()
 	schema, err := gqlparser.LoadSchema(&ast.Source{Name: "weight-shapes.graphql", Input: `
@@ -640,6 +673,15 @@ func TestQueryDocumentWeightMatchesHeap(t *testing.T) {
 		{name: "comment heavy", query: commentHeavyQuery(), schema: itemSchema},
 		{name: "typename sequence", query: typenameFieldsQuery(), schema: itemSchema},
 		{name: "block string", query: blockStringValueQuery(), schema: itemSchema},
+		{name: "block string trimmed lines", query: blockStringTrimmedQuery(2000), schema: itemSchema},
+		{name: "block string trimmed long", query: blockStringTrimmedQuery(65000), schema: itemSchema},
+		{name: "operation description block string", query: operationDescriptionBlockStringQuery(2000), schema: itemSchema},
+		{name: "fragment description block string", query: fragmentDescriptionBlockStringQuery(2000), schema: itemSchema},
+		{name: "variable description block string", query: variableDescriptionBlockStringQuery(2000), schema: itemSchema},
+		{name: "operation description string", query: operationDescriptionStringQuery(), schema: itemSchema},
+		{name: "fragment description string", query: fragmentDescriptionStringQuery(), schema: itemSchema},
+		{name: "variable description string", query: variableDescriptionStringQuery(), schema: itemSchema},
+		{name: "no description", query: noDescriptionQuery(), schema: itemSchema},
 		{name: "comments everywhere", query: commentsEverywhereQuery(), schema: shapeSchema},
 		{name: "long string value", query: longStringValueQuery(), schema: shapeSchema},
 		{name: "directive heavy", query: directiveHeavyQuery(), schema: shapeSchema},
@@ -1004,5 +1046,80 @@ func TestQueryCacheEvictionDuringExecution(t *testing.T) {
 	}
 	if entries == 0 || entries >= 25 {
 		t.Fatalf("cache entries=%d, want 0 < entries < 25", entries)
+	}
+}
+
+func costTestSchema(t testing.TB) *ast.Schema {
+	t.Helper()
+	schema, err := gqlparser.LoadSchema(&ast.Source{Name: "cost.graphql", Input: `type Query { field(v: Int): Int }`})
+	if err != nil {
+		t.Fatalf("LoadSchema: %v", err)
+	}
+	return schema
+}
+
+func manyDescriptionsQuery(variables int) string {
+	var b strings.Builder
+	b.WriteString("query Cost(\n")
+	for i := 0; i < variables; i++ {
+		fmt.Fprintf(&b, "\"d\" $v%d: Int = 0\n", i)
+	}
+	b.WriteString(") {\n")
+	for i := 0; i < variables; i++ {
+		fmt.Fprintf(&b, "f%d: field(v: $v%d)\n", i, i)
+	}
+	b.WriteString("}\n")
+	return b.String()
+}
+
+func TestQueryDocumentWeightManyDescriptions(t *testing.T) {
+	const variables = 20000
+	query := manyDescriptionsQuery(variables)
+	doc, errs := gqlparser.LoadQuery(costTestSchema(t), query)
+	if len(errs) > 0 {
+		t.Fatalf("LoadQuery: %v", errs)
+	}
+	start := time.Now()
+	weight := queryDocumentWeight(query, doc)
+	elapsed := time.Since(start)
+	t.Logf("query=%dB variables=%d weight=%d elapsed=%s", len(query), variables, weight, elapsed)
+	if elapsed > 2*time.Second {
+		t.Fatalf("queryDocumentWeight took %s for %d variables, want <= 2s", elapsed, variables)
+	}
+	if weight <= len(query) {
+		t.Fatalf("weight=%d, want > len(query)=%d", weight, len(query))
+	}
+}
+
+func TestQueryDocumentWeightDescriptionFlagNarrow(t *testing.T) {
+	h := newQueryCacheTestHandler(t)
+	schema := h.c.schema
+
+	noDesc := noDescriptionQuery()
+	noDescDoc, errs := gqlparser.LoadQuery(schema, noDesc)
+	if len(errs) > 0 {
+		t.Fatalf("LoadQuery no-description: %v", errs)
+	}
+	noDescBase := queryDocumentWeight(noDesc, noDescDoc)
+	const extra = 100
+	noDescLonger := noDesc + strings.Repeat(" ", extra)
+	noDescGot := queryDocumentWeight(noDescLonger, noDescDoc)
+	if diff := noDescGot - noDescBase; diff != extra {
+		t.Fatalf("no-description weight change = %d for %d extra query bytes, want %d (description flag must stay off)", diff, extra, extra)
+	}
+
+	withDesc := `"operation description" query ManyDescriptions("variable description" $id: ID! = "a") {
+		item(id: $id) { ...F }
+	}
+	"fragment description" fragment F on Item { id }`
+	withDescDoc, errs := gqlparser.LoadQuery(schema, withDesc)
+	if len(errs) > 0 {
+		t.Fatalf("LoadQuery with descriptions: %v", errs)
+	}
+	withDescBase := queryDocumentWeight(withDesc, withDescDoc)
+	withDescLonger := withDesc + strings.Repeat(" ", extra)
+	withDescGot := queryDocumentWeight(withDescLonger, withDescDoc)
+	if diff := withDescGot - withDescBase; diff != 2*extra {
+		t.Fatalf("description weight change = %d for %d extra query bytes, want %d (one extra query-length copy per document)", diff, extra, 2*extra)
 	}
 }
