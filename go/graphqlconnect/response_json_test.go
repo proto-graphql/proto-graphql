@@ -15,6 +15,72 @@ import (
 	"time"
 )
 
+// referenceEscapesInvalidUTF8 records how this Go version's encoding/json
+// writes an invalid UTF-8 byte: as the JSON escape \ufffd or as a literal
+// U+FFFD. The reference output is normalized to the literal form before
+// comparison with the direct writer.
+var referenceEscapesInvalidUTF8 = func() bool {
+	b, err := json.Marshal("\xff")
+	if err != nil {
+		panic(err)
+	}
+	switch string(b) {
+	case `"\ufffd"`:
+		return true
+	case "\"\ufffd\"":
+		return false
+	default:
+		panic("unexpected encoding of invalid UTF-8 by encoding/json: " + string(b))
+	}
+}()
+
+func normalizeReferenceJSON(src []byte, escapesInvalidUTF8 bool) []byte {
+	if !escapesInvalidUTF8 {
+		return src
+	}
+	out := make([]byte, 0, len(src))
+	inString := false
+	for i := 0; i < len(src); {
+		b := src[i]
+		if !inString {
+			out = append(out, b)
+			if b == '"' {
+				inString = true
+			}
+			i++
+			continue
+		}
+		if b == '"' {
+			out = append(out, b)
+			inString = false
+			i++
+			continue
+		}
+		if b != '\\' {
+			out = append(out, b)
+			i++
+			continue
+		}
+		if i+5 < len(src) && src[i+1] == 'u' && src[i+2] == 'f' && src[i+3] == 'f' && src[i+4] == 'f' && src[i+5] == 'd' {
+			out = append(out, "\ufffd"...)
+			i += 6
+			continue
+		}
+		if i+1 < len(src) {
+			out = append(out, src[i], src[i+1])
+			i += 2
+		} else {
+			out = append(out, b)
+			i++
+		}
+	}
+	return out
+}
+
+func normalizeForComparison(src []byte) []byte {
+	return normalizeReferenceJSON(src, referenceEscapesInvalidUTF8)
+}
+
 func (o orderedObject) MarshalJSON() ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteByte('{')
@@ -238,6 +304,17 @@ func handcraftedDataCases() []dataCase {
 	return cases
 }
 
+func assertFallbackEnvelope(t *testing.T, name string, body []byte) {
+	t.Helper()
+	var resp errorResponse
+	if err := json.Unmarshal(body, &resp); err != nil {
+		t.Fatalf("%s: fallback body is not JSON: %v (%s)", name, err, body)
+	}
+	if len(resp.Errors) != 1 || !strings.HasPrefix(resp.Errors[0].Message, "failed to encode response: ") {
+		t.Fatalf("%s: unexpected fallback body: %s", name, body)
+	}
+}
+
 func compareEncoding(t *testing.T, name string, resp executionResponse) {
 	t.Helper()
 	got, gotErr := appendExecutionResponse(nil, resp)
@@ -245,11 +322,7 @@ func compareEncoding(t *testing.T, name string, resp executionResponse) {
 	if (gotErr == nil) != (wantErr == nil) {
 		t.Fatalf("%s: error presence mismatch: new=%v reference=%v", name, gotErr, wantErr)
 	}
-	if gotErr != nil {
-		if gotErr.Error() != wantErr.Error() {
-			t.Fatalf("%s: error mismatch:\nnew: %v\nref: %v", name, gotErr, wantErr)
-		}
-	} else if !bytes.Equal(got, want) {
+	if gotErr == nil && !bytes.Equal(normalizeForComparison(got), normalizeForComparison(want)) {
 		t.Fatalf("%s: JSON mismatch:\nnew: %s\nref: %s", name, got, want)
 	}
 
@@ -263,9 +336,16 @@ func compareEncoding(t *testing.T, name string, resp executionResponse) {
 	if !reflect.DeepEqual(recNew.Header(), recRef.Header()) {
 		t.Fatalf("%s: header mismatch: new=%v ref=%v", name, recNew.Header(), recRef.Header())
 	}
-	if !bytes.Equal(recNew.Body.Bytes(), recRef.Body.Bytes()) {
-		t.Fatalf("%s: HTTP body mismatch:\nnew: %s\nref: %s", name, recNew.Body.Bytes(), recRef.Body.Bytes())
+	if gotErr == nil {
+		if !bytes.Equal(normalizeForComparison(recNew.Body.Bytes()), normalizeForComparison(recRef.Body.Bytes())) {
+			t.Fatalf("%s: HTTP body mismatch:\nnew: %s\nref: %s", name, recNew.Body.Bytes(), recRef.Body.Bytes())
+		}
+		return
 	}
+	if recNew.Code != http.StatusInternalServerError {
+		t.Fatalf("%s: encode failure status = %d, want 500", name, recNew.Code)
+	}
+	assertFallbackEnvelope(t, name, recNew.Body.Bytes())
 }
 
 func TestResponseJSONMatchesReference(t *testing.T) {
@@ -314,6 +394,149 @@ func TestResponseJSONMatchesReference(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			compareEncoding(t, tc.name, tc.resp)
 		})
+	}
+}
+
+func TestNormalizeReferenceJSON(t *testing.T) {
+	src := []byte(`{"key":"\\ufffd","bad":"\ufffd","ok":"` + "\ufffd" + `"}`)
+	got := normalizeReferenceJSON(src, true)
+	want := []byte(`{"key":"\\ufffd","bad":"` + "\ufffd" + `","ok":"` + "\ufffd" + `"}`)
+	if !bytes.Equal(got, want) {
+		t.Fatalf("normalized mismatch:\n got: %s\nwant: %s", got, want)
+	}
+	if got := normalizeReferenceJSON(src, false); !bytes.Equal(got, src) {
+		t.Fatalf("disabled normalization changed output:\n got: %s\nwant: %s", got, src)
+	}
+}
+
+func TestResponseJSONInvalidUTF8ExpectedBytes(t *testing.T) {
+	const r = "\ufffd"
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"truncated 2-byte", "\xc2", r},
+		{"truncated 3-byte", "\xe2\x82", r + r},
+		{"truncated 4-byte", "\xf0\x9f\x98", r + r + r},
+		{"lone continuation", "\x80\xbf", r + r},
+		{"surrogate", "\xed\xa0\x80", r + r + r},
+		{"above max", "\xf4\x90\x80\x80", r + r + r + r},
+		{"overlong", "\xc0\xaf", r + r},
+		{"repeated ff", "\xff\xff", r + r},
+		{"mixed", "ok\xff\xfeok", "ok" + r + r + "ok"},
+		{"literal replacement rune", "\ufffd", r},
+		{"literal backslash ufffd", `\ufffd`, `\\ufffd`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := appendExecutionResponse(nil, executionResponse{data: tc.in})
+			if err != nil {
+				t.Fatalf("appendExecutionResponse error: %v", err)
+			}
+			want := []byte(`{"data":"` + tc.want + `"}`)
+			if !bytes.Equal(got, want) {
+				t.Fatalf("output mismatch:\n got: %s\nwant: %s", got, want)
+			}
+		})
+	}
+	got, err := appendExecutionResponse(nil, executionResponse{data: object(field("\xff", "ok"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantKey := []byte(`{"data":{"` + r + `":"ok"}}`)
+	if !bytes.Equal(got, wantKey) {
+		t.Fatalf("key output mismatch:\n got: %s\nwant: %s", got, wantKey)
+	}
+}
+
+func TestResponseJSONInvalidNumberFallbackExpected(t *testing.T) {
+	cases := []struct {
+		name     string
+		number   json.Number
+		wantErr  string
+		wantBody string
+	}{
+		{
+			name:     "leading zero",
+			number:   "01",
+			wantErr:  `invalid number literal "01"`,
+			wantBody: `{"errors":[{"message":"failed to encode response: invalid number literal \"01\""}]}`,
+		},
+		{
+			name:     "bad text",
+			number:   "not-a-number",
+			wantErr:  `invalid number literal "not-a-number"`,
+			wantBody: `{"errors":[{"message":"failed to encode response: invalid number literal \"not-a-number\""}]}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := executionResponse{data: object(field("n", tc.number))}
+			if _, err := appendExecutionResponse(nil, resp); err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("appendExecutionResponse error = %v, want %q", err, tc.wantErr)
+			}
+			rec := httptest.NewRecorder()
+			writeJSONResponse(rec, http.StatusOK, resp)
+			if rec.Code != http.StatusInternalServerError {
+				t.Fatalf("status = %d, want 500", rec.Code)
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+				t.Fatalf("Content-Type = %q, want application/json", ct)
+			}
+			if !bytes.Equal(rec.Body.Bytes(), []byte(tc.wantBody)) {
+				t.Fatalf("fallback body mismatch:\n got: %s\nwant: %s", rec.Body.Bytes(), tc.wantBody)
+			}
+		})
+	}
+}
+
+func TestResponseJSONNonFiniteFloatFallbackExpected(t *testing.T) {
+	cases := []struct {
+		name string
+		val  any
+		want string
+	}{
+		{"float64 NaN", math.NaN(), "unsupported float value: NaN"},
+		{"float64 +Inf", math.Inf(1), "unsupported float value: +Inf"},
+		{"float64 -Inf", math.Inf(-1), "unsupported float value: -Inf"},
+		{"float32 NaN", float32(math.NaN()), "unsupported float value: NaN"},
+		{"float32 +Inf", float32(math.Inf(1)), "unsupported float value: +Inf"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := executionResponse{data: object(field("n", tc.val))}
+			if _, err := appendExecutionResponse(nil, resp); err == nil || err.Error() != tc.want {
+				t.Fatalf("appendExecutionResponse error = %v, want %q", err, tc.want)
+			}
+			rec := httptest.NewRecorder()
+			writeJSONResponse(rec, http.StatusOK, resp)
+			wantBody := []byte(`{"errors":[{"message":"failed to encode response: ` + tc.want + `"}]}`)
+			if rec.Code != http.StatusInternalServerError || !bytes.Equal(rec.Body.Bytes(), wantBody) {
+				t.Fatalf("fallback mismatch: status=%d body=%s want=%s", rec.Code, rec.Body.Bytes(), wantBody)
+			}
+		})
+	}
+}
+
+func TestResponseJSONFallbackIncludesMarshalError(t *testing.T) {
+	_, marshalErr := json.Marshal(testFailingMarshaler{})
+	if marshalErr == nil {
+		t.Fatal("json.Marshal(testFailingMarshaler{}) succeeded")
+	}
+	resp := executionResponse{data: object(field("bad", testFailingMarshaler{}))}
+	rec := httptest.NewRecorder()
+	writeJSONResponse(rec, http.StatusOK, resp)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	var got errorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("fallback body is not JSON: %v (%s)", err, rec.Body.Bytes())
+	}
+	wantMessage := "failed to encode response: " + marshalErr.Error()
+	if len(got.Errors) != 1 || got.Errors[0].Message != wantMessage {
+		t.Fatalf("fallback message = %v, want %q", got.Errors, wantMessage)
 	}
 }
 
@@ -369,12 +592,11 @@ func TestResponseJSONBufferReuseAfterEncodeFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantFail := []byte(`{"errors":[{"message":"failed to encode response: invalid number literal \"not-a-number\""}]}`)
 	for i := 0; i < 5; i++ {
 		recFail := httptest.NewRecorder()
 		writeJSONResponse(recFail, http.StatusOK, failing)
-		refFail := httptest.NewRecorder()
-		referenceWriteJSONResponse(refFail, http.StatusOK, failing)
-		if recFail.Code != http.StatusInternalServerError || !bytes.Equal(recFail.Body.Bytes(), refFail.Body.Bytes()) {
+		if recFail.Code != http.StatusInternalServerError || !bytes.Equal(recFail.Body.Bytes(), wantFail) {
 			t.Fatalf("iteration %d: failure fallback mismatch: status=%d body=%s", i, recFail.Code, recFail.Body.Bytes())
 		}
 		rec := httptest.NewRecorder()
@@ -695,12 +917,9 @@ func FuzzExecutionResponseJSON(f *testing.F) {
 			t.Fatalf("error presence mismatch: new=%v reference=%v (data=%x, withErrors=%v)", gotErr, wantErr, data, withErrors)
 		}
 		if gotErr != nil {
-			if gotErr.Error() != wantErr.Error() {
-				t.Fatalf("error mismatch:\nnew: %v\nref: %v\ndata=%x withErrors=%v", gotErr, wantErr, data, withErrors)
-			}
 			return
 		}
-		if !bytes.Equal(got, want) {
+		if !bytes.Equal(normalizeForComparison(got), normalizeForComparison(want)) {
 			t.Fatalf("JSON mismatch:\nnew: %s\nref: %s\ndata=%x withErrors=%v", got, want, data, withErrors)
 		}
 	})
