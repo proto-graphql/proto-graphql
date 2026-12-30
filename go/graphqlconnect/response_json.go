@@ -2,8 +2,8 @@ package graphqlconnect
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
-	"reflect"
 	"slices"
 	"strconv"
 	"sync"
@@ -11,6 +11,9 @@ import (
 )
 
 const maxPooledResponseJSONBuffer = 64 << 10
+
+// invalidUTF8Replacement is written unescaped for each invalid UTF-8 byte.
+const invalidUTF8Replacement = "\ufffd"
 
 var responseJSONBufferPool = sync.Pool{
 	New: func() any {
@@ -36,12 +39,12 @@ func appendExecutionResponse(dst []byte, r executionResponse) ([]byte, error) {
 	var err error
 	dst, err = appendJSONValue(dst, r.data)
 	if err != nil {
-		return dst, &json.MarshalerError{Type: executionResponseMarshalerType, Err: err}
+		return dst, err
 	}
 	if len(r.errors) > 0 {
 		errs, err := json.Marshal(r.errors)
 		if err != nil {
-			return dst, &json.MarshalerError{Type: executionResponseMarshalerType, Err: err}
+			return dst, err
 		}
 		dst = append(dst, `,"errors":`...)
 		dst = append(dst, errs...)
@@ -109,7 +112,7 @@ func appendJSONOrderedObject(dst []byte, o orderedObject) ([]byte, error) {
 		var err error
 		dst, err = appendJSONValue(dst, f.value)
 		if err != nil {
-			return dst, &json.MarshalerError{Type: orderedObjectMarshalerType, Err: err}
+			return dst, err
 		}
 	}
 	return append(dst, '}'), nil
@@ -141,15 +144,15 @@ func appendJSONMap(dst []byte, m map[string]any) ([]byte, error) {
 }
 
 func appendJSONNumber(dst []byte, n json.Number) ([]byte, error) {
-	s := string(n)
+	raw := string(n)
+	s := raw
 	if s == "" {
 		s = "0"
 	}
 	if isValidJSONNumber(s) {
 		return append(dst, s...), nil
 	}
-	_, err := json.Marshal(n)
-	return dst, err
+	return dst, fmt.Errorf("invalid number literal %q", raw)
 }
 
 func isValidJSONNumber(s string) bool {
@@ -196,14 +199,7 @@ func isValidJSONNumber(s string) bool {
 
 func appendJSONFloat(dst []byte, f float64, bits int) ([]byte, error) {
 	if math.IsInf(f, 0) || math.IsNaN(f) {
-		val := any(f)
-		if bits == 32 {
-			val = float32(f)
-		}
-		return dst, &json.UnsupportedValueError{
-			Value: reflect.ValueOf(val),
-			Str:   strconv.FormatFloat(f, 'g', -1, bits),
-		}
+		return dst, fmt.Errorf("unsupported float value: %s", strconv.FormatFloat(f, 'g', -1, bits))
 	}
 	abs := math.Abs(f)
 	fmtByte := byte('f')
