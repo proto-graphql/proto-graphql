@@ -27,6 +27,7 @@ type NodeA {
 type NodeB {
   a: NodeA
   name: String!
+  probeB: ProbeResponse!
 }
 
 type ProbeResponse {

@@ -156,6 +156,18 @@ var CycleServiceSubgraph = graphqlconnect.NewSubgraph(`{
               "number": 2
             }
           }
+        },
+        {
+          "name": "probeB",
+          "type": {
+            "name": "ProbeResponse",
+            "kind": "object"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/cycle.v1.CycleService/ProbeB"
+            }
+          }
         }
       ]
     },

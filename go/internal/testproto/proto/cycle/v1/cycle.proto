@@ -59,4 +59,10 @@ service CycleService {
       resolvers: [{ parent: "NodeA" field: "probe" }]
     };
   }
+
+  rpc ProbeB(ProbeRequest) returns (ProbeResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "NodeB" field: "probeB" }]
+    };
+  }
 }
