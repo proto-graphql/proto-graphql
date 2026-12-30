@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"sync"
@@ -42,15 +43,66 @@ func appendExecutionResponse(dst []byte, r executionResponse) ([]byte, error) {
 		return dst, err
 	}
 	if len(r.errors) > 0 {
-		errs, err := json.Marshal(r.errors)
+		dst = append(dst, `,"errors":`...)
+		dst, err = appendJSONErrors(dst, r.errors)
 		if err != nil {
 			return dst, err
 		}
-		dst = append(dst, `,"errors":`...)
-		dst = append(dst, errs...)
 	}
 	dst = append(dst, '}')
 	return dst, nil
+}
+
+func appendErrorResponse(dst []byte, r errorResponse) ([]byte, error) {
+	dst = append(dst, `{"errors":`...)
+	var err error
+	dst, err = appendJSONErrors(dst, r.Errors)
+	if err != nil {
+		return dst, err
+	}
+	return append(dst, '}'), nil
+}
+
+func appendJSONErrors(dst []byte, errs []*graphQLError) ([]byte, error) {
+	if errs == nil {
+		return append(dst, "null"...), nil
+	}
+	dst = append(dst, '[')
+	for i, e := range errs {
+		if i > 0 {
+			dst = append(dst, ',')
+		}
+		var err error
+		dst, err = appendJSONGraphQLError(dst, e)
+		if err != nil {
+			return dst, err
+		}
+	}
+	return append(dst, ']'), nil
+}
+
+func appendJSONGraphQLError(dst []byte, e *graphQLError) ([]byte, error) {
+	if e == nil {
+		return append(dst, "null"...), nil
+	}
+	dst = append(dst, `{"message":`...)
+	dst = appendJSONString(dst, e.Message)
+	var err error
+	if len(e.Path) > 0 {
+		dst = append(dst, `,"path":`...)
+		dst, err = appendJSONValue(dst, e.Path)
+		if err != nil {
+			return dst, err
+		}
+	}
+	if len(e.Extensions) > 0 {
+		dst = append(dst, `,"extensions":`...)
+		dst, err = appendJSONValue(dst, e.Extensions)
+		if err != nil {
+			return dst, err
+		}
+	}
+	return append(dst, '}'), nil
 }
 
 func appendJSONValue(dst []byte, v any) ([]byte, error) {
@@ -84,6 +136,8 @@ func appendJSONValue(dst []byte, v any) ([]byte, error) {
 		return append(dst, "false"...), nil
 	case json.Number:
 		return appendJSONNumber(dst, v)
+	case int:
+		return strconv.AppendInt(dst, int64(v), 10), nil
 	case int64:
 		return strconv.AppendInt(dst, v, 10), nil
 	case float32:
@@ -93,12 +147,61 @@ func appendJSONValue(dst []byte, v any) ([]byte, error) {
 	case map[string]any:
 		return appendJSONMap(dst, v)
 	default:
+		t := reflect.TypeOf(v)
+		if containsOrderedJSONType(t) {
+			return dst, fmt.Errorf("cannot encode value of type %s", t)
+		}
 		b, err := json.Marshal(v)
 		if err != nil {
 			return dst, err
 		}
 		return append(dst, b...), nil
 	}
+}
+
+var (
+	orderedObjectType = reflect.TypeOf(orderedObject{})
+	orderedFieldType  = reflect.TypeOf(orderedField{})
+	orderedTypeCache  sync.Map // reflect.Type -> bool
+)
+
+func containsOrderedJSONType(t reflect.Type) bool {
+	if t == nil {
+		return false
+	}
+	if cached, ok := orderedTypeCache.Load(t); ok {
+		return cached.(bool)
+	}
+	result := typeContainsOrderedJSONType(t, map[reflect.Type]bool{})
+	orderedTypeCache.Store(t, result)
+	return result
+}
+
+func typeContainsOrderedJSONType(t reflect.Type, visiting map[reflect.Type]bool) bool {
+	if t == nil {
+		return false
+	}
+	if t == orderedObjectType || t == orderedFieldType {
+		return true
+	}
+	if visiting[t] {
+		return false
+	}
+	visiting[t] = true
+	defer delete(visiting, t)
+	switch t.Kind() {
+	case reflect.Pointer, reflect.Slice, reflect.Array:
+		return typeContainsOrderedJSONType(t.Elem(), visiting)
+	case reflect.Map:
+		return typeContainsOrderedJSONType(t.Key(), visiting) || typeContainsOrderedJSONType(t.Elem(), visiting)
+	case reflect.Struct:
+		for i := 0; i < t.NumField(); i++ {
+			if typeContainsOrderedJSONType(t.Field(i).Type, visiting) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func appendJSONOrderedObject(dst []byte, o orderedObject) ([]byte, error) {
