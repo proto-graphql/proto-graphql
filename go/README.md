@@ -1127,8 +1127,9 @@ when any check fails. Checks include:
 
 - `server` or `sg` is nil; the generated definition cannot be decoded or has an
   unsupported version; IR contains malformed entries.
-- A procedure referenced by a field or batch field is not registered on the
-  connect server, its `Spec.Schema` is not a
+- A procedure referenced by a field, batch field, or entity lookup (including
+  an `internal` lookup) is not registered on the connect server, its
+  `Spec.Schema` is not a
   `protoreflect.MethodDescriptor`, it is not unary, or its descriptors do not
   match the generated definition (messages, enums, unions, input types, field
   numbers, list shapes, kinds, oneofs, OneOf Input Object membership and
