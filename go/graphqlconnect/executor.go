@@ -249,21 +249,22 @@ type slotShallow struct {
 func (ex *executor) executeRootField(parent objectValue, cf *collectedField, path []any) (any, bool, []*graphQLError) {
 	astField := cf.field
 	name := astField.Name
+	p := ex.c.plan
 	if name == "__typename" {
-		tr := ex.fieldTypeRef(astField)
-		c := ex.completeSingle(literalValue{v: parent.typeName}, tr, false, cf.selection, path)
+		tr := p.typenameTypeRef
+		c := ex.completeSingle(literalValue{v: parent.typeName}, tr, p.typenameTypePlan, false, cf.selection, path)
 		return c.value, c.fatal, c.errors
 	}
 	if name == "__schema" || name == "__type" {
 		return nil, false, []*graphQLError{errAt(path, prefixPath(path, "introspection is not supported"), nil)}
 	}
 	if parent.typeName == "Query" && name == "_service" {
-		tr := ex.fieldTypeRef(astField)
-		c := ex.completeSingle(objectValue{typeName: "_Service"}, tr, false, cf.selection, path)
+		tr := p.serviceTypeRef
+		c := ex.completeSingle(objectValue{typeName: "_Service"}, tr, p.serviceTypePlan, false, cf.selection, path)
 		return c.value, c.fatal, c.errors
 	}
 	if parent.typeName == "Query" && name == "_entities" && ex.c.hasEntities {
-		tr := ex.fieldTypeRef(astField)
+		tr := p.entitiesTypeRef
 		raw, repErrs, ferr := ex.resolveEntities(astField, path)
 		if ferr != nil {
 			errs := append(repErrs, errorsAt(path, ferr)...)
@@ -272,16 +273,16 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 			}
 			return nil, true, errs
 		}
-		c := ex.completeSingle(raw, tr, true, cf.selection, path)
+		c := ex.completeSingle(raw, tr, p.entitiesTypePlan, true, cf.selection, path)
 		return c.value, c.fatal, mergeEntityErrors(repErrs, c.errors)
 	}
 	if parent.typeName == "Query" || parent.typeName == "Mutation" {
-		fields := ex.c.query
+		fields := p.query
 		if parent.typeName == "Mutation" {
-			fields = ex.c.mutation
+			fields = p.mutation
 		}
-		irField := fields[name]
-		if irField == nil {
+		rfp := fields[name]
+		if rfp == nil {
 			tr := ex.fieldTypeRef(astField)
 			errs := []*graphQLError{errAt(path, prefixPath(path, fmt.Sprintf("unknown root field %q", name)), nil)}
 			if tr.Nullable {
@@ -289,8 +290,8 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 			}
 			return nil, true, errs
 		}
-		tr := irField.Type
-		if irField.Lookup && irField.Source.RPC != nil && irField.Source.RPC.Batch != nil {
+		tr := rfp.tr
+		if rfp.batchLookup != nil {
 			if ex.rootLookup == nil {
 				errs := []*graphQLError{errAt(path, prefixPath(path, "batch lookup was not prepared"), nil)}
 				if tr.Nullable {
@@ -312,10 +313,10 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 				}
 				return nil, true, errs
 			}
-			c := ex.completeSingle(outcome.raw, tr, false, cf.selection, path)
+			c := ex.completeSingle(outcome.raw, tr, rfp.typePlan, false, cf.selection, path)
 			return c.value, c.fatal, c.errors
 		}
-		raw, ferr := ex.resolveRootField(irField, astField, path)
+		raw, ferr := ex.resolveRootField(rfp.field, astField, path)
 		if ferr != nil {
 			errs := errorsAt(path, ferr)
 			if tr.Nullable {
@@ -323,7 +324,7 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 			}
 			return nil, true, errs
 		}
-		c := ex.completeSingle(raw, tr, false, cf.selection, path)
+		c := ex.completeSingle(raw, tr, rfp.typePlan, false, cf.selection, path)
 		return c.value, c.fatal, c.errors
 	}
 	errs := []*graphQLError{errAt(path, prefixPath(path, fmt.Sprintf("unknown object type %q", parent.typeName)), nil)}
@@ -363,12 +364,12 @@ func mergeEntityErrors(repErrs, selErrs []*graphQLError) []*graphQLError {
 	return out
 }
 
-func (ex *executor) completeSingle(raw any, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet, path []any) completion {
-	return ex.completeFieldSlots([]valueSlot{{raw: raw, path: path}}, tr, elemNullable, sel)[0]
+func (ex *executor) completeSingle(raw any, tr ir.TypeRef, tp *typePlan, elemNullable bool, sel ast.SelectionSet, path []any) completion {
+	return ex.completeFieldSlots([]valueSlot{{raw: raw, path: path}}, tr, tp, elemNullable, sel)[0]
 }
 
-func (ex *executor) completeFieldSlots(slots []valueSlot, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet) []completion {
-	shallows := ex.shallowCompleteGroup(slots, tr, elemNullable, sel)
+func (ex *executor) completeFieldSlots(slots []valueSlot, tr ir.TypeRef, tp *typePlan, elemNullable bool, sel ast.SelectionSet) []completion {
+	shallows := ex.shallowCompleteGroup(slots, tr, tp, elemNullable, sel)
 	var refs []childRef
 	var childInstances []*selInstance
 	for i := range shallows {
@@ -407,15 +408,15 @@ func (ex *executor) completeFieldSlots(slots []valueSlot, tr ir.TypeRef, elemNul
 	return ex.finalizeShallowGroup(shallows, tr, childResults, refMap)
 }
 
-func (ex *executor) shallowCompleteGroup(slots []valueSlot, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet) []slotShallow {
+func (ex *executor) shallowCompleteGroup(slots []valueSlot, tr ir.TypeRef, tp *typePlan, elemNullable bool, sel ast.SelectionSet) []slotShallow {
 	out := make([]slotShallow, len(slots))
 	for i, s := range slots {
-		out[i] = ex.shallowSlot(s, tr, elemNullable, sel)
+		out[i] = ex.shallowSlot(s, tr, tp, elemNullable, sel)
 	}
 	return out
 }
 
-func (ex *executor) shallowSlot(s valueSlot, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet) slotShallow {
+func (ex *executor) shallowSlot(s valueSlot, tr ir.TypeRef, tp *typePlan, elemNullable bool, sel ast.SelectionSet) slotShallow {
 	res := slotShallow{path: s.path, nullable: tr.Nullable}
 	if s.err != nil {
 		res.done = true
@@ -424,7 +425,7 @@ func (ex *executor) shallowSlot(s valueSlot, tr ir.TypeRef, elemNullable bool, s
 		return res
 	}
 	if tr.List {
-		return ex.shallowList(s, tr, elemNullable, sel)
+		return ex.shallowList(s, tr, tp, elemNullable, sel)
 	}
 	raw := s.raw
 	if raw == nil {
@@ -432,10 +433,17 @@ func (ex *executor) shallowSlot(s valueSlot, tr ir.TypeRef, elemNullable bool, s
 	}
 	switch v := raw.(type) {
 	case protoValue:
-		if tr.Kind != ir.KindScalar {
-			return ex.shallowFail(res, fmt.Errorf("got a scalar value for %s", tr.Kind))
+		kind := tr.Kind
+		if tp != nil {
+			kind = tp.kind
 		}
-		out, err := ex.c.encodeScalar(tr, v)
+		if kind != ir.KindScalar {
+			return ex.shallowFail(res, fmt.Errorf("got a scalar value for %s", kind))
+		}
+		if tp == nil || tp.scalar == nil {
+			return ex.shallowFail(res, fmt.Errorf("no codec is registered for scalar %q", tr.Name))
+		}
+		out, err := tp.scalar.encode(v)
 		if err != nil {
 			return ex.shallowFail(res, err)
 		}
@@ -446,7 +454,7 @@ func (ex *executor) shallowSlot(s valueSlot, tr ir.TypeRef, elemNullable bool, s
 		res.value = out
 		return res
 	case enumRaw:
-		return ex.shallowEnum(res, tr, v)
+		return ex.shallowEnum(res, tr, tp, v)
 	case literalValue:
 		if v.v == nil {
 			return ex.shallowNull(res)
@@ -455,8 +463,12 @@ func (ex *executor) shallowSlot(s valueSlot, tr ir.TypeRef, elemNullable bool, s
 		res.value = v.v
 		return res
 	case objectValue:
-		if tr.Kind != ir.KindObject && tr.Kind != ir.KindUnion {
-			return ex.shallowFail(res, fmt.Errorf("got an object value for %s", tr.Kind))
+		kind := tr.Kind
+		if tp != nil {
+			kind = tp.kind
+		}
+		if kind != ir.KindObject && kind != ir.KindUnion {
+			return ex.shallowFail(res, fmt.Errorf("got an object value for %s", kind))
 		}
 		obj := v
 		res.single = &obj
@@ -466,7 +478,7 @@ func (ex *executor) shallowSlot(s valueSlot, tr ir.TypeRef, elemNullable bool, s
 	}
 }
 
-func (ex *executor) shallowList(s valueSlot, tr ir.TypeRef, elemNullable bool, sel ast.SelectionSet) slotShallow {
+func (ex *executor) shallowList(s valueSlot, tr ir.TypeRef, tp *typePlan, elemNullable bool, sel ast.SelectionSet) slotShallow {
 	res := slotShallow{path: s.path, nullable: tr.Nullable, isList: true, elemNullable: elemNullable}
 	if s.raw == nil {
 		return ex.shallowNull(res)
@@ -487,7 +499,7 @@ func (ex *executor) shallowList(s valueSlot, tr ir.TypeRef, elemNullable bool, s
 			elemSlots[j] = valueSlot{raw: item, path: itemPath}
 		}
 	}
-	elems := ex.shallowCompleteGroup(elemSlots, elemType, false, sel)
+	elems := ex.shallowCompleteGroup(elemSlots, elemType, tp, false, sel)
 	for j := range elems {
 		if elems[j].done && elems[j].fatal {
 			res.done = true
@@ -527,32 +539,33 @@ func (ex *executor) shallowFail(res slotShallow, err error) slotShallow {
 	return res
 }
 
-func (ex *executor) shallowEnum(res slotShallow, tr ir.TypeRef, v enumRaw) slotShallow {
-	if tr.Kind != ir.KindEnum {
-		return ex.shallowFail(res, fmt.Errorf("got an enum value for %s", tr.Kind))
+func (ex *executor) shallowEnum(res slotShallow, tr ir.TypeRef, tp *typePlan, v enumRaw) slotShallow {
+	kind := tr.Kind
+	var e *enumPlan
+	if tp != nil {
+		kind = tp.kind
+		e = tp.enum
 	}
-	e := ex.c.enums[tr.Name]
+	if kind != ir.KindEnum {
+		return ex.shallowFail(res, fmt.Errorf("got an enum value for %s", kind))
+	}
 	if e == nil {
 		return ex.shallowFail(res, fmt.Errorf("enum %q is not defined", tr.Name))
 	}
-	for _, n := range e.Ignored {
-		if n == v.number {
-			return ex.shallowFail(res, fmt.Errorf("enum %s value number %d is ignored", tr.Name, v.number))
-		}
+	if _, ok := e.ignored[v.number]; ok {
+		return ex.shallowFail(res, fmt.Errorf("enum %s value number %d is ignored", tr.Name, v.number))
 	}
-	if e.Unspecified != nil && *e.Unspecified == v.number {
+	if e.hasUnspecified && e.unspecified == v.number {
 		if tr.Nullable {
 			res.done = true
 			return res
 		}
 		return ex.shallowFail(res, fmt.Errorf("enum %s has unspecified value number %d in a non-null position", tr.Name, v.number))
 	}
-	for _, val := range e.Values {
-		if val.Number == v.number {
-			res.done = true
-			res.value = val.Name
-			return res
-		}
+	if name, ok := e.values[v.number]; ok {
+		res.done = true
+		res.value = name
+		return res
 	}
 	return ex.shallowFail(res, fmt.Errorf("enum %s has unknown value number %d", tr.Name, v.number))
 }
@@ -686,9 +699,9 @@ type selResult struct {
 }
 
 type typeFields struct {
-	cfs   []*collectedField
-	index map[string]int
-	err   error
+	obj *objectPlan
+	cfs []*collectedField
+	err error
 }
 
 // executeSelectionBatch resolves a selection set across object instances at
@@ -709,12 +722,7 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 			return ti
 		}
 		cfs, err := ex.collectFields(tn, selection)
-		ti := &typeFields{cfs: cfs, index: map[string]int{}, err: err}
-		if err == nil {
-			for i, cf := range cfs {
-				ti.index[cf.responseKey] = i
-			}
-		}
+		ti := &typeFields{obj: ex.c.plan.objects[tn], cfs: cfs, err: err}
 		infos[tn] = ti
 		return ti
 	}
@@ -733,13 +741,13 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 		outs[i] = make([]any, len(ti.cfs))
 	}
 	type fieldGroup struct {
-		typeName    string
-		responseKey string
-		fieldIndex  int
-		cf          *collectedField
-		members     []int
-		callsRPC    bool
-		skipped     bool
+		typeName   string
+		fp         *fieldPlan
+		fieldIndex int
+		cf         *collectedField
+		members    []int
+		callsRPC   bool
+		skipped    bool
 	}
 	var groups []*fieldGroup
 	groupByKey := map[string]*fieldGroup{}
@@ -753,12 +761,13 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 			key := tn + "\x00" + cf.responseKey
 			g := groupByKey[key]
 			if g == nil {
+				fp := fieldPlanFor(ti.obj, cf.field.Name)
 				g = &fieldGroup{
-					typeName:    tn,
-					responseKey: cf.responseKey,
-					fieldIndex:  fi,
-					cf:          cf,
-					callsRPC:    ex.fieldCallsRPC(tn, cf),
+					typeName:   tn,
+					fp:         fp,
+					fieldIndex: fi,
+					cf:         cf,
+					callsRPC:   fp != nil && fp.callsRPC,
 				}
 				groupByKey[key] = g
 				groups = append(groups, g)
@@ -787,17 +796,17 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 		for i, m := range g.members {
 			parents[i] = instances[m]
 		}
-		tr, fieldResults := ex.resolveFieldGroup(parents, g.typeName, g.cf)
+		tr, tp, fieldResults := ex.resolveFieldGroup(parents, g.typeName, g.fp, g.cf)
 		slots := make([]valueSlot, len(parents))
 		for i, p := range parents {
 			slots[i] = valueSlot{
 				raw:  fieldResults[i].raw,
-				path: appendPath(p.path, g.responseKey),
+				path: appendPath(p.path, g.cf.responseKey),
 				err:  fieldResults[i].err,
 			}
 		}
 		outcomes[gi].tr = tr
-		outcomes[gi].slots = ex.shallowCompleteGroup(slots, tr, false, g.cf.selection)
+		outcomes[gi].slots = ex.shallowCompleteGroup(slots, tr, tp, false, g.cf.selection)
 	}
 	var shallowTasks []task
 	for gi := range groups {
@@ -937,7 +946,11 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 		gi := gi
 		concurrent := false
 		if childGroupCount > 1 && hasChildInstances(gi) {
-			concurrent = ex.selectionCallsRPC(outcomes[gi].tr, g.cf.selection)
+			var tp *typePlan
+			if g.fp != nil {
+				tp = g.fp.typePlan
+			}
+			concurrent = ex.selectionCallsRPC(tp, g.cf.selection)
 		}
 		childTasks = append(childTasks, task{
 			concurrent: concurrent,
@@ -1092,29 +1105,11 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 	return results
 }
 
-func (ex *executor) fieldCallsRPC(typeName string, cf *collectedField) bool {
-	return ex.fieldNameCallsRPC(typeName, cf.field.Name)
-}
-
-func (ex *executor) fieldNameCallsRPC(typeName, name string) bool {
-	if name == "__typename" {
-		return false
+func fieldPlanFor(obj *objectPlan, name string) *fieldPlan {
+	if name == "__typename" || obj == nil {
+		return nil
 	}
-	obj := ex.c.objects[typeName]
-	if obj == nil {
-		return false
-	}
-	f := objectFieldIR(obj, name)
-	if f == nil {
-		return false
-	}
-	if f.Source.RPC != nil {
-		return true
-	}
-	if f.Source.Reference != nil {
-		return ex.referenceCallsRPC(f.Type.Name)
-	}
-	return false
+	return obj.fields[name]
 }
 
 func (ex *executor) rootFieldCallsRPC(cf *collectedField) bool {
@@ -1126,12 +1121,12 @@ func (ex *executor) rootFieldCallsRPC(cf *collectedField) bool {
 	if name == "_entities" && ex.c.hasEntities {
 		return ex.entitiesCallsRPC(cf.field, cf.selection)
 	}
-	f := ex.c.query[name]
-	if f == nil || f.Source.RPC == nil {
+	rfp := ex.c.plan.query[name]
+	if rfp == nil || rfp.rpc == nil {
 		return false
 	}
-	if f.Lookup && f.Source.RPC.Batch != nil {
-		return ex.selectionCallsRPC(f.Type, cf.selection)
+	if rfp.batchLookup != nil {
+		return ex.selectionCallsRPC(rfp.typePlan, cf.selection)
 	}
 	return true
 }
@@ -1170,11 +1165,11 @@ func (ex *executor) entitiesValueCallsRPC(val any, selection ast.SelectionSet) b
 }
 
 func (ex *executor) entityTypeCallsRPC(typeName string, selection ast.SelectionSet) bool {
-	obj := ex.c.entityByName[typeName]
-	if obj == nil {
+	ep := ex.c.plan.entities[typeName]
+	if ep == nil {
 		return false
 	}
-	return obj.EntityResolver != nil || ex.objectSelectionCallsRPC(typeName, selection)
+	return ep.resolver != nil || ex.objectSelectionCallsRPC(ep.object, typeName, selection)
 }
 
 type rpcSelectionKey struct {
@@ -1206,20 +1201,20 @@ func (ex *executor) lookupFragment(name string) *ast.FragmentDefinition {
 	return frag
 }
 
-func (ex *executor) selectionCallsRPC(tr ir.TypeRef, selection ast.SelectionSet) bool {
-	if len(selection) == 0 {
+func (ex *executor) selectionCallsRPC(tp *typePlan, selection ast.SelectionSet) bool {
+	if len(selection) == 0 || tp == nil {
 		return false
 	}
-	switch tr.Kind {
+	switch tp.kind {
 	case ir.KindObject:
-		return ex.objectSelectionCallsRPC(tr.Name, selection)
+		return ex.objectSelectionCallsRPC(tp.object, tp.name, selection)
 	case ir.KindUnion:
-		u := ex.c.unions[tr.Name]
+		u := tp.union
 		if u == nil {
 			return false
 		}
-		for _, m := range u.Members {
-			if ex.objectSelectionCallsRPC(m.Type, selection) {
+		for _, member := range u.memberPlans {
+			if member != nil && ex.objectSelectionCallsRPC(member, member.name, selection) {
 				return true
 			}
 		}
@@ -1227,12 +1222,8 @@ func (ex *executor) selectionCallsRPC(tr ir.TypeRef, selection ast.SelectionSet)
 	return false
 }
 
-func (ex *executor) objectSelectionCallsRPC(typeName string, selection ast.SelectionSet) bool {
-	if len(selection) == 0 {
-		return false
-	}
-	obj := ex.c.objects[typeName]
-	if obj == nil {
+func (ex *executor) objectSelectionCallsRPC(obj *objectPlan, typeName string, selection ast.SelectionSet) bool {
+	if len(selection) == 0 || obj == nil {
 		return false
 	}
 	key := rpcSelectionKey{typeName: typeName, first: &selection[0]}
@@ -1253,7 +1244,7 @@ func (ex *executor) objectSelectionCallsRPC(typeName string, selection ast.Selec
 	return result
 }
 
-func (ex *executor) computeObjectSelectionCallsRPC(obj *ir.Object, typeName string, selection ast.SelectionSet) bool {
+func (ex *executor) computeObjectSelectionCallsRPC(obj *objectPlan, typeName string, selection ast.SelectionSet) bool {
 	for _, sel := range selection {
 		switch s := sel.(type) {
 		case *ast.Field:
@@ -1264,17 +1255,14 @@ func (ex *executor) computeObjectSelectionCallsRPC(obj *ir.Object, typeName stri
 			if !include {
 				continue
 			}
-			if ex.fieldNameCallsRPC(typeName, s.Name) {
+			fp := obj.fields[s.Name]
+			if fp != nil && fp.callsRPC {
 				return true
 			}
-			if len(s.SelectionSet) == 0 {
+			if len(s.SelectionSet) == 0 || fp == nil {
 				continue
 			}
-			f := objectFieldIR(obj, s.Name)
-			if f == nil {
-				continue
-			}
-			if ex.selectionCallsRPC(f.Type, s.SelectionSet) {
+			if ex.selectionCallsRPC(fp.typePlan, s.SelectionSet) {
 				return true
 			}
 		case *ast.FragmentSpread:
@@ -1299,7 +1287,7 @@ func (ex *executor) computeObjectSelectionCallsRPC(obj *ir.Object, typeName stri
 			if !ex.typeConditionMatches(frag.TypeCondition, typeName) {
 				continue
 			}
-			if ex.objectSelectionCallsRPC(typeName, frag.SelectionSet) {
+			if ex.objectSelectionCallsRPC(obj, typeName, frag.SelectionSet) {
 				return true
 			}
 		case *ast.InlineFragment:
@@ -1313,7 +1301,7 @@ func (ex *executor) computeObjectSelectionCallsRPC(obj *ir.Object, typeName stri
 			if s.TypeCondition != "" && !ex.typeConditionMatches(s.TypeCondition, typeName) {
 				continue
 			}
-			if ex.objectSelectionCallsRPC(typeName, s.SelectionSet) {
+			if ex.objectSelectionCallsRPC(obj, typeName, s.SelectionSet) {
 				return true
 			}
 		}
@@ -1326,91 +1314,53 @@ type fieldResolution struct {
 	err *fieldError
 }
 
-func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, cf *collectedField) (ir.TypeRef, []fieldResolution) {
+func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, fp *fieldPlan, cf *collectedField) (ir.TypeRef, *typePlan, []fieldResolution) {
 	astField := cf.field
 	name := astField.Name
 	results := make([]fieldResolution, len(parents))
 	if name == "__typename" {
-		tr := ex.fieldTypeRef(astField)
+		tr := ex.c.plan.typenameTypeRef
 		for i, p := range parents {
 			results[i].raw = literalValue{v: p.obj.typeName}
 		}
-		return tr, results
+		return tr, ex.c.plan.typenameTypePlan, results
 	}
-	if typeName == "_Service" {
+	if fp == nil {
 		tr := ex.fieldTypeRef(astField)
-		for i, p := range parents {
-			path := appendPath(p.path, cf.responseKey)
-			if name == "sdl" {
-				results[i].raw = literalValue{v: ex.c.sdl}
-			} else {
-				results[i].err = &fieldError{message: prefixPath(path, fmt.Sprintf("unknown field %q on _Service", name))}
+		if ex.c.plan.objects[typeName] == nil {
+			for i, p := range parents {
+				path := appendPath(p.path, cf.responseKey)
+				results[i].err = &fieldError{message: prefixPath(path, fmt.Sprintf("unknown object type %q", typeName))}
 			}
+			return tr, nil, results
 		}
-		return tr, results
-	}
-	objDef := ex.c.objects[typeName]
-	if objDef == nil {
-		tr := ex.fieldTypeRef(astField)
-		for i, p := range parents {
-			path := appendPath(p.path, cf.responseKey)
-			results[i].err = &fieldError{message: prefixPath(path, fmt.Sprintf("unknown object type %q", typeName))}
-		}
-		return tr, results
-	}
-	var irField *ir.Field
-	for _, f := range objDef.Fields {
-		if f.Name == name {
-			irField = f
-			break
-		}
-	}
-	if irField == nil {
-		tr := ex.fieldTypeRef(astField)
 		for i, p := range parents {
 			path := appendPath(p.path, cf.responseKey)
 			results[i].err = &fieldError{message: prefixPath(path, fmt.Sprintf("unknown field %q on %s", name, typeName))}
 		}
-		return tr, results
+		return tr, nil, results
 	}
-	tr := irField.Type
-	src := irField.Source
-	switch {
-	case src.Reference != nil:
-		return tr, ex.resolveReferenceGroup(parents, objDef, irField, cf)
-	case src.RPC != nil:
-		if src.RPC.Batch != nil {
-			return tr, ex.resolveBatchRPCGroup(parents, objDef, irField, cf)
+	tr := fp.tr
+	switch fp.source {
+	case fieldSourceReference:
+		return tr, fp.typePlan, ex.resolveReferenceGroup(parents, ex.c.objects[typeName], fp.ir, cf)
+	case fieldSourceRPC:
+		if fp.ir.Source.RPC.Batch != nil {
+			return tr, fp.typePlan, ex.resolveBatchRPCGroup(parents, ex.c.objects[typeName], fp.ir, cf)
 		}
-		return tr, ex.resolveSingleRPCGroup(parents, objDef, irField, cf)
+		return tr, fp.typePlan, ex.resolveSingleRPCGroup(parents, ex.c.objects[typeName], fp.ir, cf)
 	default:
 		for i, p := range parents {
 			path := appendPath(p.path, cf.responseKey)
-			raw, err := ex.c.resolveObjectField(p.obj, irField)
+			raw, err := ex.c.resolveObjectField(p.obj, fp)
 			if err != nil {
 				results[i].err = &fieldError{message: prefixPath(path, err.Error())}
 				continue
 			}
 			results[i].raw = raw
 		}
-		return tr, results
+		return tr, fp.typePlan, results
 	}
-}
-
-func (c *compiled) keyTransportField(keyField *ir.Field) (protoreflect.FieldDescriptor, error) {
-	ks := keyField.Source.Key
-	if ks == nil || ks.Message == "" || ks.Number == 0 {
-		return nil, fmt.Errorf("key field %q does not name the proto field carrying the key", keyField.Name)
-	}
-	md := c.messages[ks.Message]
-	if md == nil {
-		return nil, fmt.Errorf("key transport message %q is not reachable from the RPC descriptors on the server", ks.Message)
-	}
-	fd := md.Fields().ByNumber(protoreflect.FieldNumber(ks.Number))
-	if fd == nil {
-		return nil, fmt.Errorf("key transport field number %d is not found on %s", ks.Number, ks.Message)
-	}
-	return fd, nil
 }
 
 func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, path []any) (any, *fieldError) {
@@ -1440,47 +1390,36 @@ func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, pat
 	return ex.readRPCResponse(irField, rpc, resp, path)
 }
 
-func (ex *executor) readRPCResponse(irField *ir.Field, rpc *ir.RPCSource, resp interface{ ProtoReflect() protoreflect.Message }, path []any) (any, *fieldError) {
-	if rpc.ReturnsTrue {
-		return literalValue{v: true}, nil
-	}
-	respMsg := resp.ProtoReflect()
-	if rpc.ResponseField != 0 {
-		fd := respMsg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(rpc.ResponseField))
-		if fd == nil {
-			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("response field number %d is not found on the received response", rpc.ResponseField))}
-		}
-		raw, err := ex.c.readProtoFieldValue(respMsg, fd, irField.Type)
-		if err != nil {
-			return nil, &fieldError{message: prefixPath(path, err.Error())}
-		}
-		return raw, nil
-	}
-	if irField.Type.Kind != ir.KindObject || irField.Type.List {
-		return nil, &fieldError{message: prefixPath(path, "whole response is not a single object")}
-	}
-	return objectValue{msg: respMsg, typeName: irField.Type.Name}, nil
-}
-
-func (c *compiled) resolveObjectField(parent objectValue, field *ir.Field) (any, error) {
-	src := field.Source
-	switch {
-	case src.ProtoField != nil:
+func (c *compiled) resolveObjectField(parent objectValue, fp *fieldPlan) (any, error) {
+	switch fp.source {
+	case fieldSourceProtoField:
 		if parent.msg == nil {
 			return nil, fmt.Errorf("object %s has no proto message", parent.typeName)
 		}
-		fd := parent.msg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(src.ProtoField.Number))
-		if fd == nil {
-			return nil, fmt.Errorf("proto field number %d is not found on %s", src.ProtoField.Number, parent.msg.Descriptor().FullName())
+		if fp.read != nil {
+			return readProtoFieldValuePlan(parent.msg, fp.read)
 		}
-		return c.readProtoFieldValue(parent.msg, fd, field.Type)
-	case src.Oneof != nil:
+		return nil, fmt.Errorf("proto field number %d is not found on %s", fp.protoNumber, parent.msg.Descriptor().FullName())
+	case fieldSourceOneof:
 		if parent.msg == nil {
 			return nil, fmt.Errorf("object %s has no proto message", parent.typeName)
 		}
-		od := parent.msg.Descriptor().Oneofs().ByName(protoreflect.Name(src.Oneof.Name))
+		op := fp.oneof
+		var od protoreflect.OneofDescriptor
+		if op != nil && op.owner != nil && op.owner == parent.msg.Descriptor() {
+			od = op.od
+		}
 		if od == nil {
-			return nil, fmt.Errorf("proto oneof %q is not found on %s", src.Oneof.Name, parent.msg.Descriptor().FullName())
+			srcName := ""
+			if op != nil {
+				srcName = op.name
+			} else if fp.ir != nil && fp.ir.Source.Oneof != nil {
+				srcName = fp.ir.Source.Oneof.Name
+			}
+			od = parent.msg.Descriptor().Oneofs().ByName(protoreflect.Name(srcName))
+			if od == nil {
+				return nil, fmt.Errorf("proto oneof %q is not found on %s", srcName, parent.msg.Descriptor().FullName())
+			}
 		}
 		fd := parent.msg.WhichOneof(od)
 		if fd == nil {
@@ -1489,116 +1428,29 @@ func (c *compiled) resolveObjectField(parent objectValue, field *ir.Field) (any,
 		if fd.Kind() != protoreflect.MessageKind && fd.Kind() != protoreflect.GroupKind {
 			return nil, fmt.Errorf("oneof member field number %d is not a message", fd.Number())
 		}
-		u := c.unions[field.Type.Name]
-		if u == nil {
-			return nil, fmt.Errorf("union %q is not defined", field.Type.Name)
+		if op == nil || op.union == nil {
+			return nil, fmt.Errorf("union %q is not defined", fp.tr.Name)
 		}
-		memberType := ""
-		for _, m := range u.Members {
-			if m.Number == int32(fd.Number()) {
-				memberType = m.Type
-				break
-			}
-		}
+		memberType := op.memberTypes[fd.Number()]
 		if memberType == "" {
-			return nil, fmt.Errorf("union %q has no member for proto field number %d", u.Name, fd.Number())
+			return nil, fmt.Errorf("union %q has no member for proto field number %d", op.union.name, fd.Number())
 		}
 		return objectValue{msg: parent.msg.Get(fd).Message(), typeName: memberType}, nil
-	case src.Key != nil:
+	case fieldSourceKey:
 		if parent.keys == nil {
 			return nil, fmt.Errorf("object %s has no key value", parent.typeName)
 		}
-		v, ok := parent.keys[field.Name]
+		v, ok := parent.keys[fp.name]
 		if !ok {
-			return nil, fmt.Errorf("key field %q is missing on %s", field.Name, parent.typeName)
+			return nil, fmt.Errorf("key field %q is missing on %s", fp.name, parent.typeName)
 		}
 		return literalValue{v: v}, nil
-	case src.Noop != nil:
+	case fieldSourceNoop:
 		return literalValue{v: true}, nil
+	case fieldSourceLiteral:
+		return literalValue{v: fp.literal}, nil
 	default:
 		return nil, fmt.Errorf("field source is not supported")
-	}
-}
-
-type listElementError struct {
-	err error
-}
-
-func (c *compiled) readProtoFieldValue(msg protoreflect.Message, fd protoreflect.FieldDescriptor, tr ir.TypeRef) (any, error) {
-	if fd.IsList() {
-		list := msg.Get(fd).List()
-		items := make([]any, 0, list.Len())
-		elemType := tr
-		elemType.List = false
-		elemType.Nullable = false
-		for i := 0; i < list.Len(); i++ {
-			raw, err := c.readSingleProtoValue(fd, list.Get(i), elemType)
-			if err != nil {
-				raw = listElementError{err: err}
-			}
-			items = append(items, raw)
-		}
-		return items, nil
-	}
-	if tr.List {
-		return nil, fmt.Errorf("GraphQL type is a list, but proto field %s is not repeated", fd.FullName())
-	}
-	if fd.HasPresence() && !msg.Has(fd) {
-		return nil, nil
-	}
-	return c.readSingleProtoValue(fd, msg.Get(fd), tr)
-}
-
-func (c *compiled) readSingleProtoValue(fd protoreflect.FieldDescriptor, v protoreflect.Value, tr ir.TypeRef) (any, error) {
-	switch tr.Kind {
-	case ir.KindScalar:
-		return makeProtoValue(fd, v), nil
-	case ir.KindEnum:
-		if fd.Kind() != protoreflect.EnumKind {
-			return nil, fmt.Errorf("proto field %s is not an enum", fd.FullName())
-		}
-		return enumRaw{number: int32(v.Enum())}, nil
-	case ir.KindObject:
-		if fd.Kind() != protoreflect.MessageKind && fd.Kind() != protoreflect.GroupKind {
-			return nil, fmt.Errorf("proto field %s is not a message", fd.FullName())
-		}
-		return objectValue{msg: v.Message(), typeName: tr.Name}, nil
-	case ir.KindUnion:
-		if fd.Kind() != protoreflect.MessageKind && fd.Kind() != protoreflect.GroupKind {
-			return nil, fmt.Errorf("proto field %s is not a message", fd.FullName())
-		}
-		u := c.unions[tr.Name]
-		if u == nil {
-			return nil, fmt.Errorf("union %q is not defined", tr.Name)
-		}
-		msg := v.Message()
-		if u.Oneof == "" {
-			return nil, fmt.Errorf("union %q has no oneof", u.Name)
-		}
-		od := msg.Descriptor().Oneofs().ByName(protoreflect.Name(u.Oneof))
-		if od == nil {
-			return nil, fmt.Errorf("proto oneof %q is not found on %s", u.Oneof, msg.Descriptor().FullName())
-		}
-		memberFD := msg.WhichOneof(od)
-		if memberFD == nil {
-			return nil, nil
-		}
-		if memberFD.Kind() != protoreflect.MessageKind && memberFD.Kind() != protoreflect.GroupKind {
-			return nil, fmt.Errorf("union %q member field number %d is not a message", u.Name, memberFD.Number())
-		}
-		memberType := ""
-		for _, m := range u.Members {
-			if m.Number == int32(memberFD.Number()) {
-				memberType = m.Type
-				break
-			}
-		}
-		if memberType == "" {
-			return nil, fmt.Errorf("union %q has no member for proto field number %d", u.Name, memberFD.Number())
-		}
-		return objectValue{msg: msg.Get(memberFD).Message(), typeName: memberType}, nil
-	default:
-		return nil, fmt.Errorf("unsupported output type kind %s", tr.Kind)
 	}
 }
 
@@ -1857,4 +1709,120 @@ func typeRefFromASTType(schema *ast.Schema, t *ast.Type) (ir.TypeRef, error) {
 		return ir.TypeRef{}, fmt.Errorf("type %q has unsupported kind %s", name, def.Kind)
 	}
 	return tr, nil
+}
+
+func (ex *executor) readRPCResponse(irField *ir.Field, rpc *ir.RPCSource, resp interface{ ProtoReflect() protoreflect.Message }, path []any) (any, *fieldError) {
+	if rpc.ReturnsTrue {
+		return literalValue{v: true}, nil
+	}
+	respMsg := resp.ProtoReflect()
+	if rpc.ResponseField != 0 {
+		fd := respMsg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(rpc.ResponseField))
+		if fd == nil {
+			return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("response field number %d is not found on the received response", rpc.ResponseField))}
+		}
+		raw, err := ex.c.readProtoFieldValue(respMsg, fd, irField.Type)
+		if err != nil {
+			return nil, &fieldError{message: prefixPath(path, err.Error())}
+		}
+		return raw, nil
+	}
+	if irField.Type.Kind != ir.KindObject || irField.Type.List {
+		return nil, &fieldError{message: prefixPath(path, "whole response is not a single object")}
+	}
+	return objectValue{msg: respMsg, typeName: irField.Type.Name}, nil
+}
+
+func (c *compiled) keyTransportField(keyField *ir.Field) (protoreflect.FieldDescriptor, error) {
+	ks := keyField.Source.Key
+	if ks == nil || ks.Message == "" || ks.Number == 0 {
+		return nil, fmt.Errorf("key field %q does not name the proto field carrying the key", keyField.Name)
+	}
+	md := c.messages[ks.Message]
+	if md == nil {
+		return nil, fmt.Errorf("key transport message %q is not reachable from the RPC descriptors on the server", ks.Message)
+	}
+	fd := md.Fields().ByNumber(protoreflect.FieldNumber(ks.Number))
+	if fd == nil {
+		return nil, fmt.Errorf("key transport field number %d is not found on %s", ks.Number, ks.Message)
+	}
+	return fd, nil
+}
+
+func (c *compiled) readProtoFieldValue(msg protoreflect.Message, fd protoreflect.FieldDescriptor, tr ir.TypeRef) (any, error) {
+	if fd.IsList() {
+		list := msg.Get(fd).List()
+		items := make([]any, 0, list.Len())
+		elemType := tr
+		elemType.List = false
+		elemType.Nullable = false
+		for i := 0; i < list.Len(); i++ {
+			raw, err := c.readSingleProtoValue(fd, list.Get(i), elemType)
+			if err != nil {
+				raw = listElementError{err: err}
+			}
+			items = append(items, raw)
+		}
+		return items, nil
+	}
+	if tr.List {
+		return nil, fmt.Errorf("GraphQL type is a list, but proto field %s is not repeated", fd.FullName())
+	}
+	if fd.HasPresence() && !msg.Has(fd) {
+		return nil, nil
+	}
+	return c.readSingleProtoValue(fd, msg.Get(fd), tr)
+}
+
+func (c *compiled) readSingleProtoValue(fd protoreflect.FieldDescriptor, v protoreflect.Value, tr ir.TypeRef) (any, error) {
+	switch tr.Kind {
+	case ir.KindScalar:
+		return makeProtoValue(fd, v), nil
+	case ir.KindEnum:
+		if fd.Kind() != protoreflect.EnumKind {
+			return nil, fmt.Errorf("proto field %s is not an enum", fd.FullName())
+		}
+		return enumRaw{number: int32(v.Enum())}, nil
+	case ir.KindObject:
+		if fd.Kind() != protoreflect.MessageKind && fd.Kind() != protoreflect.GroupKind {
+			return nil, fmt.Errorf("proto field %s is not a message", fd.FullName())
+		}
+		return objectValue{msg: v.Message(), typeName: tr.Name}, nil
+	case ir.KindUnion:
+		if fd.Kind() != protoreflect.MessageKind && fd.Kind() != protoreflect.GroupKind {
+			return nil, fmt.Errorf("proto field %s is not a message", fd.FullName())
+		}
+		u := c.unions[tr.Name]
+		if u == nil {
+			return nil, fmt.Errorf("union %q is not defined", tr.Name)
+		}
+		msg := v.Message()
+		if u.Oneof == "" {
+			return nil, fmt.Errorf("union %q has no oneof", u.Name)
+		}
+		od := msg.Descriptor().Oneofs().ByName(protoreflect.Name(u.Oneof))
+		if od == nil {
+			return nil, fmt.Errorf("proto oneof %q is not found on %s", u.Oneof, msg.Descriptor().FullName())
+		}
+		memberFD := msg.WhichOneof(od)
+		if memberFD == nil {
+			return nil, nil
+		}
+		if memberFD.Kind() != protoreflect.MessageKind && memberFD.Kind() != protoreflect.GroupKind {
+			return nil, fmt.Errorf("union %q member field number %d is not a message", u.Name, memberFD.Number())
+		}
+		memberType := ""
+		for _, m := range u.Members {
+			if m.Number == int32(memberFD.Number()) {
+				memberType = m.Type
+				break
+			}
+		}
+		if memberType == "" {
+			return nil, fmt.Errorf("union %q has no member for proto field number %d", u.Name, memberFD.Number())
+		}
+		return objectValue{msg: msg.Get(memberFD).Message(), typeName: memberType}, nil
+	default:
+		return nil, fmt.Errorf("unsupported output type kind %s", tr.Kind)
+	}
 }
