@@ -10,8 +10,9 @@ import (
 
 // LocalServiceSubgraph is the GraphQL subgraph of the imports.v1.LocalService service.
 var LocalServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "imports.v1.LocalService",
+  "federation": "apollo2",
   "query": [
     {
       "name": "local",

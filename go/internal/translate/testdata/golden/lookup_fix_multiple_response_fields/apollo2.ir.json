@@ -1,0 +1,74 @@
+{
+  "version": 2,
+  "service": "translate.testdata.lookupmultifix.FixedLookupMultipleResponseFieldsService",
+  "federation": "apollo2",
+  "query": [
+    {
+      "name": "multiLookup",
+      "type": {
+        "name": "Item",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookupmultifix.FixedLookupMultipleResponseFieldsService/Get",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Item",
+      "message": "translate.testdata.lookupmultifix.Item",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "multiLookup",
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.lookupmultifix.FixedLookupMultipleResponseFieldsService/Get",
+        "keyField": 1,
+        "responseField": 1
+      }
+    }
+  ]
+}

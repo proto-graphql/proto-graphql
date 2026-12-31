@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package translate.testdata.lookupdeprecationfixes;
+
+import "graphql/schema.proto";
+
+message Item {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message FixedOptionalDeprecatedRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+service FixedLookupOptionalDeprecatedService {
+  rpc Get(FixedOptionalDeprecatedRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "optionalDeprecatedItem"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+message FixedMessageDeprecatedRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+service FixedLookupMessageDeprecatedService {
+  rpc Get(FixedMessageDeprecatedRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "messageDeprecatedItem"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}

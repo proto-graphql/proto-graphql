@@ -1,0 +1,95 @@
+{
+  "version": 2,
+  "service": "translate.testdata.lookuprules.MatchingKeyService",
+  "federation": "apollo2",
+  "query": [
+    {
+      "name": "matchingHolder",
+      "type": {
+        "name": "MatchingHolder",
+        "kind": "object"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookuprules.MatchingKeyService/GetHolder"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "MatchingHolder",
+      "message": "translate.testdata.lookuprules.MatchingHolder",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "targets",
+          "type": {
+            "name": "MatchingUser",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 2,
+              "key": "id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "MatchingUser",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {
+              "message": "translate.testdata.lookuprules.MatchingOwnerRequest",
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.lookuprules.MatchingKeyService/List",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
+    }
+  ]
+}

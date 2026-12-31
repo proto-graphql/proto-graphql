@@ -1,0 +1,81 @@
+{
+  "version": 2,
+  "service": "translate.testdata.federation.TagService",
+  "federation": "apollo2",
+  "query": [
+    {
+      "name": "tag",
+      "type": {
+        "name": "Tag",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.TagService/BatchGetTags",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Tag",
+      "description": "The entity enters the IR even when no ordinary Query field returns it.",
+      "message": "translate.testdata.federation.Tag",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "tag",
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.federation.TagService/BatchGetTags",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    }
+  ]
+}

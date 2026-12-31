@@ -1,0 +1,1 @@
+translate.testdata.lookuperrors.LookupBatchResponseFieldService.BatchGet: a batch lookup field cannot set response_field; remove response_field

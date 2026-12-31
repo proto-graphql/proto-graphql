@@ -1,0 +1,153 @@
+{
+  "version": 2,
+  "service": "translate.testdata.reservedfields.FieldsService",
+  "federation": "apollo2",
+  "query": [
+    {
+      "name": "item",
+      "type": {
+        "name": "Item",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.reservedfields.FieldsService/GetItem"
+        }
+      }
+    }
+  ],
+  "mutation": [
+    {
+      "name": "_service",
+      "type": {
+        "name": "DoResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "DoRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.reservedfields.FieldsService/DoService",
+          "inputArg": true
+        }
+      }
+    },
+    {
+      "name": "_entities",
+      "type": {
+        "name": "DoResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "DoRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.reservedfields.FieldsService/DoEntities",
+          "inputArg": true
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "DoResponse",
+      "message": "translate.testdata.reservedfields.DoResponse",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Item",
+      "message": "translate.testdata.reservedfields.Item",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "_entities",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "_service",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "DoRequestInput",
+      "message": "translate.testdata.reservedfields.DoRequest",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ]
+}

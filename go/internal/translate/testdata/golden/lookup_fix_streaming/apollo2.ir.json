@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "service": "translate.testdata.lookupfixes.FixedStreamingService",
+  "federation": "apollo2",
+  "query": [
+    {
+      "name": "ping",
+      "type": {
+        "name": "Boolean",
+        "kind": "scalar"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.lookupfixes.FixedStreamingService/Ping",
+          "returnsTrue": true
+        }
+      }
+    }
+  ]
+}

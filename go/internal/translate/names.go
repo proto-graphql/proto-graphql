@@ -2,6 +2,7 @@ package translate
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -10,23 +11,72 @@ import (
 var (
 	graphQLNamePattern = regexp.MustCompile(`^[_A-Za-z][_0-9A-Za-z]*$`)
 
+	// runtimeReservedTypeNames lists the type names the runtime defines
+	// internally for the federation schema, with the category used in collision
+	// errors. They cannot be used for generated types or scalar mappings.
+	runtimeReservedTypeNames = map[string]string{
+		"FieldSelectionSet":    "federation reserved name",
+		"_Any":                 "name used by the runtime",
+		"_Entity":              "name used by the runtime",
+		"_Service":             "name used by the runtime",
+		"federation__FieldSet": "name used by the runtime",
+		"link__Import":         "name used by the runtime",
+		"link__Purpose":        "name used by the runtime",
+	}
+
 	// reservedTypeNames lists GraphQL type names that a generated type cannot
-	// use. The category is included in the error message.
-	reservedTypeNames = map[string]string{
-		"Int":          "built-in scalar",
-		"Float":        "built-in scalar",
-		"String":       "built-in scalar",
-		"Boolean":      "built-in scalar",
-		"ID":           "built-in scalar",
-		"Query":        "root operation type",
-		"Mutation":     "root operation type",
-		"Subscription": "root operation type",
-		"_Any":         "federation reserved name",
-		"_Service":     "federation reserved name",
-		"_Entity":      "federation reserved name",
-		"FieldSet":     "federation reserved name",
+	// use. The category is included in the error message. The runtime names are
+	// included from runtimeReservedTypeNames so the two lists cannot drift.
+	reservedTypeNames = func() map[string]string {
+		names := map[string]string{
+			"Int":               "built-in scalar",
+			"Float":             "built-in scalar",
+			"String":            "built-in scalar",
+			"Boolean":           "built-in scalar",
+			"ID":                "built-in scalar",
+			"Query":             "root operation type",
+			"Mutation":          "root operation type",
+			"Subscription":      "root operation type",
+			"FieldSelectionMap": "federation reserved name",
+		}
+		for name, category := range runtimeReservedTypeNames {
+			names[name] = category
+		}
+		return names
+	}()
+
+	// scalarReservedTypeNames lists type names that cannot be mapping targets
+	// of the scalar plugin argument. It is reservedTypeNames without the
+	// built-in scalars, which are allowed targets.
+	scalarReservedTypeNames = func() map[string]string {
+		names := map[string]string{}
+		for name, category := range reservedTypeNames {
+			switch name {
+			case "Int", "Float", "String", "Boolean", "ID":
+				continue
+			}
+			names[name] = category
+		}
+		return names
+	}()
+
+	// reservedQueryFields lists Query field names defined by the runtime.
+	reservedQueryFields = map[string]bool{
+		"_service":  true,
+		"_entities": true,
 	}
 )
+
+// RuntimeReservedTypeNames returns the sorted type names defined by the
+// runtime schema.
+func RuntimeReservedTypeNames() []string {
+	names := make([]string, 0, len(runtimeReservedTypeNames))
+	for name := range runtimeReservedTypeNames {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
 
 func invalidGraphQLNameReason(name string) string {
 	if !graphQLNamePattern.MatchString(name) {

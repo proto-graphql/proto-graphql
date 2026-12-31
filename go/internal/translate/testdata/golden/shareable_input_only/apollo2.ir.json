@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "service": "",
+  "federation": "apollo2",
+  "inputs": [
+    {
+      "name": "InputOnlyShareableInput",
+      "message": "translate.testdata.shareableoptions.InputOnlyShareable",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ]
+}

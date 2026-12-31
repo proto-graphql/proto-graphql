@@ -1,0 +1,1 @@
+translate.testdata.lookuperrors.LookupAutoConflictService.GetPlain: automatic lookup field "otherPageById" for type "OtherPage" conflicts with a Query field declared by translate.testdata.lookuperrors.LookupAutoConflictService.GetPlain; set a different (graphql.rpc).resolvers.field on the RPC so the names are unique

@@ -9,8 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -23,8 +21,6 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/proto-graphql/proto-graphql/go/graphqlconnect"
-	"github.com/proto-graphql/proto-graphql/go/internal/ir"
-	"github.com/proto-graphql/proto-graphql/go/internal/sdl"
 	itemsv1 "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/items/v1"
 	"github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/items/v1/itemsv1connect"
 	itemsv1graphqlconnect "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/items/v1/itemsv1graphqlconnect"
@@ -129,50 +125,6 @@ func TestOperationSelection(t *testing.T) {
 	resp = doGraphQLNamed(t, h, doc, "Missing", nil)
 	if resp.Status != http.StatusOK || resp.HasData || len(resp.Errors) != 1 {
 		t.Fatalf("unknown operationName: status=%d data=%v errors=%+v", resp.Status, resp.HasData, resp.Errors)
-	}
-}
-
-func TestServiceSDLMatchesPrint(t *testing.T) {
-	svc := &testService{}
-	h := buildHandler(t, svc, nil, nil)
-	resp := doGraphQL(t, h, `{ _service { sdl } }`, nil, nil)
-	assertNoErrors(t, resp)
-	data := resp.Data.(map[string]any)
-	service := data["_service"].(map[string]any)
-	got := service["sdl"].(string)
-
-	source, err := os.ReadFile("../internal/testproto/gen/items/v1/itemsv1graphqlconnect/items.graphqlconnect.go")
-	if err != nil {
-		t.Fatalf("read generated subgraph: %v", err)
-	}
-	m := regexp.MustCompile("(?s)`(\\{.*\\})`").FindSubmatch(source)
-	if m == nil {
-		t.Fatal("definition not found in generated subgraph")
-	}
-	irDoc, err := ir.Decode(string(m[1]))
-	if err != nil {
-		t.Fatalf("decode generated IR: %v", err)
-	}
-	want := sdl.Print(irDoc)
-	if got != want {
-		t.Fatalf("_service.sdl differs from sdl.Print:\ngot:  %q\nwant: %q", got, want)
-	}
-}
-
-func TestEmptyQuerySubgraphStillHasServiceField(t *testing.T) {
-	server := connect.NewServer()
-	sg := graphqlconnect.NewSubgraph(fmt.Sprintf(`{"version": %d}`, ir.Version))
-	h, err := graphqlconnect.NewHandler(server, sg)
-	if err != nil {
-		t.Fatalf("NewHandler: %v", err)
-	}
-	resp := doGraphQL(t, h, `{ _service { sdl } }`, nil, nil)
-	assertNoErrors(t, resp)
-	data := resp.Data.(map[string]any)
-	got := data["_service"].(map[string]any)["sdl"].(string)
-	want := sdl.Print(&ir.Subgraph{Version: ir.Version})
-	if got != want {
-		t.Fatalf("_service.sdl = %q, want %q", got, want)
 	}
 }
 

@@ -1,0 +1,68 @@
+{
+  "version": 2,
+  "service": "translate.testdata.batchfields.BatchKeyIgnoredService",
+  "federation": "apollo2",
+  "query": [
+    {
+      "name": "resolve",
+      "type": {
+        "name": "BatchItem",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          }
+        }
+      ],
+      "lookup": true,
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.batchfields.BatchKeyIgnoredService/Resolve",
+          "batch": {
+            "keyField": 1,
+            "entityField": 1,
+            "entityKey": 1
+          }
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "BatchItem",
+      "message": "translate.testdata.batchfields.BatchItem",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "lookup": "resolve",
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.batchfields.BatchKeyIgnoredService/Resolve",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    }
+  ]
+}

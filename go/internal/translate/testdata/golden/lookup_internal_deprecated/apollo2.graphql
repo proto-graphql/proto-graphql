@@ -1,0 +1,8 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+"""Deprecated internal lookup."""
+type ArchivedItem @key(fields: "id") {
+  id: ID!
+  title: String!
+}

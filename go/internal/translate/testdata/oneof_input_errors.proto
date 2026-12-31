@@ -24,11 +24,11 @@ message RequiredPickResponse {
   repeated Entity entities = 1;
 }
 
-service EntityResolverOneofRequiredService {
+service LookupOneofRequiredService {
   rpc BatchGetEntities(RequiredPickRequest) returns (RequiredPickResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "entities" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }
@@ -60,11 +60,11 @@ message SquashEntityResponse {
   repeated Entity entities = 1;
 }
 
-service EntityResolverSquashService {
+service LookupSquashService {
   rpc BatchGetEntities(SquashEntityRequest) returns (SquashEntityResponse) {
     option (graphql.rpc) = {
       batch: { key_field: "ids" entity_field: "entities" entity_key: "id" }
-      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "resolve", federation: { lookup: true } }]
     };
   }
 }

@@ -1,0 +1,39 @@
+{
+  "version": 2,
+  "service": "translate.testdata.fieldsettype.FieldSetService",
+  "federation": "apollo2",
+  "query": [
+    {
+      "name": "fieldSet",
+      "type": {
+        "name": "FieldSet",
+        "kind": "object"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.fieldsettype.FieldSetService/GetFieldSet"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "FieldSet",
+      "message": "translate.testdata.fieldsettype.FieldSet",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

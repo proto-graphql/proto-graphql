@@ -1,0 +1,1 @@
+translate.testdata.lookupinternalcollisions.InternalAutoConflictService.GetCatalogItem: automatic lookup field "catalogProductById" for type "CatalogProduct" conflicts with a Query field declared by translate.testdata.lookupinternalcollisions.InternalAutoConflictService.GetCatalogItem; set a different (graphql.rpc).resolvers.field on the RPC so the names are unique

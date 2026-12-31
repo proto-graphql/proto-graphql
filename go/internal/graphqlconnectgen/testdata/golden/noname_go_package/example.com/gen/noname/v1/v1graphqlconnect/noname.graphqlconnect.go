@@ -10,8 +10,9 @@ import (
 
 // NonameServiceSubgraph is the GraphQL subgraph of the noname.v1.NonameService service.
 var NonameServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "noname.v1.NonameService",
+  "federation": "apollo2",
   "query": [
     {
       "name": "noname",

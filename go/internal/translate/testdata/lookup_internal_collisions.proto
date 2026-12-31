@@ -1,0 +1,146 @@
+syntax = "proto3";
+
+package translate.testdata.lookupinternalcollisions;
+
+import "graphql/schema.proto";
+
+message CatalogItem {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string label = 2;
+}
+
+message GetCatalogItemRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message AnotherItem {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string label = 2;
+}
+
+message GetAnotherItemRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message SummaryResult {
+  string value = 1;
+}
+
+message GetSummaryRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message ProductDetailsRequest {
+  string product_id = 1 [(graphql.field).id = true];
+}
+
+message ProductDetailsResult {
+  string value = 1;
+}
+
+// An internal lookup shares its field name with a declared Query field.
+service InternalDeclaredConflictService {
+  rpc GetSummary(GetSummaryRequest) returns (SummaryResult) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "catalogProductById"
+      }]
+    };
+  }
+
+  rpc GetCatalogItem(GetCatalogItemRequest) returns (CatalogItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "catalogProductById"
+        federation: { lookup: true internal: true }
+      }]
+    };
+  }
+}
+
+// An internal lookup shares its field name with an automatic lookup.
+service InternalAutoConflictService {
+  rpc GetCatalogItem(GetCatalogItemRequest) returns (CatalogItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "catalogProductById"
+        federation: { lookup: true internal: true }
+      }]
+    };
+  }
+
+  rpc ListProductDetails(ProductDetailsRequest) returns (ProductDetailsResult) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "CatalogProduct"
+        field: "details"
+        response_field: "value"
+        bindings: [{ request_field: "product_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+// Two internal lookups declare the same field name.
+service InternalInternalConflictService {
+  rpc GetCatalogItem(GetCatalogItemRequest) returns (CatalogItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "catalogProductById"
+        federation: { lookup: true internal: true }
+      }]
+    };
+  }
+
+  rpc GetAnotherItem(GetAnotherItemRequest) returns (AnotherItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "catalogProductById"
+        federation: { lookup: true internal: true }
+      }]
+    };
+  }
+}
+
+// A declared Query field and an internal lookup share a name that also
+// collides with an automatic lookup; the declared field comes first.
+service InternalAutoDeclaredOrderService {
+  rpc GetSummary(GetSummaryRequest) returns (SummaryResult) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "catalogProductById"
+      }]
+    };
+  }
+
+  rpc GetCatalogItem(GetCatalogItemRequest) returns (CatalogItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "catalogProductById"
+        federation: { lookup: true, internal: true }
+      }]
+    };
+  }
+
+  rpc ListProductDetails(ProductDetailsRequest) returns (ProductDetailsResult) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "CatalogProduct"
+        field: "details"
+        response_field: "value"
+        bindings: [{ request_field: "product_id", parent_field: "id" }]
+      }]
+    };
+  }
+}

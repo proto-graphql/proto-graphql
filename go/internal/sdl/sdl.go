@@ -10,10 +10,11 @@ import (
 )
 
 // Print returns the GraphQL SDL for the subgraph schema described by s.
-// Federation definitions added by the runtime (_Any, _Service, _Entity,
-// _service, and _entities) are not part of the printed schema.
+// The federation directive definitions are not printed; the composition tool
+// provides them. The SDL starts with the federation @link declaration.
 func Print(s *ir.Subgraph) string {
-	defs := []string{federationLink(s)}
+	var defs []string
+	defs = append(defs, federationLink(s))
 	if len(s.Query) > 0 {
 		defs = append(defs, printRootType("Query", s.Query))
 	}

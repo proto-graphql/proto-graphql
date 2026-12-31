@@ -10,8 +10,9 @@ import (
 
 // RootServiceSubgraph is the GraphQL subgraph of the root.v1.RootService service.
 var RootServiceSubgraph = graphqlconnect.NewSubgraph(`{
-  "version": 1,
+  "version": 2,
   "service": "root.v1.RootService",
+  "federation": "apollo2",
   "query": [
     {
       "name": "root",
