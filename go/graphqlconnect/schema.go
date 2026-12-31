@@ -2,6 +2,7 @@ package graphqlconnect
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -19,15 +20,25 @@ scalar link__Import
 enum link__Purpose { SECURITY EXECUTION }
 `
 
-func buildSchema(irDoc *ir.Subgraph) (*ast.Schema, string, error) {
+func buildSchema(irDoc *ir.Subgraph, entities []*ir.Object) (*ast.Schema, string, error) {
 	printed := sdl.Print(irDoc)
+	defs := federationSchemaDefinitions
+	queryFields := []string{"_service: _Service!"}
+	if len(entities) > 0 {
+		names := make([]string, len(entities))
+		for i, o := range entities {
+			names[i] = o.Name
+		}
+		defs += "scalar _Any\nunion _Entity = " + strings.Join(names, " | ") + "\n"
+		queryFields = append(queryFields, "_entities(representations: [_Any!]!): [_Entity]!")
+	}
 	var queryExt string
 	if len(irDoc.Query) == 0 {
-		queryExt = "type Query {\n  _service: _Service!\n}"
+		queryExt = "type Query {\n  " + strings.Join(queryFields, "\n  ") + "\n}"
 	} else {
-		queryExt = "extend type Query {\n  _service: _Service!\n}"
+		queryExt = "extend type Query {\n  " + strings.Join(queryFields, "\n  ") + "\n}"
 	}
-	source := federationSchemaDefinitions + "\n" + printed + "\n" +
+	source := defs + "\n" + printed + "\n" +
 		queryExt + "\n" +
 		"type _Service {\n  sdl: String!\n}\n"
 	schema, err := gqlparser.LoadSchema(&ast.Source{Name: "subgraph.graphql", Input: source})
