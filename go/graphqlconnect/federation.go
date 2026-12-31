@@ -1330,12 +1330,11 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 		token    string
 	}
 	type entityGroup struct {
-		obj         *ir.Object
-		resolver    *ir.EntityResolver
-		method      protoreflect.MethodDescriptor
+		ep          *entityPlan
+		resolver    *entityResolverPlan
 		reqKeyFD    protoreflect.FieldDescriptor
+		keyConv     *inputConversionPlan
 		isBatch     bool
-		keyType     ir.TypeRef
 		entries     []entityEntry
 		uniqueOrder []string
 		uniqueVals  map[string]protoreflect.Value
@@ -1359,42 +1358,45 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, "__typename must be a string"), nil))
 			continue
 		}
-		obj := ex.c.entityByName[typeName]
-		if obj == nil {
+		ep := ex.c.plan.entities[typeName]
+		if ep == nil {
 			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("type %q is not an entity of this subgraph", typeName)), nil))
 			continue
 		}
-		if len(obj.Key) != 1 {
+		if ep.keyLen != 1 {
 			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("entity %q has an invalid key declaration", typeName)), nil))
 			continue
 		}
-		keyName := obj.Key[0]
+		keyName := ep.keyName
 		rawKey, ok := m[keyName]
 		if !ok || rawKey == nil {
 			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("representation of %s is missing key field %q", typeName, keyName)), nil))
 			continue
 		}
-		keyField := objectFieldIR(obj, keyName)
-		if keyField == nil {
+		if ep.keyField == nil {
 			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("entity %q has no key field %q", typeName, keyName)), nil))
 			continue
 		}
-		if keyField.Type.Kind != ir.KindScalar {
+		if ep.keyType.Kind != ir.KindScalar {
 			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("key field %q of %s must have a scalar type", keyName, typeName)), nil))
 			continue
 		}
-		if obj.EntityResolver == nil {
-			keyFD, err := ex.c.keyTransportField(keyField)
-			if err != nil {
-				repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, err.Error()), nil))
+		if ep.resolver == nil {
+			kt := ep.keyTransport
+			if kt == nil || kt.fd == nil {
+				msg := ""
+				if kt != nil {
+					msg = kt.errMsg
+				}
+				repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, msg), nil))
 				continue
 			}
-			decoded, err := ex.c.convertNonListInput(keyField.Type, keyFD, normalizeInputValue(rawKey))
+			decoded, err := kt.conv.convertNonList(normalizeInputValue(rawKey))
 			if err != nil {
 				repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("key field %q: %v", keyName, err)), nil))
 				continue
 			}
-			encoded, err := ex.c.encodeScalar(keyField.Type, protoValue{fd: keyFD, v: decoded})
+			encoded, err := ep.keyTypePlan.scalar.encode(protoValue{fd: kt.fd, v: decoded})
 			if err != nil {
 				repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("key field %q: %v", keyName, err)), nil))
 				continue
@@ -1404,41 +1406,52 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 		}
 		group := groupByName[typeName]
 		if group == nil {
-			er := obj.EntityResolver
-			method := ex.c.methods[er.Procedure]
-			if method == nil {
-				repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("procedure %q is not registered on the Connect server", er.Procedure)), nil))
+			er := ep.resolver
+			if !er.methodOK {
+				repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("procedure %q is not registered on the Connect server", er.procedure)), nil))
 				continue
 			}
 			var reqKeyFD protoreflect.FieldDescriptor
-			if er.Batch != nil {
-				reqKeyFD = method.Input().Fields().ByNumber(protoreflect.FieldNumber(er.Batch.KeyField))
+			var keyConv *inputConversionPlan
+			requestName := ""
+			if er.requestDesc != nil {
+				requestName = string(er.requestDesc.FullName())
+			}
+			if er.isBatch {
+				if er.batch == nil {
+					repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, "batch entity resolver plan is missing"), nil))
+					continue
+				}
+				reqKeyFD = er.batch.keyFD
+				keyConv = er.batch.keyConv
 				if reqKeyFD == nil || !reqKeyFD.IsList() || reqKeyFD.IsMap() {
-					repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("batch key field number %d is not valid on request message %s", er.Batch.KeyField, method.Input().FullName())), nil))
+					repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("batch key field number %d is not valid on request message %s", er.batch.keyFieldNumber, requestName)), nil))
 					continue
 				}
 			} else {
-				reqKeyFD = method.Input().Fields().ByNumber(protoreflect.FieldNumber(er.KeyField))
+				if er.get == nil {
+					repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, "entity resolver plan is missing"), nil))
+					continue
+				}
+				reqKeyFD = er.get.keyFD
+				keyConv = er.get.keyConv
 				if reqKeyFD == nil || reqKeyFD.IsList() || reqKeyFD.IsMap() {
-					repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("lookup request field number %d is not valid on request message %s", er.KeyField, method.Input().FullName())), nil))
+					repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("lookup request field number %d is not valid on request message %s", er.get.keyFieldNumber, requestName)), nil))
 					continue
 				}
 			}
 			group = &entityGroup{
-				obj:        obj,
+				ep:         ep,
 				resolver:   er,
-				method:     method,
 				reqKeyFD:   reqKeyFD,
-				isBatch:    er.Batch != nil,
-				keyType:    keyField.Type,
+				keyConv:    keyConv,
+				isBatch:    er.isBatch,
 				uniqueVals: map[string]protoreflect.Value{},
 			}
 			groupByName[typeName] = group
 			groups = append(groups, group)
 		}
-		tr := group.keyType
-		tr.List = false
-		pv, err := ex.c.convertNonListInput(tr, group.reqKeyFD, normalizeInputValue(rawKey))
+		pv, err := group.keyConv.convertNonList(normalizeInputValue(rawKey))
 		if err != nil {
 			repErrs[i] = append(repErrs[i], errAt(repPath, prefixPath(repPath, fmt.Sprintf("key field %q: %v", keyName, err)), nil))
 			continue
@@ -1478,7 +1491,7 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 		}
 		var chunks [][]string
 		if group.isBatch {
-			chunks = chunkKeys(group.uniqueOrder, group.resolver.Batch.MaxBatchSize)
+			chunks = chunkKeys(group.uniqueOrder, group.resolver.batch.maxBatchSize)
 		} else {
 			for _, tok := range group.uniqueOrder {
 				chunks = append(chunks, []string{tok})
@@ -1512,18 +1525,18 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 				}
 			}()
 			er := et.group.resolver
-			req := dynamicpb.NewMessage(et.group.method.Input())
+			req := dynamicpb.NewMessage(er.requestDesc)
 			if et.batch {
 				list := req.Mutable(et.group.reqKeyFD).List()
 				for _, tok := range et.keys {
 					list.Append(et.group.uniqueVals[tok])
 				}
-				resp, ferr := ex.callProcedure(er.Procedure, req)
+				resp, ferr := ex.callProcedurePlan(er.procedure, er.spec, er.specOK, req)
 				if ferr != nil {
 					et.ferr = ferr
 					return
 				}
-				byToken, err := batchResponseByKey(resp, er.Batch.EntityField, er.Batch.EntityKey)
+				byToken, err := er.batch.response.byKey(resp)
 				if err != nil {
 					et.localErr = &fieldError{message: err.Error()}
 					return
@@ -1532,7 +1545,7 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 				return
 			}
 			req.Set(et.group.reqKeyFD, et.group.uniqueVals[et.keys[0]])
-			resp, ferr := ex.callProcedure(er.Procedure, req)
+			resp, ferr := ex.callProcedurePlan(er.procedure, er.spec, er.specOK, req)
 			if ferr != nil {
 				if isNotFoundFieldError(ferr) {
 					et.raw = nil
@@ -1541,9 +1554,7 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 				et.ferr = ferr
 				return
 			}
-			field := &ir.Field{Type: ir.TypeRef{Name: et.group.obj.Name, Kind: ir.KindObject, Nullable: true}}
-			rpc := &ir.RPCSource{Procedure: er.Procedure, ResponseField: er.ResponseField}
-			raw, rerr := ex.readRPCResponse(field, rpc, resp, nil)
+			raw, rerr := er.get.response.readResponse(resp, nil)
 			if rerr != nil {
 				et.localErr = rerr
 				return
@@ -1598,7 +1609,7 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 			case 0:
 				results[entry.repIndex] = nil
 			case 1:
-				results[entry.repIndex] = objectValue{msg: matches[0], typeName: group.obj.Name}
+				results[entry.repIndex] = objectValue{msg: matches[0], typeName: group.ep.object.name}
 			default:
 				repErrs[entry.repIndex] = append(repErrs[entry.repIndex], errAt(repPath, prefixPath(repPath, fmt.Sprintf("multiple entities returned for key %q", entry.token)), nil))
 				results[entry.repIndex] = nil
@@ -1610,46 +1621,4 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 		errs = append(errs, repErrs[i]...)
 	}
 	return results, errs, nil
-}
-
-func objectFieldIR(o *ir.Object, name string) *ir.Field {
-	if o == nil {
-		return nil
-	}
-	for _, f := range o.Fields {
-		if f.Name == name {
-			return f
-		}
-	}
-	return nil
-}
-
-func batchResponseByKey(resp proto.Message, entityField, entityKey int32) (map[string][]protoreflect.Message, error) {
-	respMsg := resp.ProtoReflect()
-	efd := respMsg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(entityField))
-	if efd == nil {
-		return nil, fmt.Errorf("batch entity field number %d is not found on response message %s", entityField, respMsg.Descriptor().FullName())
-	}
-	if !efd.IsList() || efd.IsMap() || (efd.Kind() != protoreflect.MessageKind && efd.Kind() != protoreflect.GroupKind) {
-		return nil, fmt.Errorf("batch entity field %s is not a repeated message field", efd.FullName())
-	}
-	msgDesc := efd.Message()
-	keyFD := msgDesc.Fields().ByNumber(protoreflect.FieldNumber(entityKey))
-	if keyFD == nil {
-		return nil, fmt.Errorf("batch entity key field number %d is not found on %s", entityKey, msgDesc.FullName())
-	}
-	if keyFD.IsList() || keyFD.IsMap() {
-		return nil, fmt.Errorf("batch entity key field %s must not be repeated", keyFD.FullName())
-	}
-	list := respMsg.Get(efd).List()
-	out := map[string][]protoreflect.Message{}
-	for i := 0; i < list.Len(); i++ {
-		m := list.Get(i).Message()
-		token, err := protoKeyToken(keyFD, m.Get(keyFD))
-		if err != nil {
-			return nil, err
-		}
-		out[token] = append(out[token], m)
-	}
-	return out, nil
 }
