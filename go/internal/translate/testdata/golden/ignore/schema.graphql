@@ -1,0 +1,51 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type A {
+  body: String!
+}
+
+type IgnoredMessageNotIgnored {
+  body: String!
+}
+
+type InputIgnored {
+  body: String!
+}
+
+type Root {
+  kept: String!
+  nestedOk: IgnoredMessageNotIgnored
+  prefEnum: PrefixedEnum
+  inputIgnored: InputIgnored
+  """Output only."""
+  outputOnlyInput: String!
+  partialIgnoreOneof: RootPartialIgnoreOneof
+  ignoredTypeOneof: RootIgnoredTypeOneof
+}
+
+input AInput {
+  body: String!
+}
+
+input IgnoredMessageNotIgnoredInput {
+  body: String!
+}
+
+input RootInput {
+  kept: String!
+  nestedOk: IgnoredMessageNotIgnoredInput
+  prefEnum: PrefixedEnum
+  """Input only."""
+  inputOnlyOutput: String!
+  keptMember: AInput
+  keptTypeMember: AInput
+}
+
+enum PrefixedEnum {
+  FOO
+}
+
+union RootIgnoredTypeOneof = A
+
+union RootPartialIgnoreOneof = A

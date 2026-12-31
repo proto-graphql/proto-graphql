@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Holder",
+      "message": "translate.testdata.enums.Holder",
+      "fields": [
+        {
+          "name": "status",
+          "type": {
+            "name": "Status",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "noUnspec",
+          "type": {
+            "name": "NoUnspecified",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "renamed",
+          "type": {
+            "name": "CustomStatus",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "HolderInput",
+      "message": "translate.testdata.enums.Holder",
+      "fields": [
+        {
+          "name": "status",
+          "type": {
+            "name": "Status",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "noUnspec",
+          "type": {
+            "name": "NoUnspecified",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "renamed",
+          "type": {
+            "name": "CustomStatus",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 3
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "CustomStatus",
+      "enum": "translate.testdata.enums.Renamed",
+      "values": [
+        {
+          "name": "ACTIVE",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
+    },
+    {
+      "name": "NoUnspecified",
+      "enum": "translate.testdata.enums.NoUnspecified",
+      "values": [
+        {
+          "name": "FIRST",
+          "number": 0
+        },
+        {
+          "name": "SECOND",
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "Status",
+      "enum": "translate.testdata.enums.Status",
+      "values": [
+        {
+          "name": "OPEN",
+          "number": 1
+        },
+        {
+          "name": "NEW",
+          "number": 3
+        }
+      ],
+      "unspecified": 0,
+      "ignored": [
+        2
+      ]
+    }
+  ]
+}

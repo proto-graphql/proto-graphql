@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Choice",
+      "message": "translate.testdata.fieldnames.Choice",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fields",
+      "message": "translate.testdata.fieldnames.Fields",
+      "fields": [
+        {
+          "name": "plainName",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "alreadyCamel",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "renamedField",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        },
+        {
+          "name": "explicitJSON",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 4
+            }
+          }
+        },
+        {
+          "name": "choiceOne",
+          "type": {
+            "name": "FieldsChoiceOne",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "choice_one"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Other",
+      "message": "translate.testdata.fieldnames.Other",
+      "fields": [
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "ChoiceInput",
+      "message": "translate.testdata.fieldnames.Choice",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "FieldsInput",
+      "message": "translate.testdata.fieldnames.Fields",
+      "fields": [
+        {
+          "name": "plainName",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "alreadyCamel",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 2
+        },
+        {
+          "name": "renamedField",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 3
+        },
+        {
+          "name": "explicitJSON",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 4
+        },
+        {
+          "name": "a",
+          "type": {
+            "name": "ChoiceInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 5
+        },
+        {
+          "name": "b",
+          "type": {
+            "name": "OtherInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 6
+        }
+      ]
+    },
+    {
+      "name": "OtherInput",
+      "message": "translate.testdata.fieldnames.Other",
+      "fields": [
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ],
+  "unions": [
+    {
+      "name": "FieldsChoiceOne",
+      "message": "translate.testdata.fieldnames.Fields",
+      "oneof": "choice_one",
+      "members": [
+        {
+          "type": "Choice",
+          "number": 5
+        },
+        {
+          "type": "Other",
+          "number": 6
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package translate.testdata.unionempty;
+
+import "graphql/schema.proto";
+
+message Root {
+  oneof empty {
+    Ignored ignored = 1;
+    B ignored_field = 2 [(graphql.field).ignore = true];
+    // Input only.
+    C input_only = 3;
+  }
+}
+
+message Ignored {
+  option (graphql.object_type).ignore = true;
+
+  string body = 1;
+}
+
+message B {
+  string body = 1;
+}
+
+message C {
+  string body = 1;
+}
+
+message RootSquash {
+  SquashEmpty squash = 1;
+}
+
+message SquashEmpty {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    B ignored = 1 [(graphql.field).ignore = true];
+  }
+}

@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "A",
+      "message": "translate.testdata.ignore.A",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "IgnoredMessageNotIgnored",
+      "message": "translate.testdata.ignore.IgnoredMessage.NotIgnored",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "InputIgnored",
+      "message": "translate.testdata.ignore.InputIgnored",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Root",
+      "message": "translate.testdata.ignore.Root",
+      "fields": [
+        {
+          "name": "kept",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "nestedOk",
+          "type": {
+            "name": "IgnoredMessageNotIgnored",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 5
+            }
+          }
+        },
+        {
+          "name": "prefEnum",
+          "type": {
+            "name": "PrefixedEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 6
+            }
+          }
+        },
+        {
+          "name": "inputIgnored",
+          "type": {
+            "name": "InputIgnored",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 7
+            }
+          }
+        },
+        {
+          "name": "outputOnlyInput",
+          "description": "Output only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 8
+            }
+          }
+        },
+        {
+          "name": "partialIgnoreOneof",
+          "type": {
+            "name": "RootPartialIgnoreOneof",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "partial_ignore_oneof"
+            }
+          }
+        },
+        {
+          "name": "ignoredTypeOneof",
+          "type": {
+            "name": "RootIgnoredTypeOneof",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "ignored_type_oneof"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "AInput",
+      "message": "translate.testdata.ignore.A",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "IgnoredMessageNotIgnoredInput",
+      "message": "translate.testdata.ignore.IgnoredMessage.NotIgnored",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "RootInput",
+      "message": "translate.testdata.ignore.Root",
+      "fields": [
+        {
+          "name": "kept",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "nestedOk",
+          "type": {
+            "name": "IgnoredMessageNotIgnoredInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 5
+        },
+        {
+          "name": "prefEnum",
+          "type": {
+            "name": "PrefixedEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 6
+        },
+        {
+          "name": "inputOnlyOutput",
+          "description": "Input only.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 9
+        },
+        {
+          "name": "keptMember",
+          "type": {
+            "name": "AInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 11
+        },
+        {
+          "name": "keptTypeMember",
+          "type": {
+            "name": "AInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 17
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "PrefixedEnum",
+      "enum": "translate.testdata.ignore.PrefixedEnum",
+      "values": [
+        {
+          "name": "FOO",
+          "number": 1
+        }
+      ],
+      "unspecified": 0,
+      "ignored": [
+        2
+      ]
+    }
+  ],
+  "unions": [
+    {
+      "name": "RootIgnoredTypeOneof",
+      "message": "translate.testdata.ignore.Root",
+      "oneof": "ignored_type_oneof",
+      "members": [
+        {
+          "type": "A",
+          "number": 17
+        }
+      ]
+    },
+    {
+      "name": "RootPartialIgnoreOneof",
+      "message": "translate.testdata.ignore.Root",
+      "oneof": "partial_ignore_oneof",
+      "members": [
+        {
+          "type": "A",
+          "number": 11
+        }
+      ]
+    }
+  ]
+}

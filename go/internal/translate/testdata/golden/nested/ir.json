@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "Parent",
+      "message": "translate.testdata.nested.Parent",
+      "fields": [
+        {
+          "name": "child",
+          "type": {
+            "name": "ParentChild",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ParentChild",
+      "message": "translate.testdata.nested.Parent.Child",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "e",
+          "type": {
+            "name": "ParentChildChildEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "ParentChildInput",
+      "message": "translate.testdata.nested.Parent.Child",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        },
+        {
+          "name": "e",
+          "type": {
+            "name": "ParentChildChildEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "ParentInput",
+      "message": "translate.testdata.nested.Parent",
+      "fields": [
+        {
+          "name": "child",
+          "type": {
+            "name": "ParentChildInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "ParentChildChildEnum",
+      "enum": "translate.testdata.nested.Parent.Child.ChildEnum",
+      "values": [
+        {
+          "name": "A",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
+    }
+  ]
+}

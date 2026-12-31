@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package translate.testdata.schemarequests;
+
+import "graphql/schema.proto";
+
+option (graphql.schema).requests_as_inputs = true;
+
+message Req {
+  string body = 1;
+}

@@ -1,0 +1,1 @@
+translate.testdata.map.Root.labels: map fields are not supported; replace the map with a repeated message field

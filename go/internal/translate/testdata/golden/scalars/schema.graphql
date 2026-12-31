@@ -1,0 +1,70 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Scalars {
+  d: Float!
+  f: Float!
+  i32: Int!
+  i64: Int64!
+  u32: Int!
+  u64: Int64!
+  s32: Int!
+  s64: Int64!
+  fx32: Int!
+  fx64: Int64!
+  sfx32: Int!
+  sfx64: Int64!
+  b: Boolean!
+  s: String!
+  by: Byte!
+  ts: DateTime
+  wI32: Int
+  wI64: Int64
+  wU32: Int
+  wU64: Int64
+  wF: Float
+  wD: Float
+  wB: Boolean
+  wS: String
+  wBy: Byte
+  repeatedI64: [Int64!]!
+  """Required."""
+  requiredTs: DateTime!
+}
+
+input ScalarsInput {
+  d: Float!
+  f: Float!
+  i32: Int!
+  i64: Int64!
+  u32: Int!
+  u64: Int64!
+  s32: Int!
+  s64: Int64!
+  fx32: Int!
+  fx64: Int64!
+  sfx32: Int!
+  sfx64: Int64!
+  b: Boolean!
+  s: String!
+  by: Byte!
+  ts: DateTime
+  wI32: Int
+  wI64: Int64
+  wU32: Int
+  wU64: Int64
+  wF: Float
+  wD: Float
+  wB: Boolean
+  wS: String
+  wBy: Byte
+  repeatedI64: [Int64!]!
+  """Required."""
+  requiredTs: DateTime!
+}
+
+scalar Byte
+
+scalar DateTime
+
+scalar Int64

@@ -1,0 +1,26 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Overridden {
+  big: BigInt!
+  small: SmallInt!
+  custom: Date
+  ts: Instant
+  plain: String!
+}
+
+input OverriddenInput {
+  big: BigInt!
+  small: SmallInt!
+  custom: Date
+  ts: Instant
+  plain: String!
+}
+
+scalar BigInt
+
+scalar Date
+
+scalar Instant
+
+scalar SmallInt

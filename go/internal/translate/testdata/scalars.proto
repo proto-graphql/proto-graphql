@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package translate.testdata.scalars;
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+message Scalars {
+  double d = 1;
+  float f = 2;
+  int32 i32 = 3;
+  int64 i64 = 4;
+  uint32 u32 = 5;
+  uint64 u64 = 6;
+  sint32 s32 = 7;
+  sint64 s64 = 8;
+  fixed32 fx32 = 9;
+  fixed64 fx64 = 10;
+  sfixed32 sfx32 = 11;
+  sfixed64 sfx64 = 12;
+  bool b = 13;
+  string s = 14;
+  bytes by = 15;
+  google.protobuf.Timestamp ts = 16;
+  google.protobuf.Int32Value w_i32 = 17;
+  google.protobuf.Int64Value w_i64 = 18;
+  google.protobuf.UInt32Value w_u32 = 19;
+  google.protobuf.UInt64Value w_u64 = 20;
+  google.protobuf.FloatValue w_f = 21;
+  google.protobuf.DoubleValue w_d = 22;
+  google.protobuf.BoolValue w_b = 23;
+  google.protobuf.StringValue w_s = 24;
+  google.protobuf.BytesValue w_by = 25;
+  repeated int64 repeated_i64 = 26;
+  // Required.
+  google.protobuf.Timestamp required_ts = 27;
+}

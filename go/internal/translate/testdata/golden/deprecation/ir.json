@@ -1,0 +1,301 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "DeprecatedMessage",
+      "message": "translate.testdata.deprecation.DeprecatedMessage",
+      "fields": [
+        {
+          "name": "body",
+          "deprecationReason": "translate.testdata.deprecation.DeprecatedMessage is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "enum",
+          "deprecationReason": "deprecation.proto is mark as deprecated.",
+          "type": {
+            "name": "NotDeprecatedEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "NotDeprecatedMessage",
+      "message": "translate.testdata.deprecation.NotDeprecatedMessage",
+      "fields": [
+        {
+          "name": "body",
+          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedMessage.body is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "enum",
+          "deprecationReason": "translate.testdata.deprecation.DeprecatedEnum is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "DeprecatedEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "notDeprecatedOneof",
+          "deprecationReason": "deprecation.proto is mark as deprecated.",
+          "type": {
+            "name": "NotDeprecatedMessageNotDeprecatedOneof",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "not_deprecated_oneof"
+            }
+          }
+        },
+        {
+          "name": "deprecatedOneof",
+          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedMessage.deprecated_oneof is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "NotDeprecatedMessageDeprecatedOneof",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "oneof": {
+              "name": "deprecated_oneof"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "NotDeprecatedMessageInnerMessage1",
+      "message": "translate.testdata.deprecation.NotDeprecatedMessage.InnerMessage1",
+      "fields": [
+        {
+          "name": "body",
+          "deprecationReason": "deprecation.proto is mark as deprecated.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "NotDeprecatedMessageInnerMessage2",
+      "message": "translate.testdata.deprecation.NotDeprecatedMessage.InnerMessage2",
+      "fields": [
+        {
+          "name": "body",
+          "deprecationReason": "deprecation.proto is mark as deprecated.",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "NotDeprecatedMessageInnerMessage1Input",
+      "message": "translate.testdata.deprecation.NotDeprecatedMessage.InnerMessage1",
+      "fields": [
+        {
+          "name": "body",
+          "deprecationReason": "deprecation.proto is mark as deprecated.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "NotDeprecatedMessageInnerMessage2Input",
+      "message": "translate.testdata.deprecation.NotDeprecatedMessage.InnerMessage2",
+      "fields": [
+        {
+          "name": "body",
+          "deprecationReason": "deprecation.proto is mark as deprecated.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "NotDeprecatedMessageInput",
+      "message": "translate.testdata.deprecation.NotDeprecatedMessage",
+      "fields": [
+        {
+          "name": "body",
+          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedMessage.body is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "enum",
+          "deprecationReason": "translate.testdata.deprecation.DeprecatedEnum is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "DeprecatedEnum",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "msg1",
+          "deprecationReason": "deprecation.proto is mark as deprecated.",
+          "type": {
+            "name": "NotDeprecatedMessageInnerMessage1Input",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 3
+        },
+        {
+          "name": "msg2",
+          "deprecationReason": "deprecation.proto is mark as deprecated.",
+          "type": {
+            "name": "NotDeprecatedMessageInnerMessage2Input",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 4
+        },
+        {
+          "name": "msg3",
+          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedMessage.msg3 is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "NotDeprecatedMessageInnerMessage1Input",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 5
+        },
+        {
+          "name": "msg4",
+          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedMessage.msg4 is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "NotDeprecatedMessageInnerMessage2Input",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 6
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "DeprecatedEnum",
+      "enum": "translate.testdata.deprecation.DeprecatedEnum",
+      "values": [
+        {
+          "name": "DEPRECATED_BAZ",
+          "number": 1,
+          "deprecationReason": "translate.testdata.deprecation.DeprecatedEnum is mark as deprecated in a *.proto file."
+        }
+      ],
+      "unspecified": 0
+    },
+    {
+      "name": "NotDeprecatedEnum",
+      "enum": "translate.testdata.deprecation.NotDeprecatedEnum",
+      "values": [
+        {
+          "name": "NOT_DEPRECATED_FOO",
+          "number": 1,
+          "deprecationReason": "deprecation.proto is mark as deprecated."
+        },
+        {
+          "name": "DEPRECATED_BAR",
+          "number": 2,
+          "deprecationReason": "translate.testdata.deprecation.NotDeprecatedEnum.DEPRECATED_BAR is mark as deprecated in a *.proto file."
+        }
+      ],
+      "unspecified": 0
+    }
+  ],
+  "unions": [
+    {
+      "name": "NotDeprecatedMessageDeprecatedOneof",
+      "message": "translate.testdata.deprecation.NotDeprecatedMessage",
+      "oneof": "deprecated_oneof",
+      "members": [
+        {
+          "type": "NotDeprecatedMessageInnerMessage1",
+          "number": 5
+        },
+        {
+          "type": "NotDeprecatedMessageInnerMessage2",
+          "number": 6
+        }
+      ]
+    },
+    {
+      "name": "NotDeprecatedMessageNotDeprecatedOneof",
+      "message": "translate.testdata.deprecation.NotDeprecatedMessage",
+      "oneof": "not_deprecated_oneof",
+      "members": [
+        {
+          "type": "NotDeprecatedMessageInnerMessage1",
+          "number": 3
+        },
+        {
+          "type": "NotDeprecatedMessageInnerMessage2",
+          "number": 4
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+translate.testdata.dupfields.Root: GraphQL input field name "same" is used by multiple input fields: translate.testdata.dupfields.Root.first, translate.testdata.dupfields.Root.second; set (graphql.field).name or rename the proto fields so the names are unique
+translate.testdata.dupfields.Root: GraphQL object field name "same" is used by multiple object fields: translate.testdata.dupfields.Root.first, translate.testdata.dupfields.Root.second; set (graphql.field).name or rename the proto fields so the names are unique

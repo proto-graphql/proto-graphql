@@ -1,0 +1,1 @@
+translate.testdata.dupenums.Dup: GraphQL enum value name "A" is used by multiple enum values: translate.testdata.dupenums.A, translate.testdata.dupenums.DUP_A; rename the proto values so their names are unique after removing the enum prefix

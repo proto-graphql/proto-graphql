@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package translate.testdata.ids;
+
+import "graphql/schema.proto";
+
+message User {
+  // Required.
+  string id = 1 [(graphql.field).id = true];
+  uint64 numeric_id = 2 [(graphql.field).id = true];
+  repeated string ids = 3 [(graphql.field).id = true];
+  string unchanged = 4;
+  // Required.
+  Msg msg_id = 5 [(graphql.field).id = true];
+  string nullable_id = 6 [(graphql.field) = {
+    id: true
+    output_nullability: NULLABLE
+    input_nullability: NULLABLE
+  }];
+}
+
+message Msg {
+  string body = 1;
+}

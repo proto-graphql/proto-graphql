@@ -1,0 +1,37 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Choice {
+  body: String!
+}
+
+type Fields {
+  plainName: String!
+  alreadyCamel: String!
+  renamedField: String!
+  explicitJSON: String!
+  choiceOne: FieldsChoiceOne
+}
+
+type Other {
+  count: Int!
+}
+
+input ChoiceInput {
+  body: String!
+}
+
+input FieldsInput {
+  plainName: String!
+  alreadyCamel: String!
+  renamedField: String!
+  explicitJSON: String!
+  a: ChoiceInput
+  b: OtherInput
+}
+
+input OtherInput {
+  count: Int!
+}
+
+union FieldsChoiceOne = Choice | Other

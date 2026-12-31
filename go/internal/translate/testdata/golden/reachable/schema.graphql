@@ -1,0 +1,34 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type OutputChild {
+  body: String!
+}
+
+type OutputRoot {
+  child: OutputChild
+  shared: Shared
+  enum: Status
+}
+
+type Shared {
+  body: String!
+}
+
+input InputRootInput {
+  shared: SharedInput
+  only: OnlyInputInput
+  enum: Status
+}
+
+input OnlyInputInput {
+  body: String!
+}
+
+input SharedInput {
+  body: String!
+}
+
+enum Status {
+  A
+}
