@@ -60,6 +60,16 @@ jobs:
         working-directory: go
       - run: go test -race ./...
         working-directory: go
+      - run: |
+          go vet ./...
+          go test ./...
+        working-directory: go/benchmarks
+      # The seed is fixed so that an unrelated pull request does not fail on a
+      # newly found case.
+      - run: |
+          go vet ./...
+          go test ./... -rapid.checks=3000 -rapid.seed=1
+        working-directory: go/proptest
 
   generate-go:
     runs-on: ubuntu-latest
