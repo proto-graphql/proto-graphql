@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/encoding/prototext"
@@ -19,8 +21,7 @@ import (
 
 // backend implements the RPCs of a generated service. The reference executor
 // runs first and draws an answer for every call it needs; the Connect server
-// then replays those answers to the runtime. A call without a drawn answer is
-// one that the query does not require.
+// then replays those answers to the runtime.
 type backend struct {
 	t       *rapid.T
 	service protoreflect.ServiceDescriptor
@@ -29,9 +30,20 @@ type backend struct {
 	answers map[string]*answer
 	order   []string
 
-	mu         sync.Mutex
-	calls      map[string]int // calls from the runtime by procedure
-	unexpected []string
+	// delay returns how long an RPC takes.
+	delay func(receivedCall) time.Duration
+
+	mu       sync.Mutex
+	received []receivedCall
+}
+
+// receivedCall is a call from the runtime.
+type receivedCall struct {
+	procedure string
+	message   string // callKey of the whole request
+	// requests holds the callKey of a request for each key of a batch call, or
+	// of the whole request for other calls.
+	requests []string
 }
 
 // answer is the result of a unary call, or of a batch call for a single key. A
@@ -39,6 +51,7 @@ type backend struct {
 // so the way the runtime groups keys must not affect the response.
 type answer struct {
 	code     connect.Code // 0 when the call succeeds
+	message  string       // error message, distinct for each failure
 	response protoreflect.Message
 	entities []protoreflect.Message
 }
@@ -49,7 +62,6 @@ func newBackend(t *rapid.T, service protoreflect.ServiceDescriptor, doc *ir.Subg
 		service: service,
 		batches: map[string]*ir.Batch{},
 		answers: map[string]*answer{},
-		calls:   map[string]int{},
 	}
 	for _, o := range doc.Objects {
 		if r := o.EntityResolver; r != nil && r.Batch != nil {
@@ -77,6 +89,9 @@ func callKey(procedure string, request protoreflect.Message) string {
 }
 
 func (b *backend) store(key string, a *answer) *answer {
+	if a.code != 0 {
+		a.message = "failure of " + key
+	}
 	b.answers[key] = a
 	b.order = append(b.order, key)
 	return a
@@ -214,7 +229,7 @@ func drawValue(t *rapid.T, fd protoreflect.FieldDescriptor, depth int) protorefl
 	case protoreflect.DoubleKind:
 		return sample[float64](t, 1, 0.1, 0, 1e21, 1e-7, math.Inf(1))
 	case protoreflect.EnumKind:
-		return sample[protoreflect.EnumNumber](t, 1, 1, 1, 0, 1, 1, 9)
+		return sample[protoreflect.EnumNumber](t, 1, 0, 1, 2, 0, 9)
 	case protoreflect.MessageKind:
 		return protoreflect.ValueOf(drawMessage(t, fd.Message(), depth-1))
 	default:
@@ -226,13 +241,32 @@ func sample[E any](t *rapid.T, values ...E) protoreflect.Value {
 	return protoreflect.ValueOf(rapid.SampledFrom(values).Draw(t, "value"))
 }
 
-// takeCalls returns the calls since the last takeCalls.
-func (b *backend) takeCalls() map[string]int {
+// takeCalls returns the calls since the last takeCalls, in an order that does
+// not depend on when they arrived.
+func (b *backend) takeCalls() []receivedCall {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	calls := b.calls
-	b.calls = map[string]int{}
+	calls := b.received
+	b.received = nil
+	slices.SortFunc(calls, func(x, y receivedCall) int { return strings.Compare(x.message, y.message) })
 	return calls
+}
+
+// drawDelay draws a duration for every answer, so that the RPCs of a query
+// return in a random but reproducible order.
+func (b *backend) drawDelay(t *rapid.T) func(receivedCall) time.Duration {
+	seconds := rapid.SliceOfN(rapid.IntRange(1, 4), 8, 8).Draw(t, "seconds")
+	delays := map[string]time.Duration{}
+	for i, key := range b.order {
+		// The milliseconds keep RPCs that start together from returning together.
+		delays[key] = time.Duration(seconds[i%len(seconds)])*time.Second + time.Duration(i)*time.Millisecond
+	}
+	return func(c receivedCall) time.Duration {
+		if len(c.requests) == 0 {
+			return 0
+		}
+		return delays[c.requests[0]]
+	}
 }
 
 // server returns a Connect server that replays the drawn answers.
@@ -248,9 +282,9 @@ func (b *backend) server() *connect.Server {
 				if err := stream.Receive(request); err != nil {
 					return err
 				}
-				response, code := b.replay(procedure, md, request)
-				if code != 0 {
-					return connect.NewError(code, "generated failure")
+				response, err := b.replay(procedure, md, request)
+				if err != nil {
+					return err
 				}
 				return stream.Send(response.Interface())
 			},
@@ -259,47 +293,64 @@ func (b *backend) server() *connect.Server {
 	return server
 }
 
-func (b *backend) replay(procedure string, md protoreflect.MethodDescriptor, request protoreflect.Message) (protoreflect.Message, connect.Code) {
-	b.mu.Lock()
-	b.calls[procedure]++
-	b.mu.Unlock()
+func (b *backend) replay(procedure string, md protoreflect.MethodDescriptor, request protoreflect.Message) (protoreflect.Message, error) {
+	c := receivedCall{procedure: procedure, message: callKey(procedure, request)}
 	batch := b.batches[procedure]
+	var rest protoreflect.Message
 	if batch == nil {
-		a := b.lookUp(callKey(procedure, request))
-		return a.response, a.code
+		c.requests = []string{c.message}
+	} else {
+		keyField := request.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(batch.KeyField))
+		rest = withoutField(request, keyField)
+		keys := request.Get(keyField).List()
+		for i := range keys.Len() {
+			single := proto.Clone(rest.Interface()).ProtoReflect()
+			single.Mutable(keyField).List().Append(keys.Get(i))
+			c.requests = append(c.requests, callKey(procedure, single))
+		}
 	}
-	keyField := request.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(batch.KeyField))
-	rest := withoutField(request, keyField)
+	b.mu.Lock()
+	b.received = append(b.received, c)
+	b.mu.Unlock()
+	time.Sleep(b.delay(c))
+
+	if batch == nil {
+		a := b.lookUp(c.message)
+		return a.response, a.err()
+	}
 	if a := b.lookUp(callKey(procedure, rest)); a.code != 0 {
-		return nil, a.code
+		return nil, a.err()
 	}
 	response := dynamicpb.NewMessage(md.Output())
 	entities := response.Mutable(md.Output().Fields().ByNumber(protoreflect.FieldNumber(batch.EntityField))).List()
-	keys := request.Get(keyField).List()
 	// Entities are matched by key, so they are returned in an order that
 	// differs from the request.
-	for i := keys.Len() - 1; i >= 0; i-- {
-		single := proto.Clone(rest.Interface()).ProtoReflect()
-		single.Mutable(keyField).List().Append(keys.Get(i))
-		a := b.lookUp(callKey(procedure, single))
+	for _, request := range slices.Backward(c.requests) {
+		a := b.lookUp(request)
 		if a.code != 0 {
-			return nil, a.code
+			return nil, a.err()
 		}
 		for _, entity := range a.entities {
 			entities.Append(protoreflect.ValueOfMessage(entity))
 		}
 	}
-	return response, 0
+	return response, nil
 }
 
+// lookUp returns the drawn answer, or an error for a call that the reference
+// does not make.
 func (b *backend) lookUp(key string) *answer {
 	if a := b.answers[key]; a != nil {
 		return a
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.unexpected = append(b.unexpected, key)
-	return &answer{code: connect.CodeInternal}
+	return &answer{code: connect.CodeInternal, message: "unexpected call " + key}
+}
+
+func (a *answer) err() error {
+	if a.code == 0 {
+		return nil
+	}
+	return connect.NewError(a.code, a.message)
 }
 
 // GoString keeps the draw log of a failing case readable. The failure message

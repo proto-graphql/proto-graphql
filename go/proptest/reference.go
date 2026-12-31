@@ -18,29 +18,24 @@ import (
 
 // reference executes a query by following the GraphQL execution rules
 // literally. It resolves every selected field of every object, even below a
-// position that is already known to be null, so its calls include all calls
-// that the runtime may make.
+// position that is already known to be null, and records the calls and the null
+// positions so that schedule can tell which calls the runtime has to make.
 type reference struct {
 	doc     *ir.Subgraph
 	backend *backend
 	objects map[string]*ir.Object
-	// batchCalls counts, by procedure, the calls for one key that the runtime
-	// may group.
-	batchCalls map[string]int
-	seen       observations
+	calls   []call
+	// nulled includes the null positions below another null position, which the
+	// result of execute leaves out.
+	nulled []nullPosition
+	seen   observations
 }
 
 // observations counts the queries that exercise a feature.
 type observations map[string]int
 
 func newReference(doc *ir.Subgraph, backend *backend) *reference {
-	x := &reference{
-		doc:        doc,
-		backend:    backend,
-		objects:    map[string]*ir.Object{},
-		batchCalls: map[string]int{},
-		seen:       observations{},
-	}
+	x := &reference{doc: doc, backend: backend, objects: map[string]*ir.Object{}, seen: observations{}}
 	for _, o := range doc.Objects {
 		x.objects[o.Name] = o
 	}
@@ -61,7 +56,22 @@ type (
 // keys and list indexes joined with "/".
 type failure struct {
 	path string
-	code string // extensions.code, empty for errors that do not come from an RPC
+	// code and message are empty for errors that do not come from an RPC.
+	code    string // extensions.code
+	message string
+	at      site
+}
+
+// same reports whether f and other describe the same error.
+func (f failure) same(other failure) bool {
+	return f.path == other.path && f.code == other.code && f.message == other.message
+}
+
+func (f failure) String() string {
+	if f.code == "" {
+		return f.path
+	}
+	return fmt.Sprintf("%s: %s: %s", f.path, f.code, f.message)
 }
 
 // nullPosition is a position that became null because of failures at or below
@@ -69,6 +79,10 @@ type failure struct {
 type nullPosition struct {
 	path   string
 	causes []failure
+}
+
+func (n nullPosition) String() string {
+	return fmt.Sprintf("%q nulled by %v", n.path, n.causes)
 }
 
 // outcome is the result of resolving one position. When causes is not empty,
@@ -91,9 +105,9 @@ type objectValue struct {
 type leaf struct{ value any }
 
 func (x *reference) execute(root []*selection) (any, []nullPosition) {
-	out := x.object(objectValue{typeName: "Query"}, root, "")
+	out := x.object(objectValue{typeName: "Query"}, root, "", "")
 	if len(out.causes) > 0 {
-		return nil, []nullPosition{{path: "", causes: out.causes}}
+		out = x.absorb(true, "", out.causes)
 	}
 	return out.value, out.nulls
 }
@@ -126,11 +140,11 @@ func collect(nodes []*selection, typeName string) []*selection {
 	return out
 }
 
-func (x *reference) object(o objectValue, nodes []*selection, path string) outcome {
+func (x *reference) object(o objectValue, nodes []*selection, path, level string) outcome {
 	var out outcome
 	fields := orderedObject{}
 	for _, s := range collect(nodes, o.typeName) {
-		field := x.field(o, s, path+"/"+s.key)
+		field := x.field(o, s, newSite(o, s, path, level))
 		fields = append(fields, objectMember{key: s.key, value: field.value})
 		out.nulls = append(out.nulls, field.nulls...)
 		out.causes = append(out.causes, field.causes...)
@@ -142,23 +156,32 @@ func (x *reference) object(o objectValue, nodes []*selection, path string) outco
 	return out
 }
 
-func (x *reference) field(o objectValue, s *selection, path string) outcome {
+func (x *reference) field(o objectValue, s *selection, at site) outcome {
 	if s.field == "__typename" {
 		return outcome{value: o.typeName}
 	}
 	if s.field == "_entities" {
-		return x.entities(s, path)
+		at.rpc = true
+		return x.entities(s, at)
 	}
 	fields := x.doc.Query
 	if o.typeName != "Query" {
 		fields = x.objects[o.typeName].Fields
 	}
 	f := findField(fields, s.field)
-	value, err := x.resolve(o, f, s)
+	at.rpc = x.mayCall(f)
+	value, err := x.resolve(o, f, s, at)
 	if err != nil {
-		return absorb(f.Type.Nullable, path, []failure{{path: path, code: err.code}})
+		return x.absorb(f.Type.Nullable, at.path, []failure{at.failure(err)})
 	}
-	return x.complete(value, f.Type, s, path)
+	return x.complete(value, f.Type, s, at)
+}
+
+func (x *reference) mayCall(f *ir.Field) bool {
+	if f.Source.Reference != nil {
+		return x.objects[f.Type.Name].EntityResolver != nil
+	}
+	return f.Source.RPC != nil
 }
 
 func findField(fields []*ir.Field, name string) *ir.Field {
@@ -172,35 +195,37 @@ func findField(fields []*ir.Field, name string) *ir.Field {
 
 // absorb turns failures into a null at path when the position is nullable, and
 // passes them to the parent otherwise.
-func absorb(nullable bool, path string, causes []failure) outcome {
-	if nullable {
-		return outcome{nulls: []nullPosition{{path: path, causes: causes}}}
+func (x *reference) absorb(nullable bool, path string, causes []failure) outcome {
+	if !nullable {
+		return outcome{causes: causes}
 	}
-	return outcome{causes: causes}
+	n := nullPosition{path: path, causes: causes}
+	x.nulled = append(x.nulled, n)
+	return outcome{nulls: []nullPosition{n}}
 }
 
-func (x *reference) complete(value any, typ ir.TypeRef, s *selection, path string) outcome {
+func (x *reference) complete(value any, typ ir.TypeRef, s *selection, at site) outcome {
 	if value == nil {
 		if typ.Nullable {
 			return outcome{}
 		}
-		return outcome{causes: []failure{{path: path}}}
+		return outcome{causes: []failure{at.failure(&fieldError{})}}
 	}
 	if typ.List {
 		element := typ
 		element.List, element.Nullable = false, false
-		return x.completeList(value.([]any), element, typ.Nullable, s, path)
+		return x.completeList(value.([]any), element, typ.Nullable, s, at)
 	}
 	switch v := value.(type) {
 	case *fieldError:
-		return absorb(typ.Nullable, path, []failure{{path: path, code: v.code}})
+		return x.absorb(typ.Nullable, at.path, []failure{at.failure(v)})
 	case leaf:
 		return outcome{value: v.value}
 	case objectValue:
 		x.seen[string(typ.Kind)+" value"]++
-		out := x.object(v, s.sub, path)
+		out := x.object(v, s.sub, at.path, at.below)
 		if len(out.causes) > 0 {
-			return absorb(typ.Nullable, path, out.causes)
+			return x.absorb(typ.Nullable, at.path, out.causes)
 		}
 		return out
 	default:
@@ -208,33 +233,33 @@ func (x *reference) complete(value any, typ ir.TypeRef, s *selection, path strin
 	}
 }
 
-func (x *reference) completeList(items []any, element ir.TypeRef, nullable bool, s *selection, path string) outcome {
+func (x *reference) completeList(items []any, element ir.TypeRef, nullable bool, s *selection, at site) outcome {
 	var out outcome
 	values := []any{}
 	for i, item := range items {
-		o := x.complete(item, element, s, path+"/"+strconv.Itoa(i))
+		o := x.complete(item, element, s, at.element(i))
 		values = append(values, o.value)
 		out.nulls = append(out.nulls, o.nulls...)
 		out.causes = append(out.causes, o.causes...)
 	}
 	if len(out.causes) > 0 {
 		x.seen["null list"]++
-		return absorb(nullable, path, out.causes)
+		return x.absorb(nullable, at.path, out.causes)
 	}
 	out.value = values
 	return out
 }
 
-func (x *reference) entities(s *selection, path string) outcome {
+func (x *reference) entities(s *selection, at site) outcome {
 	items := make([]any, len(s.reps))
 	for i, r := range s.reps {
-		items[i] = x.entity(r)
+		items[i] = x.entity(r, at)
 	}
 	element := ir.TypeRef{Name: "_Entity", Kind: ir.KindUnion, Nullable: true}
-	return x.completeList(items, element, false, s, path)
+	return x.completeList(items, element, false, s, at)
 }
 
-func (x *reference) entity(r representation) any {
+func (x *reference) entity(r representation, at site) any {
 	o := x.objects[r.typeName]
 	if o == nil || !o.Resolvable || r.key == nil {
 		x.seen["malformed representation"]++
@@ -244,7 +269,7 @@ func (x *reference) entity(r representation) any {
 		x.seen["entity of another subgraph"]++
 		return objectValue{typeName: o.Name, key: fmt.Sprint(r.key)}
 	}
-	value, err := x.lookup(o, r.key)
+	value, err := x.lookup(o, r.key, at, at.below+" "+o.Name)
 	if err != nil {
 		return err
 	}
@@ -252,13 +277,13 @@ func (x *reference) entity(r representation) any {
 }
 
 // fieldError is an error that belongs to a single position.
-type fieldError struct{ code string }
+type fieldError struct{ code, message string }
 
-func rpcError(code connect.Code) *fieldError {
-	return &fieldError{code: strings.ToUpper(code.String())}
+func (a *answer) fieldError() *fieldError {
+	return &fieldError{code: strings.ToUpper(a.code.String()), message: a.message}
 }
 
-func (x *reference) resolve(o objectValue, f *ir.Field, s *selection) (any, *fieldError) {
+func (x *reference) resolve(o objectValue, f *ir.Field, s *selection, at site) (any, *fieldError) {
 	switch source := f.Source; {
 	case source.ProtoField != nil:
 		return x.read(o.message, source.ProtoField.Number, f.Type), nil
@@ -270,11 +295,15 @@ func (x *reference) resolve(o objectValue, f *ir.Field, s *selection) (any, *fie
 	case source.Noop != nil:
 		return leaf{true}, nil
 	case source.Reference != nil:
-		return x.reference(o.message, source.Reference.Number, f.Type.Name)
+		return x.reference(o.message, source.Reference.Number, f.Type.Name, at)
 	case source.RPC != nil && f.Lookup:
-		return x.lookup(x.objects[f.Type.Name], s.args[0].value)
+		group := at.path
+		if source.RPC.Batch != nil {
+			group = "Query." + f.Name
+		}
+		return x.lookup(x.objects[f.Type.Name], s.args[0].value, at, group)
 	case source.RPC != nil:
-		return x.call(o, f, s)
+		return x.call(o, f, s, at)
 	default:
 		panic("field " + f.Name + " has no source")
 	}
@@ -282,7 +311,7 @@ func (x *reference) resolve(o objectValue, f *ir.Field, s *selection) (any, *fie
 
 // reference resolves the entities whose keys are stored in a proto field. A
 // zero key means that there is no entity to refer to.
-func (x *reference) reference(m protoreflect.Message, number int32, typeName string) (any, *fieldError) {
+func (x *reference) reference(m protoreflect.Message, number int32, typeName string, at site) (any, *fieldError) {
 	fd := m.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(number))
 	target := x.objects[typeName]
 	resolve := func(v protoreflect.Value) (any, *fieldError) {
@@ -295,7 +324,7 @@ func (x *reference) reference(m protoreflect.Message, number int32, typeName str
 			return objectValue{typeName: typeName, key: key}, nil
 		}
 		x.seen["reference to an entity"]++
-		return x.lookup(target, key)
+		return x.lookup(target, key, at, at.below)
 	}
 	if !fd.IsList() {
 		return resolve(m.Get(fd))
@@ -321,7 +350,7 @@ func (x *reference) reference(m protoreflect.Message, number int32, typeName str
 	return items, nil
 }
 
-func (x *reference) lookup(o *ir.Object, key any) (any, *fieldError) {
+func (x *reference) lookup(o *ir.Object, key any, at site, group string) (any, *fieldError) {
 	resolver := o.EntityResolver
 	md := x.backend.method(resolver.Procedure)
 	request := dynamicpb.NewMessage(md.Input())
@@ -338,25 +367,30 @@ func (x *reference) lookup(o *ir.Object, key any) (any, *fieldError) {
 	if resolver.Batch != nil {
 		x.seen["batch lookup"]++
 		request.Mutable(fd).List().Append(v)
-		return x.batch(resolver.Procedure, request, resolver.Batch, o.Name)
+		return x.batch(resolver.Procedure, request, resolver.Batch, o.Name, at, group)
 	}
 	x.seen["get lookup"]++
 	request.Set(fd, v)
+	x.record(at, resolver.Procedure, request, group)
 	a := x.backend.unary(resolver.Procedure, request)
 	if a.code == connect.CodeNotFound {
 		return nil, nil
 	}
 	if a.code != 0 {
-		return nil, rpcError(a.code)
+		return nil, a.fieldError()
 	}
 	return x.read(a.response, resolver.ResponseField, ir.TypeRef{Name: o.Name, Kind: ir.KindObject}), nil
 }
 
-func (x *reference) batch(procedure string, request protoreflect.Message, batch *ir.Batch, typeName string) (any, *fieldError) {
-	x.batchCalls[procedure]++
+func (x *reference) record(at site, procedure string, request protoreflect.Message, group string) {
+	x.calls = append(x.calls, call{at: at, procedure: procedure, request: callKey(procedure, request), group: group})
+}
+
+func (x *reference) batch(procedure string, request protoreflect.Message, batch *ir.Batch, typeName string, at site, group string) (any, *fieldError) {
+	x.record(at, procedure, request, group)
 	a := x.backend.batchKey(procedure, request)
 	if a.code != 0 {
-		return nil, rpcError(a.code)
+		return nil, a.fieldError()
 	}
 	items := []any{}
 	for _, entity := range a.entities {
@@ -376,7 +410,7 @@ func (x *reference) batch(procedure string, request protoreflect.Message, batch 
 }
 
 // call resolves a field backed by an RPC that is not a lookup.
-func (x *reference) call(o objectValue, f *ir.Field, s *selection) (any, *fieldError) {
+func (x *reference) call(o objectValue, f *ir.Field, s *selection, at site) (any, *fieldError) {
 	rpc := f.Source.RPC
 	md := x.backend.method(rpc.Procedure)
 	request := dynamicpb.NewMessage(md.Input())
@@ -410,12 +444,13 @@ func (x *reference) call(o objectValue, f *ir.Field, s *selection) (any, *fieldE
 	}
 	if rpc.Batch != nil {
 		x.seen["batch field"]++
-		return x.batch(rpc.Procedure, request, rpc.Batch, f.Type.Name)
+		return x.batch(rpc.Procedure, request, rpc.Batch, f.Type.Name, at, at.below)
 	}
 	x.seen["single field"]++
+	x.record(at, rpc.Procedure, request, at.path)
 	a := x.backend.unary(rpc.Procedure, request)
 	if a.code != 0 {
-		return nil, rpcError(a.code)
+		return nil, a.fieldError()
 	}
 	switch {
 	case rpc.ReturnsTrue:
@@ -532,6 +567,7 @@ func (x *reference) enum(name string, number int32) any {
 			continue
 		}
 		if e.Unspecified != nil && *e.Unspecified == number {
+			x.seen["unspecified enum value"]++
 			return nil
 		}
 		for _, v := range e.Values {

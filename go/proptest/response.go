@@ -83,9 +83,12 @@ func decodeOrdered(dec *json.Decoder) (any, error) {
 
 func decodeError(v any) failure {
 	var out failure
+	var message string
 	object, _ := v.(orderedObject)
 	for _, m := range object {
 		switch m.key {
+		case "message":
+			message, _ = m.value.(string)
 		case "path":
 			elements, _ := m.value.([]any)
 			for _, element := range elements {
@@ -99,6 +102,9 @@ func decodeError(v any) failure {
 				}
 			}
 		}
+	}
+	if out.code != "" {
+		out.message = message
 	}
 	return out
 }
@@ -119,7 +125,7 @@ func compareResponse(got *response, data any, nulls []nullPosition) error {
 		// Any failure that nulled the position is accepted: the runtime does
 		// not call the RPCs below a position that a shallower failure already
 		// nulled, so it cannot always report the first one in response order.
-		if !slices.Contains(nulls[i].causes, err) {
+		if !slices.ContainsFunc(nulls[i].causes, err.same) {
 			return fmt.Errorf("errors[%d] is %v, want one of %v, which null %q", i, err, nulls[i].causes, nulls[i].path)
 		}
 	}
