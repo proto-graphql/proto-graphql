@@ -663,7 +663,7 @@ func graphQLKeyToken(v any) string {
 	return fmt.Sprintf("%T:%v", v, v)
 }
 
-func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Object, irField *ir.Field, cf *collectedField) []fieldResolution {
+func (ex *executor) resolveReferenceGroup(parents []*selInstance, fp *fieldPlan, cf *collectedField) []fieldResolution {
 	results := make([]fieldResolution, len(parents))
 	paths := fieldPaths(parents, cf.responseKey)
 	failAll := func(msg string) []fieldResolution {
@@ -672,77 +672,56 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 		}
 		return results
 	}
-	src := irField.Source.Reference
-	targetName := irField.Type.Name
-	target := ex.c.objects[targetName]
+	rp := fp.reference
+	if rp == nil {
+		return failAll(fmt.Sprintf("reference target type %q is not defined", fp.tr.Name))
+	}
+	target := rp.target
 	if target == nil {
-		return failAll(fmt.Sprintf("reference target type %q is not defined", targetName))
+		return failAll(fmt.Sprintf("reference target type %q is not defined", rp.targetName))
 	}
-	if len(target.Key) != 1 {
-		return failAll(fmt.Sprintf("reference target type %q must have exactly one key", targetName))
+	if len(target.key) != 1 {
+		return failAll(fmt.Sprintf("reference target type %q must have exactly one key", rp.targetName))
 	}
-	targetKeyField := objectFieldIR(target, target.Key[0])
+	targetKeyField := rp.targetKeyField
 	if targetKeyField == nil {
-		return failAll(fmt.Sprintf("reference target type %q has no key field %q", targetName, target.Key[0]))
+		return failAll(fmt.Sprintf("reference target type %q has no key field %q", rp.targetName, rp.targetKeyName))
 	}
-	keyType := targetKeyField.Type
+	keyType := rp.keyType
 	if keyType.Kind != ir.KindScalar {
-		return failAll(fmt.Sprintf("reference key field %q on %s must have a scalar type", targetKeyField.Name, targetName))
+		return failAll(fmt.Sprintf("reference key field %q on %s must have a scalar type", targetKeyField.name, rp.targetName))
 	}
-	const (
-		refLookupNone = iota
-		refLookupKeyObject
-		refLookupBatch
-		refLookupGet
-	)
-	mode := refLookupNone
-	var rpc *ir.RPCSource
-	var lookupField *ir.Field
-	if er := target.EntityResolver; er != nil {
-		rpc = &ir.RPCSource{Procedure: er.Procedure, ResponseField: er.ResponseField, Batch: er.Batch}
-		if er.Batch != nil {
-			mode = refLookupBatch
-		} else {
-			mode = refLookupGet
-			lookupField = &ir.Field{
-				Name: targetKeyField.Name,
-				Type: ir.TypeRef{Name: targetName, Kind: ir.KindObject, Nullable: true},
-				Args: []*ir.Argument{{
-					Name:         target.Key[0],
-					Type:         keyType,
-					RequestField: er.KeyField,
-				}},
-				Source: ir.FieldSource{RPC: rpc},
-			}
-		}
-	} else if target.Message == "" {
-		mode = refLookupKeyObject
-	}
-	var method protoreflect.MethodDescriptor
+	mode := rp.mode
+	resolver := rp.resolver
 	var reqKeyFD protoreflect.FieldDescriptor
-	var getArg *ir.Argument
+	resolverProc := ""
+	if resolver != nil {
+		resolverProc = resolver.procedure
+	}
 	switch mode {
 	case refLookupBatch:
-		method = ex.c.methods[rpc.Procedure]
-		if method == nil {
-			return failAll(fmt.Sprintf("procedure %q is not registered on the Connect server", rpc.Procedure))
+		if resolver == nil || !resolver.methodOK || resolver.batch == nil {
+			return failAll(fmt.Sprintf("procedure %q is not registered on the Connect server", resolverProc))
 		}
-		reqKeyFD = method.Input().Fields().ByNumber(protoreflect.FieldNumber(rpc.Batch.KeyField))
+		reqKeyFD = resolver.batch.keyFD
+		requestName := ""
+		if resolver.requestDesc != nil {
+			requestName = string(resolver.requestDesc.FullName())
+		}
 		if reqKeyFD == nil || !reqKeyFD.IsList() || reqKeyFD.IsMap() {
-			return failAll(fmt.Sprintf("batch key field number %d is not valid on request message %s", rpc.Batch.KeyField, method.Input().FullName()))
+			return failAll(fmt.Sprintf("batch key field number %d is not valid on request message %s", resolver.batch.keyFieldNumber, requestName))
 		}
 	case refLookupGet:
-		method = ex.c.methods[rpc.Procedure]
-		if method == nil {
-			return failAll(fmt.Sprintf("procedure %q is not registered on the Connect server", rpc.Procedure))
+		if resolver == nil || !resolver.methodOK || resolver.get == nil {
+			return failAll(fmt.Sprintf("procedure %q is not registered on the Connect server", resolverProc))
 		}
-		if len(lookupField.Args) != 1 {
-			return failAll(fmt.Sprintf("lookup field %q on Query must have exactly one argument", lookupField.Name))
+		reqKeyFD = resolver.get.keyFD
+		requestName := ""
+		if resolver.requestDesc != nil {
+			requestName = string(resolver.requestDesc.FullName())
 		}
-		getArg = lookupField.Args[0]
-		reqKeyFD = method.Input().Fields().ByNumber(protoreflect.FieldNumber(getArg.RequestField))
 		if reqKeyFD == nil || reqKeyFD.IsList() || reqKeyFD.IsMap() {
-			return failAll(fmt.Sprintf("lookup request field number %d is not valid on request message %s", getArg.RequestField, method.Input().FullName()))
+			return failAll(fmt.Sprintf("lookup request field number %d is not valid on request message %s", resolver.get.keyFieldNumber, requestName))
 		}
 	}
 	type occurrence struct {
@@ -764,20 +743,32 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 			states[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("object %s has no proto message", p.obj.typeName))}
 			continue
 		}
-		fd := p.obj.msg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(src.Number))
+		fd := rp.sourceFD
+		isMap := rp.sourceFDIsMap
+		isList := rp.sourceFDIsList
+		hasPresence := rp.sourceFDHasPres
+		msgDesc := p.obj.msg.Descriptor()
+		if fd == nil || rp.sourceOwner == nil || rp.sourceOwner != msgDesc {
+			fd = msgDesc.Fields().ByNumber(protoreflect.FieldNumber(rp.sourceNumber))
+			if fd != nil {
+				isMap = fd.IsMap()
+				isList = fd.IsList()
+				hasPresence = fd.HasPresence()
+			}
+		}
 		if fd == nil {
-			states[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("proto field number %d is not found on %s", src.Number, p.obj.msg.Descriptor().FullName()))}
+			states[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("proto field number %d is not found on %s", rp.sourceNumber, p.obj.msg.Descriptor().FullName()))}
 			continue
 		}
-		if fd.IsMap() {
+		if isMap {
 			states[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("reference field %s must not be a map", fd.FullName()))}
 			continue
 		}
-		if irField.Type.List != fd.IsList() {
+		if fp.tr.List != isList {
 			states[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("reference field %s does not match the GraphQL list type", fd.FullName()))}
 			continue
 		}
-		if fd.IsList() {
+		if isList {
 			states[i].list = true
 			list := p.obj.msg.Get(fd).List()
 			items := make([]any, 0, list.Len())
@@ -787,13 +778,13 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 					items = append(items, nil)
 					continue
 				}
-				kv, err := ex.c.encodeScalar(keyType, protoValue{fd: fd, v: v})
+				kv, err := rp.keyTypePlan.scalar.encode(protoValue{fd: fd, v: v})
 				if err != nil {
 					items = append(items, listElementError{err: err})
 					continue
 				}
 				if mode == refLookupNone || mode == refLookupKeyObject {
-					items = append(items, objectValue{typeName: targetName, keys: map[string]any{src.Key: kv}})
+					items = append(items, objectValue{typeName: rp.targetName, keys: map[string]any{rp.refKeyName: kv}})
 					continue
 				}
 				tr := keyType
@@ -819,20 +810,20 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 			states[i].items = items
 			continue
 		}
-		if fd.HasPresence() && !p.obj.msg.Has(fd) {
+		if hasPresence && !p.obj.msg.Has(fd) {
 			continue
 		}
 		v := p.obj.msg.Get(fd)
 		if protoKeyIsZero(fd, v) {
 			continue
 		}
-		kv, err := ex.c.encodeScalar(keyType, protoValue{fd: fd, v: v})
+		kv, err := rp.keyTypePlan.scalar.encode(protoValue{fd: fd, v: v})
 		if err != nil {
 			states[i].err = &fieldError{message: prefixPath(paths[i], err.Error())}
 			continue
 		}
 		if mode == refLookupNone || mode == refLookupKeyObject {
-			states[i].scalar = objectValue{typeName: targetName, keys: map[string]any{src.Key: kv}}
+			states[i].scalar = objectValue{typeName: rp.targetName, keys: map[string]any{rp.refKeyName: kv}}
 			continue
 		}
 		tr := keyType
@@ -881,7 +872,7 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 		}
 		var chunks []*chunkOutcome
 		chunkByToken := map[string]*chunkOutcome{}
-		for _, chunk := range chunkKeys(uniqueTokens, rpc.Batch.MaxBatchSize) {
+		for _, chunk := range chunkKeys(uniqueTokens, resolver.batch.maxBatchSize) {
 			minParent := -1
 			for _, tok := range chunk {
 				if p := tokenMinParent[tok]; minParent < 0 || p < minParent {
@@ -905,17 +896,17 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 						co.panicStack = debug.Stack()
 					}
 				}()
-				req := dynamicpb.NewMessage(method.Input())
+				req := dynamicpb.NewMessage(resolver.requestDesc)
 				list := req.Mutable(reqKeyFD).List()
 				for _, tok := range co.chunk {
 					list.Append(uniqueVals[tok])
 				}
-				resp, ferr := ex.callProcedure(rpc.Procedure, req)
+				resp, ferr := ex.callProcedure(resolver.procedure, req)
 				if ferr != nil {
 					co.ferr = ferr
 					return
 				}
-				byToken, err := batchResponseByKey(resp, rpc.Batch.EntityField, rpc.Batch.EntityKey)
+				byToken, err := resolver.batch.response.byKey(resp)
 				if err != nil {
 					co.localErr = err
 					return
@@ -957,7 +948,7 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 			switch len(matches) {
 			case 0:
 			case 1:
-				obj := objectValue{msg: matches[0], typeName: targetName}
+				obj := objectValue{msg: matches[0], typeName: rp.targetName}
 				if occ.elem < 0 {
 					states[occ.parent].scalar = obj
 				} else {
@@ -1010,9 +1001,9 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 						oc.panicStack = debug.Stack()
 					}
 				}()
-				req := dynamicpb.NewMessage(method.Input())
+				req := dynamicpb.NewMessage(resolver.requestDesc)
 				req.Set(reqKeyFD, uniqueVals[tok])
-				resp, ferr := ex.callProcedure(rpc.Procedure, req)
+				resp, ferr := ex.callProcedure(resolver.procedure, req)
 				if ferr != nil {
 					if isNotFoundFieldError(ferr) {
 						oc.raw = nil
@@ -1021,7 +1012,7 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, objDef *ir.Obj
 					oc.rpcErr = ferr
 					return
 				}
-				raw, rerr := ex.readRPCResponse(lookupField, rpc, resp, nil)
+				raw, rerr := resolver.get.response.readResponse(resp, nil)
 				if rerr != nil {
 					oc.localErr = rerr
 					return

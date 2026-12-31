@@ -1343,7 +1343,7 @@ func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, f
 	tr := fp.tr
 	switch fp.source {
 	case fieldSourceReference:
-		return tr, fp.typePlan, ex.resolveReferenceGroup(parents, ex.c.objects[typeName], fp.ir, cf)
+		return tr, fp.typePlan, ex.resolveReferenceGroup(parents, fp, cf)
 	case fieldSourceRPC:
 		if fp.ir.Source.RPC.Batch != nil {
 			return tr, fp.typePlan, ex.resolveBatchRPCGroup(parents, ex.c.objects[typeName], fp.ir, cf)
