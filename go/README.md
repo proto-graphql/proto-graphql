@@ -161,11 +161,20 @@ next to the generated Go code under a `...graphqlconnect` directory. The
 file must have a Go import path (`go_package` or an `M` mapping) or generation
 fails.
 
-Services without any resolver get no Go variable and no output file. Output
-paths are compared case-insensitively in every environment, because
-case-insensitive filesystems treat paths that differ only in case as the same
-file. Generation fails if two outputs of the plugin have the same path or paths
-that differ only in case.
+The plugin writes one SDL file per service that gets an `XxxSubgraph` variable,
+in the same directory as the Go file and named after the proto service's
+fully-qualified name. For the example above it is
+`gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql`.
+Services without any resolver get no Go variable and no SDL file. The file
+starts with a generated-code comment naming the proto source, the service, and
+the federation dialect, followed by the subgraph's source schema SDL. Its
+contents are the same subgraph SDL that `_service { sdl }` returns. Pass this
+file as the source schema to the tool that composes your subgraphs. This tool
+only writes the file: it does not upload the file to a registry and does not
+compose schemas. Output paths are compared case-insensitively in every
+environment, because case-insensitive filesystems treat paths that differ only
+in case as the same file. Generation fails if two outputs of the plugin (Go
+files and SDL files) have the same path or paths that differ only in case.
 
 ### 3. Mount it on your server
 
@@ -1066,6 +1075,11 @@ Pass arguments in the plugin's `opt:` field, comma-separated.
   `default_api_level`, etc.) is rejected with
   `unsupported plugin argument "<name>"`. A missing Go import path and an
   invalid `paths` value are reported by `protogen`.
+- The plugin always writes one SDL file per service that gets an `XxxSubgraph`
+  variable, in the same directory as the Go file and named
+  `<fully-qualified service name>.graphql`. There are no plugin arguments to
+  disable the SDL files or change their location. See Getting started for the
+  file's contents.
 
 ## Runtime
 

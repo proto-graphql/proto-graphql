@@ -4,6 +4,11 @@ A runnable Connect service that is also an Apollo Federation 2 subgraph. It
 serves `Query`, `Mutation`, a `Review` entity, and a `User` type owned by
 another subgraph, plus the runtime `_service` and `_entities` fields.
 
+The generated source schema for this subgraph is in
+`gen/reviews/v1/reviewsv1graphqlconnect/reviews.v1.ReviewService.graphql`,
+next to the generated Go code. It is the SDL file the plugin writes for the
+`reviews.v1.ReviewService` service; pass it to your composition tool.
+
 The example's `buf.gen.yaml` passes `federation=apollo2` to
 `protoc-gen-graphqlconnect`. Regenerate the example with `make generate-go`
 from the repository root or with `buf generate` using this directory's
