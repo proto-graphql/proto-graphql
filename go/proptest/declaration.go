@@ -22,6 +22,9 @@ import (
 // candidates. Removing any element therefore leaves a valid declaration, which
 // lets rapid shrink a counterexample one element at a time.
 type declaration struct {
+	// strict makes object fields non-null by default, so that a failure nulls
+	// several levels of the response.
+	strict     bool
 	messages   []messageDecl
 	unions     []unionDecl
 	extraRoots []resultDecl
@@ -105,11 +108,13 @@ const (
 	idOption    = "[(graphql.field).id = true]"
 )
 
-// scalarTypes starts with the types that make the simplest counterexample.
+// scalarTypes starts with the types that make the simplest counterexample. The
+// enums are repeated because they have more cases to cover than other types.
 var scalarTypes = []string{
 	"string", "int32", "bool", "Color", "Size", "int64", "uint32", "uint64", "float", "double", "bytes",
 	"sint32", "sfixed64", "google.protobuf.Timestamp", "google.protobuf.StringValue",
 	"google.protobuf.UInt32Value", "google.protobuf.Int64Value", "google.protobuf.BoolValue",
+	"Color", "Color", "Size",
 }
 
 // externalTypes are the GraphQL types owned by other subgraphs. Their key is
@@ -121,12 +126,22 @@ func oneIn(t *rapid.T, n int, label string) bool {
 }
 
 func drawDeclaration(t *rapid.T) *declaration {
-	return &declaration{
+	d := &declaration{
+		strict:     rapid.Bool().Draw(t, "strict"),
 		messages:   rapid.SliceOfN(rapid.Custom(drawMessageDecl), 1, maxMessages).Draw(t, "messages"),
 		unions:     rapid.SliceOfN(rapid.Custom(drawUnionDecl), 0, 1).Draw(t, "unions"),
 		extraRoots: rapid.SliceOfN(rapid.Custom(drawResultDecl), 0, 1).Draw(t, "extra root fields"),
-		typeFields: rapid.SliceOfN(rapid.Custom(drawTypeFieldDecl), 0, 4).Draw(t, "type fields"),
+		typeFields: rapid.SliceOfN(rapid.Custom(drawTypeFieldDecl), 0, 6).Draw(t, "type fields"),
 	}
+	if oneIn(t, 3, "recursive") {
+		// With a single type, every RPC field can be selected again below its own
+		// result. Long chains of calls in several branches are rare otherwise.
+		d.strict, d.messages = true, d.messages[:1]
+		d.typeFields = append(d.typeFields,
+			typeFieldDecl{parent: len(externalTypes), result: resultDecl{repeated: true}},
+			typeFieldDecl{parent: len(externalTypes), batch: true})
+	}
+	return d
 }
 
 func drawMessageDecl(t *rapid.T) messageDecl {
@@ -332,6 +347,15 @@ func (w *protoWriter) message(index int, m messageDecl) {
 	w.line("}")
 }
 
+// outputNullability renders the nullability of a field, or nothing when the
+// default of the translation applies.
+func (w *protoWriter) outputNullability(drawn string, object bool) string {
+	if drawn == "" && object && w.d.strict {
+		drawn = "NON_NULL"
+	}
+	return when(drawn != "", " output_nullability: "+drawn)
+}
+
 func when(ok bool, text string) string {
 	if ok {
 		return text
@@ -342,8 +366,7 @@ func when(ok bool, text string) string {
 // field writes f with the given field number and returns the next free number.
 func (w *protoWriter) field(f fieldDecl, number int) int {
 	label := when(f.repeated, "repeated ")
-	options := when(f.nullability != "", " output_nullability: "+f.nullability)
-	typ := f.scalar
+	typ, nullability := f.scalar, f.nullability
 	switch f.form {
 	case formOneof:
 		if f.required {
@@ -351,6 +374,7 @@ func (w *protoWriter) field(f fieldDecl, number int) int {
 		}
 		return w.oneof(fmt.Sprintf("choice%d", number), number, f.members)
 	case formReference:
+		options := w.outputNullability(nullability, true)
 		names, keyTypes := w.d.referenceTargets()
 		target := pick(names, f.target)
 		w.line(`  %s%s ref%d_id = %d [(graphql.field) = { id: true federation: { reference: { type: %q key: "id" name: "ref%d" } }%s }];`,
@@ -363,6 +387,7 @@ func (w *protoWriter) field(f fieldDecl, number int) int {
 			label = "optional "
 		}
 	}
+	options := w.outputNullability(nullability, f.form == formComposite)
 	options += when(f.renamed, fmt.Sprintf(" name: \"renamed%d\"", number))
 	w.line("  %s%s f%d = %d%s;", label, typ, number, number, when(options != "", " [(graphql.field) = {"+options+" }]"))
 	return number + 1
@@ -430,7 +455,8 @@ func (w *protoWriter) result(r resultDecl) (response, option string) {
 	case resultComposite:
 		typ = pick(w.d.composites(), r.target)
 	}
-	options := when(r.nullability != "", " [(graphql.field).output_nullability = "+r.nullability+"]")
+	options := w.outputNullability(r.nullability, r.form == resultComposite)
+	options = when(options != "", " [(graphql.field) = {"+options+" }]")
 	response = fmt.Sprintf("%s%s result = 1%s;", when(r.repeated, "repeated "), typ, options)
 	return response, when(!r.whole, ` response_field: "result"`)
 }
