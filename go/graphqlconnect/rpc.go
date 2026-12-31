@@ -10,9 +10,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/dynamicpb"
-
-	"github.com/proto-graphql/proto-graphql/go/internal/ir"
 )
 
 type fieldError struct {
@@ -69,13 +66,8 @@ func (s *rpcServerStream) Send(msg any) error {
 	return nil
 }
 
-func (ex *executor) callRPC(irField *ir.Field, req *dynamicpb.Message) (proto.Message, *fieldError) {
-	return ex.callProcedure(irField.Source.RPC.Procedure, req)
-}
-
-func (ex *executor) callProcedure(proc string, req proto.Message) (proto.Message, *fieldError) {
-	spec, ok := ex.c.specs[proc]
-	if !ok {
+func (ex *executor) callProcedurePlan(proc string, spec connect.Spec, specOK bool, req proto.Message) (proto.Message, *fieldError) {
+	if !specOK {
 		return nil, &fieldError{message: fmt.Sprintf("procedure %q is not registered on the Connect server", proc)}
 	}
 	info := &connect.CallInfo{
@@ -133,4 +125,32 @@ func contextErrorCode(err error) connect.Code {
 	default:
 		return connect.CodeUnknown
 	}
+}
+
+func (ex *executor) callProcedure(proc string, req proto.Message) (proto.Message, *fieldError) {
+	spec, ok := ex.c.specs[proc]
+	if !ok {
+		return nil, &fieldError{message: fmt.Sprintf("procedure %q is not registered on the Connect server", proc)}
+	}
+	info := &connect.CallInfo{
+		Spec:             spec,
+		PeerAddr:         ex.httpReq.RemoteAddr,
+		Protocol:         "graphql",
+		Codec:            "json",
+		RequestEncoding:  "identity",
+		ResponseEncoding: "identity",
+	}
+	for key, vals := range ex.httpReq.Header {
+		info.RequestHeader().SetValues(key, append([]string(nil), vals...))
+	}
+	info.RequestHeader().Set("Host", ex.httpReq.Host)
+	ctx := ex.httpReq.Context()
+	stream := &rpcServerStream{request: req}
+	if err := ex.c.server.Call(ctx, proc, info, stream); err != nil {
+		return nil, connectErrorToFieldError(ctx, err)
+	}
+	if !stream.sent || stream.response == nil {
+		return nil, &fieldError{message: fmt.Sprintf("RPC %s returned no response message", proc)}
+	}
+	return stream.response, nil
 }

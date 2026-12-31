@@ -15,18 +15,6 @@ import (
 	"github.com/proto-graphql/proto-graphql/go/internal/ir"
 )
 
-func objectFieldIR(o *ir.Object, name string) *ir.Field {
-	if o == nil {
-		return nil
-	}
-	for _, f := range o.Fields {
-		if f.Name == name {
-			return f
-		}
-	}
-	return nil
-}
-
 func fieldPaths(parents []*selInstance, responseKey string) [][]any {
 	paths := make([][]any, len(parents))
 	for i, p := range parents {
@@ -86,37 +74,7 @@ func chunkKeys(keys []string, maxBatchSize uint32) [][]string {
 	return chunks
 }
 
-func batchResponseByKey(resp proto.Message, entityField, entityKey int32) (map[string][]protoreflect.Message, error) {
-	respMsg := resp.ProtoReflect()
-	efd := respMsg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(entityField))
-	if efd == nil {
-		return nil, fmt.Errorf("batch entity field number %d is not found on response message %s", entityField, respMsg.Descriptor().FullName())
-	}
-	if !efd.IsList() || efd.IsMap() || (efd.Kind() != protoreflect.MessageKind && efd.Kind() != protoreflect.GroupKind) {
-		return nil, fmt.Errorf("batch entity field %s is not a repeated message field", efd.FullName())
-	}
-	msgDesc := efd.Message()
-	keyFD := msgDesc.Fields().ByNumber(protoreflect.FieldNumber(entityKey))
-	if keyFD == nil {
-		return nil, fmt.Errorf("batch entity key field number %d is not found on %s", entityKey, msgDesc.FullName())
-	}
-	if keyFD.IsList() || keyFD.IsMap() {
-		return nil, fmt.Errorf("batch entity key field %s must not be repeated", keyFD.FullName())
-	}
-	list := respMsg.Get(efd).List()
-	out := map[string][]protoreflect.Message{}
-	for i := 0; i < list.Len(); i++ {
-		m := list.Get(i).Message()
-		token, err := protoKeyToken(keyFD, m.Get(keyFD))
-		if err != nil {
-			return nil, err
-		}
-		out[token] = append(out[token], m)
-	}
-	return out, nil
-}
-
-func (ex *executor) resolveSingleRPCGroup(parents []*selInstance, objDef *ir.Object, irField *ir.Field, cf *collectedField) []fieldResolution {
+func (ex *executor) resolveSingleRPCGroup(parents []*selInstance, fp *fieldPlan, cf *collectedField) []fieldResolution {
 	results := make([]fieldResolution, len(parents))
 	paths := fieldPaths(parents, cf.responseKey)
 	failAll := func(msg string) []fieldResolution {
@@ -125,16 +83,19 @@ func (ex *executor) resolveSingleRPCGroup(parents []*selInstance, objDef *ir.Obj
 		}
 		return results
 	}
-	rpc := irField.Source.RPC
-	method := ex.c.methods[rpc.Procedure]
-	if method == nil {
-		return failAll(fmt.Sprintf("procedure %q is not registered on the Connect server", rpc.Procedure))
+	rp := fp.rpc
+	if rp == nil || !rp.methodOK {
+		proc := ""
+		if rp != nil {
+			proc = rp.procedure
+		}
+		return failAll(fmt.Sprintf("procedure %q is not registered on the Connect server", proc))
 	}
-	args, err := ex.resolveArguments(cf.field, irField.Args)
+	args, err := ex.resolveArguments(cf.field, rp.args)
 	if err != nil {
 		return failAll("argument error: " + err.Error())
 	}
-	baseReq, err := ex.c.buildRequest(method, irField, args)
+	baseReq, err := ex.c.buildRequest(rp.method, fp.ir, args)
 	if err != nil {
 		return failAll(err.Error())
 	}
@@ -151,7 +112,7 @@ func (ex *executor) resolveSingleRPCGroup(parents []*selInstance, objDef *ir.Obj
 	slots := make([]callSlot, len(parents))
 	for i, p := range parents {
 		req := proto.Clone(baseReq)
-		if err := ex.fillRequestBindings(req.ProtoReflect(), p.obj, objDef, rpc.Bindings); err != nil {
+		if err := ex.fillRequestBindings(req.ProtoReflect(), p.obj, rp); err != nil {
 			slots[i].prepErr = err
 			continue
 		}
@@ -172,7 +133,7 @@ func (ex *executor) resolveSingleRPCGroup(parents []*selInstance, objDef *ir.Obj
 					slots[i].panicStack = debug.Stack()
 				}
 			}()
-			slots[i].resp, slots[i].ferr = ex.callProcedure(rpc.Procedure, slots[i].req)
+			slots[i].resp, slots[i].ferr = ex.callProcedurePlan(rp.procedure, rp.spec, rp.specOK, slots[i].req)
 		}})
 	}
 	runTasks(tasks)
@@ -194,7 +155,7 @@ func (ex *executor) resolveSingleRPCGroup(parents []*selInstance, objDef *ir.Obj
 			results[i].err = slots[i].ferr
 			continue
 		}
-		raw, ferr := ex.readRPCResponse(irField, rpc, slots[i].resp, paths[i])
+		raw, ferr := rp.response.readResponse(slots[i].resp, paths[i])
 		if ferr != nil {
 			results[i].err = ferr
 			continue
@@ -204,45 +165,51 @@ func (ex *executor) resolveSingleRPCGroup(parents []*selInstance, objDef *ir.Obj
 	return results
 }
 
-func (ex *executor) fillRequestBindings(reqMsg protoreflect.Message, parent objectValue, objDef *ir.Object, bindings []*ir.Binding) error {
-	reqDesc := reqMsg.Descriptor()
-	for _, b := range bindings {
-		reqFD := reqDesc.Fields().ByNumber(protoreflect.FieldNumber(b.RequestField))
+func (ex *executor) fillRequestBindings(reqMsg protoreflect.Message, parent objectValue, rp *rpcCallPlan) error {
+	for _, b := range rp.bindings {
+		reqFD := b.requestFD
 		if reqFD == nil {
-			return fmt.Errorf("request field number %d is not found on %s", b.RequestField, reqDesc.FullName())
+			reqDesc := reqMsg.Descriptor()
+			reqFD = reqDesc.Fields().ByNumber(protoreflect.FieldNumber(b.requestField))
+			if reqFD == nil {
+				return fmt.Errorf("request field number %d is not found on %s", b.requestField, reqDesc.FullName())
+			}
 		}
-		parentField := objectFieldIR(objDef, b.ParentField)
+		parentField := b.parentField
 		if parentField == nil {
-			return fmt.Errorf("parent field %q is not defined on object type %q", b.ParentField, objDef.Name)
+			return fmt.Errorf("parent field %q is not defined on object type %q", b.parentName, b.objectName)
 		}
-		switch {
-		case parentField.Source.Key != nil:
+		switch parentField.source {
+		case fieldSourceKey:
 			if parent.keys == nil {
 				return fmt.Errorf("object %s holds no key value", parent.typeName)
 			}
-			val, ok := parent.keys[parentField.Name]
+			val, ok := parent.keys[parentField.name]
 			if !ok || val == nil {
 				continue
 			}
-			if err := ex.c.setInputField(reqMsg, reqFD, parentField.Type, normalizeInputValue(val)); err != nil {
-				return fmt.Errorf("binding %q: %w", parentField.Name, err)
+			if err := ex.c.setInputField(reqMsg, reqFD, parentField.tr, normalizeInputValue(val)); err != nil {
+				return fmt.Errorf("binding %q: %w", parentField.name, err)
 			}
-		case parentField.Source.ProtoField != nil:
+		case fieldSourceProtoField:
 			if parent.msg == nil {
 				return fmt.Errorf("object %s has no proto message", parent.typeName)
 			}
-			pfd := parent.msg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(parentField.Source.ProtoField.Number))
-			if pfd == nil {
-				return fmt.Errorf("proto field number %d is not found on %s", parentField.Source.ProtoField.Number, parent.msg.Descriptor().FullName())
+			pfd := b.parentProtoFD
+			if pfd == nil || parentField.protoOwner == nil || parentField.protoOwner != parent.msg.Descriptor() {
+				pfd = parent.msg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(parentField.protoNumber))
+				if pfd == nil {
+					return fmt.Errorf("proto field number %d is not found on %s", parentField.protoNumber, parent.msg.Descriptor().FullName())
+				}
 			}
 			if pfd.HasPresence() && !parent.msg.Has(pfd) {
 				continue
 			}
 			if err := copyProtoFieldValue(reqMsg, reqFD, parent.msg, pfd); err != nil {
-				return fmt.Errorf("binding %q: %w", parentField.Name, err)
+				return fmt.Errorf("binding %q: %w", parentField.name, err)
 			}
 		default:
-			return fmt.Errorf("parent field %q is not backed by a proto field or key", b.ParentField)
+			return fmt.Errorf("parent field %q is not backed by a proto field or key", parentField.name)
 		}
 	}
 	return nil
@@ -306,21 +273,31 @@ func convertProtoValueForCopy(srcFD protoreflect.FieldDescriptor, v protoreflect
 	}
 }
 
-func (ex *executor) batchKeyProtoValue(parent objectValue, objDef *ir.Object, fieldName string, keyFD protoreflect.FieldDescriptor) (protoreflect.Value, bool, error) {
-	fieldIR := objectFieldIR(objDef, fieldName)
+func (ex *executor) batchKeyProtoValue(parent objectValue, bp *objectBatchPlan, keyFD protoreflect.FieldDescriptor) (protoreflect.Value, bool, error) {
+	fieldIR := bp.keyParentField
 	if fieldIR == nil {
-		return protoreflect.Value{}, false, fmt.Errorf("parent field %q is not defined on object type %q", fieldName, objDef.Name)
+		name := ""
+		objName := ""
+		if bp.keyBinding != nil {
+			name = bp.keyBinding.parentName
+			objName = bp.keyBinding.objectName
+		}
+		return protoreflect.Value{}, false, fmt.Errorf("parent field %q is not defined on object type %q", name, objName)
 	}
-	if fieldIR.Source.ProtoField != nil {
+	switch fieldIR.source {
+	case fieldSourceProtoField:
 		if parent.msg == nil {
 			return protoreflect.Value{}, false, fmt.Errorf("object %s has no proto message", parent.typeName)
 		}
-		pfd := parent.msg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(fieldIR.Source.ProtoField.Number))
-		if pfd == nil {
-			return protoreflect.Value{}, false, fmt.Errorf("proto field number %d is not found on %s", fieldIR.Source.ProtoField.Number, parent.msg.Descriptor().FullName())
+		pfd := fieldIR.protoFD
+		if pfd == nil || fieldIR.protoOwner == nil || fieldIR.protoOwner != parent.msg.Descriptor() {
+			pfd = parent.msg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(fieldIR.protoNumber))
+			if pfd == nil {
+				return protoreflect.Value{}, false, fmt.Errorf("proto field number %d is not found on %s", fieldIR.protoNumber, parent.msg.Descriptor().FullName())
+			}
 		}
 		if pfd.IsList() || pfd.IsMap() {
-			return protoreflect.Value{}, false, fmt.Errorf("parent key field %q must not be repeated", fieldName)
+			return protoreflect.Value{}, false, fmt.Errorf("parent key field %q must not be repeated", fieldIR.name)
 		}
 		if pfd.HasPresence() && !parent.msg.Has(pfd) {
 			return protoreflect.Value{}, false, nil
@@ -330,19 +307,18 @@ func (ex *executor) batchKeyProtoValue(parent objectValue, objDef *ir.Object, fi
 			return protoreflect.Value{}, false, err
 		}
 		return pv, true, nil
-	}
-	if fieldIR.Source.Key != nil {
+	case fieldSourceKey:
 		if parent.keys == nil {
 			return protoreflect.Value{}, false, fmt.Errorf("object %s holds no key value", parent.typeName)
 		}
-		val, ok := parent.keys[fieldName]
+		val, ok := parent.keys[fieldIR.name]
 		if !ok || val == nil {
 			return protoreflect.Value{}, false, nil
 		}
-		if fieldIR.Type.Kind != ir.KindScalar {
-			return protoreflect.Value{}, false, fmt.Errorf("parent key field %q must have a scalar type", fieldName)
+		if fieldIR.tr.Kind != ir.KindScalar {
+			return protoreflect.Value{}, false, fmt.Errorf("parent key field %q must have a scalar type", fieldIR.name)
 		}
-		tr := fieldIR.Type
+		tr := fieldIR.tr
 		tr.List = false
 		pv, err := ex.c.convertNonListInput(tr, keyFD, normalizeInputValue(val))
 		if err != nil {
@@ -350,7 +326,7 @@ func (ex *executor) batchKeyProtoValue(parent objectValue, objDef *ir.Object, fi
 		}
 		return pv, true, nil
 	}
-	return protoreflect.Value{}, false, fmt.Errorf("parent field %q is not backed by a proto field or key", fieldName)
+	return protoreflect.Value{}, false, fmt.Errorf("parent field %q is not backed by a proto field or key", fieldIR.name)
 }
 
 func convertProtoKeyValueForRequest(srcFD protoreflect.FieldDescriptor, v protoreflect.Value, dstFD protoreflect.FieldDescriptor) (protoreflect.Value, error) {
@@ -438,7 +414,7 @@ func isUnsignedKeyKind(k protoreflect.Kind) bool {
 	}
 }
 
-func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Object, irField *ir.Field, cf *collectedField) []fieldResolution {
+func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, fp *fieldPlan, cf *collectedField) []fieldResolution {
 	results := make([]fieldResolution, len(parents))
 	paths := fieldPaths(parents, cf.responseKey)
 	failAll := func(msg string) []fieldResolution {
@@ -447,35 +423,37 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 		}
 		return results
 	}
-	rpc := irField.Source.RPC
-	b := rpc.Batch
-	method := ex.c.methods[rpc.Procedure]
-	if method == nil {
-		return failAll(fmt.Sprintf("procedure %q is not registered on the Connect server", rpc.Procedure))
+	rp := fp.rpc
+	if rp == nil || !rp.methodOK {
+		proc := ""
+		if rp != nil {
+			proc = rp.procedure
+		}
+		return failAll(fmt.Sprintf("procedure %q is not registered on the Connect server", proc))
 	}
-	args, err := ex.resolveArguments(cf.field, irField.Args)
+	bp := rp.batch
+	if bp == nil {
+		return failAll("batch field plan is missing")
+	}
+	args, err := ex.resolveArguments(cf.field, rp.args)
 	if err != nil {
 		return failAll("argument error: " + err.Error())
 	}
-	baseReq, err := ex.c.buildRequest(method, irField, args)
+	baseReq, err := ex.c.buildRequest(rp.method, fp.ir, args)
 	if err != nil {
 		return failAll(err.Error())
 	}
-	keyFD := method.Input().Fields().ByNumber(protoreflect.FieldNumber(b.KeyField))
+	keyFD := bp.keyFD
 	if keyFD == nil || !keyFD.IsList() || keyFD.IsMap() {
-		return failAll(fmt.Sprintf("batch key field number %d is not valid on request message %s", b.KeyField, method.Input().FullName()))
-	}
-	var keyBinding *ir.Binding
-	for _, bind := range rpc.Bindings {
-		if bind.RequestField == b.KeyField {
-			if keyBinding != nil {
-				return failAll(fmt.Sprintf("batch field has multiple bindings for key field %d", b.KeyField))
-			}
-			keyBinding = bind
+		requestName := ""
+		if rp.requestDesc != nil {
+			requestName = string(rp.requestDesc.FullName())
 		}
+		return failAll(fmt.Sprintf("batch key field number %d is not valid on request message %s", bp.keyFieldNumber, requestName))
 	}
+	keyBinding := bp.keyBinding
 	if keyBinding == nil {
-		return failAll(fmt.Sprintf("batch field has no binding for key field %d", b.KeyField))
+		return failAll(fmt.Sprintf("batch field has no binding for key field %d", bp.keyFieldNumber))
 	}
 	type parentKey struct {
 		hasKey   bool
@@ -486,7 +464,7 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 	}
 	keys := make([]parentKey, len(parents))
 	for i, p := range parents {
-		pv, present, err := ex.batchKeyProtoValue(p.obj, objDef, keyBinding.ParentField, keyFD)
+		pv, present, err := ex.batchKeyProtoValue(p.obj, bp, keyFD)
 		if err != nil {
 			keys[i].err = &fieldError{message: prefixPath(paths[i], err.Error())}
 			continue
@@ -535,7 +513,7 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 	}
 	var chunks []*chunkOutcome
 	chunkByToken := map[string]*chunkOutcome{}
-	for _, chunk := range chunkKeys(uniqueTokens, b.MaxBatchSize) {
+	for _, chunk := range chunkKeys(uniqueTokens, bp.maxBatchSize) {
 		minParent := -1
 		for _, tok := range chunk {
 			if p := tokenMinParent[tok]; minParent < 0 || p < minParent {
@@ -564,12 +542,12 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 			for _, tok := range co.chunk {
 				list.Append(uniqueVals[tok])
 			}
-			resp, ferr := ex.callProcedure(rpc.Procedure, req)
+			resp, ferr := ex.callProcedurePlan(rp.procedure, rp.spec, rp.specOK, req)
 			if ferr != nil {
 				co.ferr = ferr
 				return
 			}
-			byToken, err := batchResponseByKey(resp, b.EntityField, b.EntityKey)
+			byToken, err := bp.response.byKey(resp)
 			if err != nil {
 				co.localErr = err
 				return
@@ -608,10 +586,10 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 			continue
 		}
 		matches := co.byToken[keys[i].token]
-		if b.Group {
+		if bp.group {
 			out := make([]any, 0, len(matches))
 			for _, m := range matches {
-				out = append(out, objectValue{msg: m, typeName: irField.Type.Name})
+				out = append(out, objectValue{msg: m, typeName: fp.tr.Name})
 			}
 			keys[i].result = out
 			continue
@@ -620,7 +598,7 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 		case 0:
 			keys[i].result = nil
 		case 1:
-			keys[i].result = objectValue{msg: matches[0], typeName: irField.Type.Name}
+			keys[i].result = objectValue{msg: matches[0], typeName: fp.tr.Name}
 		default:
 			keys[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("multiple entities returned for key %q", keys[i].token))}
 		}
@@ -631,7 +609,7 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, objDef *ir.Obje
 			continue
 		}
 		if !keys[i].hasKey {
-			if b.Group {
+			if bp.group {
 				results[i].raw = []any{}
 			} else {
 				results[i].raw = nil
@@ -649,14 +627,6 @@ func isNotFoundFieldError(ferr *fieldError) bool {
 	}
 	code, ok := ferr.extensions["code"].(string)
 	return ok && code == "NOT_FOUND"
-}
-
-func (ex *executor) referenceCallsRPC(targetName string) bool {
-	target := ex.c.objects[targetName]
-	if target == nil {
-		return false
-	}
-	return target.EntityResolver != nil
 }
 
 func graphQLKeyToken(v any) string {
@@ -901,7 +871,7 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, fp *fieldPlan,
 				for _, tok := range co.chunk {
 					list.Append(uniqueVals[tok])
 				}
-				resp, ferr := ex.callProcedure(resolver.procedure, req)
+				resp, ferr := ex.callProcedurePlan(resolver.procedure, resolver.spec, resolver.specOK, req)
 				if ferr != nil {
 					co.ferr = ferr
 					return
@@ -1003,7 +973,7 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, fp *fieldPlan,
 				}()
 				req := dynamicpb.NewMessage(resolver.requestDesc)
 				req.Set(reqKeyFD, uniqueVals[tok])
-				resp, ferr := ex.callProcedure(resolver.procedure, req)
+				resp, ferr := ex.callProcedurePlan(resolver.procedure, resolver.spec, resolver.specOK, req)
 				if ferr != nil {
 					if isNotFoundFieldError(ferr) {
 						oc.raw = nil
@@ -1095,16 +1065,16 @@ type rootLookupOutcome struct {
 }
 
 type rootLookupGroup struct {
-	field   *ir.Field
+	field   *rootFieldPlan
 	indices []int
 }
 
-func (ex *executor) rootBatchLookupField(cf *collectedField) *ir.Field {
-	f := ex.c.query[cf.field.Name]
-	if f == nil || !f.Lookup || f.Source.RPC == nil || f.Source.RPC.Batch == nil {
+func (ex *executor) rootBatchLookupField(cf *collectedField) *rootFieldPlan {
+	rfp := ex.c.plan.query[cf.field.Name]
+	if rfp == nil || rfp.batchLookup == nil {
 		return nil
 	}
-	return f
+	return rfp
 }
 
 func (ex *executor) rootBatchLookupTasks(cfs []*collectedField) ([]<-chan rootLookupOutcome, []task) {
@@ -1116,10 +1086,10 @@ func (ex *executor) rootBatchLookupTasks(cfs []*collectedField) ([]<-chan rootLo
 		if f == nil {
 			continue
 		}
-		g := byName[f.Name]
+		g := byName[f.name]
 		if g == nil {
 			g = &rootLookupGroup{field: f}
-			byName[f.Name] = g
+			byName[f.name] = g
 			groups = append(groups, g)
 		}
 		g.indices = append(g.indices, i)
@@ -1155,22 +1125,29 @@ func (ex *executor) rootBatchLookupTasks(cfs []*collectedField) ([]<-chan rootLo
 	return chans, tasks
 }
 
-func (ex *executor) fetchRootBatchLookup(irField *ir.Field, cfs []*collectedField, indices []int) []rootLookupOutcome {
+func (ex *executor) fetchRootBatchLookup(rfp *rootFieldPlan, cfs []*collectedField, indices []int) []rootLookupOutcome {
 	outcomes := make([]rootLookupOutcome, len(indices))
-	rpc := irField.Source.RPC
-	b := rpc.Batch
+	rp := rfp.rpc
+	bl := rfp.batchLookup
 	pathFor := func(k int) []any { return []any{cfs[indices[k]].responseKey} }
-	method := ex.c.methods[rpc.Procedure]
-	if method == nil {
+	if rp == nil || !rp.methodOK {
+		proc := ""
+		if rp != nil {
+			proc = rp.procedure
+		}
 		for k := range indices {
-			outcomes[k].err = &fieldError{message: prefixPath(pathFor(k), fmt.Sprintf("procedure %q is not registered on the Connect server", rpc.Procedure))}
+			outcomes[k].err = &fieldError{message: prefixPath(pathFor(k), fmt.Sprintf("procedure %q is not registered on the Connect server", proc))}
 		}
 		return outcomes
 	}
-	keyFD := method.Input().Fields().ByNumber(protoreflect.FieldNumber(b.KeyField))
+	keyFD := bl.keyFD
 	if keyFD == nil || !keyFD.IsList() || keyFD.IsMap() {
+		requestName := ""
+		if rp.requestDesc != nil {
+			requestName = string(rp.requestDesc.FullName())
+		}
 		for k := range indices {
-			outcomes[k].err = &fieldError{message: prefixPath(pathFor(k), fmt.Sprintf("batch key field number %d is not valid on request message %s", b.KeyField, method.Input().FullName()))}
+			outcomes[k].err = &fieldError{message: prefixPath(pathFor(k), fmt.Sprintf("batch key field number %d is not valid on request message %s", bl.keyFieldNumber, requestName))}
 		}
 		return outcomes
 	}
@@ -1185,24 +1162,24 @@ func (ex *executor) fetchRootBatchLookup(irField *ir.Field, cfs []*collectedFiel
 	for k, idx := range indices {
 		cf := cfs[idx]
 		path := pathFor(k)
-		if len(irField.Args) != 1 {
+		if len(rp.args) != 1 {
 			entries[k].err = &fieldError{message: prefixPath(path, "lookup field must have exactly one argument")}
 			continue
 		}
-		argDef := irField.Args[0]
-		args, err := ex.resolveArguments(cf.field, irField.Args)
+		argDef := rp.args[0]
+		args, err := ex.resolveArguments(cf.field, rp.args)
 		if err != nil {
 			entries[k].err = &fieldError{message: prefixPath(path, "argument error: "+err.Error())}
 			continue
 		}
-		arg, ok := args[argDef.Name]
+		arg, ok := args[argDef.name]
 		if !ok || !arg.present || arg.value == nil {
-			entries[k].err = &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: non-null argument is missing or null", argDef.Name))}
+			entries[k].err = &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: non-null argument is missing or null", argDef.name))}
 			continue
 		}
-		pv, err := ex.c.convertNonListInput(argDef.Type, keyFD, normalizeInputValue(arg.value))
+		pv, err := ex.c.convertNonListInput(argDef.tr, keyFD, normalizeInputValue(arg.value))
 		if err != nil {
-			entries[k].err = &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: %v", argDef.Name, err))}
+			entries[k].err = &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: %v", argDef.name, err))}
 			continue
 		}
 		token, err := protoKeyToken(keyFD, pv)
@@ -1238,7 +1215,7 @@ func (ex *executor) fetchRootBatchLookup(irField *ir.Field, cfs []*collectedFiel
 	}
 	var chunks []*chunkOutcome
 	chunkByToken := map[string]*chunkOutcome{}
-	for _, chunk := range chunkKeys(uniqueTokens, b.MaxBatchSize) {
+	for _, chunk := range chunkKeys(uniqueTokens, bl.maxBatchSize) {
 		minPos := -1
 		for _, tok := range chunk {
 			if p := tokenMinPos[tok]; minPos < 0 || p < minPos {
@@ -1262,17 +1239,17 @@ func (ex *executor) fetchRootBatchLookup(irField *ir.Field, cfs []*collectedFiel
 					co.panicStack = debug.Stack()
 				}
 			}()
-			req := dynamicpb.NewMessage(method.Input())
+			req := dynamicpb.NewMessage(rp.requestDesc)
 			list := req.Mutable(keyFD).List()
 			for _, tok := range co.chunk {
 				list.Append(uniqueVals[tok])
 			}
-			resp, ferr := ex.callProcedure(rpc.Procedure, req)
+			resp, ferr := ex.callProcedurePlan(rp.procedure, rp.spec, rp.specOK, req)
 			if ferr != nil {
 				co.ferr = ferr
 				return
 			}
-			byToken, err := batchResponseByKey(resp, b.EntityField, b.EntityKey)
+			byToken, err := bl.response.byKey(resp)
 			if err != nil {
 				co.localErr = err
 				return
@@ -1321,7 +1298,7 @@ func (ex *executor) fetchRootBatchLookup(irField *ir.Field, cfs []*collectedFiel
 		case 0:
 			outcomes[k].raw = nil
 		case 1:
-			outcomes[k].raw = objectValue{msg: matches[0], typeName: irField.Type.Name}
+			outcomes[k].raw = objectValue{msg: matches[0], typeName: rfp.tr.Name}
 		default:
 			outcomes[k].err = &fieldError{message: prefixPath(path, fmt.Sprintf("multiple entities returned for key %q", entries[k].token))}
 		}
@@ -1636,4 +1613,46 @@ func (ex *executor) resolveEntities(astField *ast.Field, path []any) (any, []*gr
 		errs = append(errs, repErrs[i]...)
 	}
 	return results, errs, nil
+}
+
+func objectFieldIR(o *ir.Object, name string) *ir.Field {
+	if o == nil {
+		return nil
+	}
+	for _, f := range o.Fields {
+		if f.Name == name {
+			return f
+		}
+	}
+	return nil
+}
+
+func batchResponseByKey(resp proto.Message, entityField, entityKey int32) (map[string][]protoreflect.Message, error) {
+	respMsg := resp.ProtoReflect()
+	efd := respMsg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(entityField))
+	if efd == nil {
+		return nil, fmt.Errorf("batch entity field number %d is not found on response message %s", entityField, respMsg.Descriptor().FullName())
+	}
+	if !efd.IsList() || efd.IsMap() || (efd.Kind() != protoreflect.MessageKind && efd.Kind() != protoreflect.GroupKind) {
+		return nil, fmt.Errorf("batch entity field %s is not a repeated message field", efd.FullName())
+	}
+	msgDesc := efd.Message()
+	keyFD := msgDesc.Fields().ByNumber(protoreflect.FieldNumber(entityKey))
+	if keyFD == nil {
+		return nil, fmt.Errorf("batch entity key field number %d is not found on %s", entityKey, msgDesc.FullName())
+	}
+	if keyFD.IsList() || keyFD.IsMap() {
+		return nil, fmt.Errorf("batch entity key field %s must not be repeated", keyFD.FullName())
+	}
+	list := respMsg.Get(efd).List()
+	out := map[string][]protoreflect.Message{}
+	for i := 0; i < list.Len(); i++ {
+		m := list.Get(i).Message()
+		token, err := protoKeyToken(keyFD, m.Get(keyFD))
+		if err != nil {
+			return nil, err
+		}
+		out[token] = append(out[token], m)
+	}
+	return out, nil
 }

@@ -316,7 +316,7 @@ func (ex *executor) executeRootField(parent objectValue, cf *collectedField, pat
 			c := ex.completeSingle(outcome.raw, tr, rfp.typePlan, false, cf.selection, path)
 			return c.value, c.fatal, c.errors
 		}
-		raw, ferr := ex.resolveRootField(rfp.field, astField, path)
+		raw, ferr := ex.resolveRootField(rfp, astField, path)
 		if ferr != nil {
 			errs := errorsAt(path, ferr)
 			if tr.Nullable {
@@ -1345,10 +1345,10 @@ func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, f
 	case fieldSourceReference:
 		return tr, fp.typePlan, ex.resolveReferenceGroup(parents, fp, cf)
 	case fieldSourceRPC:
-		if fp.ir.Source.RPC.Batch != nil {
-			return tr, fp.typePlan, ex.resolveBatchRPCGroup(parents, ex.c.objects[typeName], fp.ir, cf)
+		if fp.rpc != nil && fp.rpc.batch != nil {
+			return tr, fp.typePlan, ex.resolveBatchRPCGroup(parents, fp, cf)
 		}
-		return tr, fp.typePlan, ex.resolveSingleRPCGroup(parents, ex.c.objects[typeName], fp.ir, cf)
+		return tr, fp.typePlan, ex.resolveSingleRPCGroup(parents, fp, cf)
 	default:
 		for i, p := range parents {
 			path := appendPath(p.path, cf.responseKey)
@@ -1363,31 +1363,30 @@ func (ex *executor) resolveFieldGroup(parents []*selInstance, typeName string, f
 	}
 }
 
-func (ex *executor) resolveRootField(irField *ir.Field, astField *ast.Field, path []any) (any, *fieldError) {
-	rpc := irField.Source.RPC
-	if rpc == nil {
+func (ex *executor) resolveRootField(rfp *rootFieldPlan, astField *ast.Field, path []any) (any, *fieldError) {
+	rp := rfp.rpc
+	if rp == nil {
 		return nil, &fieldError{message: prefixPath(path, "root field has no RPC source")}
 	}
-	method := ex.c.methods[rpc.Procedure]
-	if method == nil {
-		return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("procedure %q is not registered on the Connect server", rpc.Procedure))}
+	if !rp.methodOK {
+		return nil, &fieldError{message: prefixPath(path, fmt.Sprintf("procedure %q is not registered on the Connect server", rp.procedure))}
 	}
-	args, err := ex.resolveArguments(astField, irField.Args)
+	args, err := ex.resolveArguments(astField, rp.args)
 	if err != nil {
 		return nil, &fieldError{message: prefixPath(path, "argument error: "+err.Error())}
 	}
-	req, err := ex.c.buildRequest(method, irField, args)
+	req, err := ex.c.buildRequest(rp.method, rfp.field, args)
 	if err != nil {
 		return nil, &fieldError{message: prefixPath(path, err.Error())}
 	}
-	resp, ferr := ex.callRPC(irField, req)
+	resp, ferr := ex.callProcedurePlan(rp.procedure, rp.spec, rp.specOK, req)
 	if ferr != nil {
-		if irField.Lookup && isNotFoundFieldError(ferr) {
+		if rfp.lookup && isNotFoundFieldError(ferr) {
 			return nil, nil
 		}
 		return nil, ferr
 	}
-	return ex.readRPCResponse(irField, rpc, resp, path)
+	return rp.response.readResponse(resp, path)
 }
 
 func (c *compiled) resolveObjectField(parent objectValue, fp *fieldPlan) (any, error) {
@@ -1588,32 +1587,33 @@ func (ex *executor) typeConditionMatches(condition, runtimeType string) bool {
 	return false
 }
 
-func (ex *executor) resolveArguments(astField *ast.Field, irArgs []*ir.Argument) (map[string]argInput, error) {
-	out := make(map[string]argInput, len(irArgs))
-	for _, argDef := range irArgs {
-		if astArg := astField.Arguments.ForName(argDef.Name); astArg != nil {
+func (ex *executor) resolveArguments(astField *ast.Field, args []*argumentPlan) (map[string]argInput, error) {
+	out := make(map[string]argInput, len(args))
+	for _, argDef := range args {
+		name := argDef.name
+		if astArg := astField.Arguments.ForName(name); astArg != nil {
 			val, present, err := ex.evalValue(astArg.Value)
 			if err != nil {
-				return nil, fmt.Errorf("argument %q: %w", argDef.Name, err)
+				return nil, fmt.Errorf("argument %q: %w", name, err)
 			}
 			if present {
-				out[argDef.Name] = argInput{present: true, value: val}
+				out[name] = argInput{present: true, value: val}
 				continue
 			}
 		}
 		if astField.Definition != nil {
-			if def := astField.Definition.Arguments.ForName(argDef.Name); def != nil && def.DefaultValue != nil {
+			if def := astField.Definition.Arguments.ForName(name); def != nil && def.DefaultValue != nil {
 				val, present, err := ex.evalValue(def.DefaultValue)
 				if err != nil {
-					return nil, fmt.Errorf("argument %q default: %w", argDef.Name, err)
+					return nil, fmt.Errorf("argument %q default: %w", name, err)
 				}
 				if present {
-					out[argDef.Name] = argInput{present: true, value: val}
+					out[name] = argInput{present: true, value: val}
 					continue
 				}
 			}
 		}
-		out[argDef.Name] = argInput{present: false}
+		out[name] = argInput{present: false}
 	}
 	return out, nil
 }
