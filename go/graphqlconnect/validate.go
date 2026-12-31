@@ -35,6 +35,8 @@ type compiled struct {
 	entityByName map[string]*ir.Object
 	hasEntities  bool
 
+	plan *plan
+
 	queryCache *queryCache
 }
 
@@ -169,6 +171,11 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
+	pl, err := buildPlan(c)
+	if err != nil {
+		return nil, err
+	}
+	c.plan = pl
 	c.queryCache = newQueryCache(cacheSize)
 	return c, nil
 }
