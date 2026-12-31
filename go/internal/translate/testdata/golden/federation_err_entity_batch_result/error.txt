@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.BatchResultEntity: entity "BatchResultEntity" is returned by this service but has no entity resolver RPC; only a service with a (graphql.rpc).federation.entity_resolver RPC can return an entity. Add an entity resolver RPC for "BatchResultEntity", or replace the entity with an ID field and a reference

@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.NoteService",
+  "query": [
+    {
+      "name": "note",
+      "type": {
+        "name": "Note",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.NoteService/GetNote",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Note",
+      "description": "Reference nullability.",
+      "message": "translate.testdata.federation.Note",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "author",
+          "type": {
+            "name": "NoteUser",
+            "kind": "object"
+          },
+          "source": {
+            "reference": {
+              "number": 2,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "reviewer",
+          "type": {
+            "name": "NoteUser",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 3,
+              "key": "id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "NoteUser",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {}
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ]
+    }
+  ]
+}

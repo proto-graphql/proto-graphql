@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.ExternalReviewService",
+  "query": [
+    {
+      "name": "externalReview",
+      "type": {
+        "name": "ExternalReview",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "requestField": 1
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.federation.ExternalReviewService/GetExternalReview",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "ExternalReview",
+      "description": "Reference to a type from another subgraph.",
+      "message": "translate.testdata.federation.ExternalReview",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "author",
+          "type": {
+            "name": "ExternalUser",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "reference": {
+              "number": 2,
+              "key": "id"
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ExternalUser",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {}
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ]
+    }
+  ]
+}

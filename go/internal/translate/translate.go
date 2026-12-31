@@ -76,6 +76,19 @@ type Translator struct {
 	mutationFields []*ir.Field
 	rpcFieldNames  map[string]map[string]bool
 	messageDescs   map[string]protoreflect.MessageDescriptor
+
+	shareableOptions      map[string]bool
+	entityKeys            map[string]*entityKeyInfo
+	references            map[string]*referenceInfo
+	pendingReferences     []*pendingReference
+	referencesResolved    bool
+	otherObjects          map[string]*otherSubgraphObject
+	otherFinalized        bool
+	entityResolvers       map[string]*entityResolverInfo
+	entityResolverClaimed map[string]bool
+	entityResolverDecls   map[string][]string
+	entityRoots           []protoreflect.MessageDescriptor
+	entityRootSeen        map[string]bool
 }
 
 // New creates a Translator with the given options.
@@ -102,8 +115,18 @@ func New(opts Options) *Translator {
 		checkedFiles: map[string]bool{},
 		errSeen:      map[string]bool{},
 		messageDescs: map[string]protoreflect.MessageDescriptor{},
+
+		shareableOptions:      map[string]bool{},
+		entityKeys:            map[string]*entityKeyInfo{},
+		references:            map[string]*referenceInfo{},
+		otherObjects:          map[string]*otherSubgraphObject{},
+		entityResolvers:       map[string]*entityResolverInfo{},
+		entityResolverClaimed: map[string]bool{},
+		entityResolverDecls:   map[string][]string{},
+		entityRootSeen:        map[string]bool{},
 	}
 	t.validateScalarOptions(opts.Scalars)
+	t.validateShareableOptions(opts.Shareable)
 	return t
 }
 
@@ -180,6 +203,10 @@ func (t *Translator) AddInputField(fd protoreflect.FieldDescriptor) (*ir.InputFi
 
 // Build validates the accumulated types and returns the subgraph IR.
 func (t *Translator) Build() (*ir.Subgraph, error) {
+	t.resolvePendingReferences()
+	t.finalizeOtherObjects()
+	t.checkEntityResolverDecls()
+	t.checkEntityCorrespondence()
 	t.addNameValidationErrors()
 	t.addCollisionErrors()
 	if err := t.err(); err != nil {
@@ -192,9 +219,7 @@ func (t *Translator) Build() (*ir.Subgraph, error) {
 		Query:    t.queryFields,
 		Mutation: t.mutationFields,
 	}
-	for _, o := range sortedByName(t.objects, func(o *ir.Object) string { return o.Name }) {
-		s.Objects = append(s.Objects, o)
-	}
+	s.Objects = t.allObjects()
 	for _, in := range sortedByName(t.inputs, func(in *ir.Input) string { return in.Name }) {
 		s.Inputs = append(s.Inputs, in)
 	}
@@ -451,19 +476,21 @@ func (t *Translator) addMapError(fd protoreflect.FieldDescriptor) {
 
 func (t *Translator) resolveObjectMessageType(md protoreflect.MessageDescriptor) (string, ir.TypeKind, bool) {
 	if scalar, ok := t.scalars[string(md.FullName())]; ok {
+		t.checkEntityNeedsObject(md, "is mapped to a scalar")
 		t.useScalar(scalar)
 		return scalar, ir.KindScalar, true
 	}
 	if t.isIgnoredType(md) {
 		return "", "", false
 	}
-	t.checkObjectFederation(md)
 	options := t.objectTypeOptions(md)
 	if options.GetInterface() {
+		t.checkEntityNeedsObject(md, "is translated as an interface")
 		t.addInterfaceError(md)
 		return "", "", false
 	}
 	if options.GetSquashUnion() {
+		t.checkEntityNeedsObject(md, "is translated as a union")
 		return t.addSquashedUnion(md), ir.KindUnion, true
 	}
 	t.addObjectMessage(md)
@@ -478,7 +505,6 @@ func (t *Translator) resolveInputMessageType(md protoreflect.MessageDescriptor) 
 	if t.isIgnoredInputType(md) {
 		return "", "", false
 	}
-	t.checkObjectFederation(md)
 	if t.objectTypeOptions(md).GetInterface() {
 		t.addInterfaceError(md)
 		return "", "", false
@@ -495,13 +521,14 @@ func (t *Translator) addObjectMessage(m protoreflect.MessageDescriptor) {
 	t.doneObjects[full] = true
 	t.messageDescs[full] = m
 	t.checkFile(m.ParentFile())
-	t.checkObjectFederation(m)
 	options := t.objectTypeOptions(m)
 	if options.GetInterface() {
+		t.checkEntityNeedsObject(m, "is translated as an interface")
 		t.addInterfaceError(m)
 		return
 	}
 	if options.GetSquashUnion() {
+		t.checkEntityNeedsObject(m, "is translated as a union")
 		t.addSquashedUnion(m)
 		return
 	}
@@ -513,6 +540,7 @@ func (t *Translator) addObjectMessage(m protoreflect.MessageDescriptor) {
 		Description: description(m),
 		Message:     full,
 	}
+	t.applyObjectFederation(m, obj)
 	var fields []*ir.Field
 	var members []namedMember
 	for i := 0; i < m.Fields().Len(); i++ {
@@ -565,7 +593,12 @@ func (t *Translator) addObjectMessage(m protoreflect.MessageDescriptor) {
 }
 
 func (t *Translator) objectField(fd protoreflect.FieldDescriptor) (*ir.Field, bool) {
-	t.checkFieldFederation(fd)
+	if ref := t.validateFieldReference(fd); ref.present {
+		if !ref.valid {
+			return nil, false
+		}
+		return t.referenceField(fd, ref.opts), true
+	}
 	name, kind, ok := t.resolveObjectFieldType(fd)
 	if !ok {
 		return nil, false
@@ -707,7 +740,7 @@ func (t *Translator) oneofMembers(unionFull, unionName string, od protoreflect.O
 		if isInputOnlyField(fd) || t.isIgnoredField(fd) {
 			continue
 		}
-		t.checkFieldFederation(fd)
+		t.validateFieldReference(fd)
 		fieldFull := string(fd.FullName())
 		if fd.IsMap() {
 			t.addMapError(fd)
@@ -809,7 +842,7 @@ func (t *Translator) addInputMessage(m protoreflect.MessageDescriptor) {
 }
 
 func (t *Translator) inputField(fd protoreflect.FieldDescriptor) (*ir.InputField, bool) {
-	t.checkFieldFederation(fd)
+	t.validateFieldReference(fd)
 	name, kind, ok := t.resolveInputFieldType(fd)
 	if !ok {
 		return nil, false
@@ -988,20 +1021,4 @@ func protoScalarName(kind protoreflect.Kind) string {
 	default:
 		return ""
 	}
-}
-
-func (t *Translator) checkObjectFederation(md protoreflect.MessageDescriptor) {
-	if t.objectTypeOptions(md).GetFederation() == nil {
-		return
-	}
-	full := string(md.FullName())
-	t.addError(full, "%s: (graphql.object_type).federation is not supported yet; remove the federation option", full)
-}
-
-func (t *Translator) checkFieldFederation(fd protoreflect.FieldDescriptor) {
-	if t.fieldOptions(fd).GetFederation() == nil {
-		return
-	}
-	full := string(fd.FullName())
-	t.addError(full, "%s: (graphql.field).federation is not supported yet; remove the federation option", full)
 }

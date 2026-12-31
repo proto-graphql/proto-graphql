@@ -1,0 +1,17 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+type Query {
+  note(id: ID!): Note
+}
+
+"""Reference nullability."""
+type Note {
+  id: ID!
+  author: NoteUser!
+  reviewer: NoteUser
+}
+
+type NoteUser @key(fields: "id", resolvable: false) {
+  id: ID!
+}

@@ -1,0 +1,3 @@
+translate.testdata.federationerrors.InvalidReferenceNames.a: GraphQL type name "bad-type" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; set (graphql.field).federation.reference.type to a valid GraphQL object type name
+translate.testdata.federationerrors.InvalidReferenceNames.b: GraphQL field name "bad-key" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; set (graphql.field).federation.reference.key to a valid GraphQL field name
+translate.testdata.federationerrors.InvalidReferenceNames.c: GraphQL field name "bad-name" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; set (graphql.field).federation.reference.name to a valid GraphQL field name

@@ -1,0 +1,2 @@
+translate.testdata.federationerrors.IgnoredKeyFieldItem: federation key field "id" is not exposed in the object type; remove the ignore or Input only behavior from the key field, or remove (graphql.object_type).federation.key
+translate.testdata.federationerrors.InputOnlyKeyFieldItem: federation key field "id" is not exposed in the object type; remove the ignore or Input only behavior from the key field, or remove (graphql.object_type).federation.key

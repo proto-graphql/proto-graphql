@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.GroupParentReviewService",
+  "objects": [
+    {
+      "name": "GroupParentReview",
+      "description": "Field added to a type from another subgraph with a grouped batch RPC.",
+      "message": "translate.testdata.federation.GroupParentReview",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "userId",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "GroupParentUser",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "key": {}
+          }
+        },
+        {
+          "name": "reviews",
+          "type": {
+            "name": "GroupParentReview",
+            "kind": "object",
+            "list": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.federation.GroupParentReviewService/BatchGetGroupReviews",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "batch": {
+                "keyField": 1,
+                "entityField": 1,
+                "entityKey": 2,
+                "group": true
+              }
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true
+    }
+  ]
+}

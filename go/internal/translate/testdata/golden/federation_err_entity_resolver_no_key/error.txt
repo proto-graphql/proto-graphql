@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.EntityResolverNoKeyService.Resolve: batch.entity_field "items" message translate.testdata.federationerrors.NoKeyEntity is not a federation entity; declare (graphql.object_type).federation.key on the message or choose an entity message

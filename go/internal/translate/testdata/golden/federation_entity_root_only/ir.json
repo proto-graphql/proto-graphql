@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "service": "translate.testdata.federation.TagService",
+  "objects": [
+    {
+      "name": "Tag",
+      "description": "The resolved entity enters the IR even when no resolver returns it.",
+      "message": "translate.testdata.federation.Tag",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "label",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.federation.TagService/BatchGetTags",
+        "batch": {
+          "keyField": 1,
+          "entityField": 1,
+          "entityKey": 1
+        }
+      }
+    }
+  ]
+}
