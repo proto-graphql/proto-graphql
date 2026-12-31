@@ -187,15 +187,47 @@ func writeErrorStatus(w http.ResponseWriter, status int, message string) {
 }
 
 func writeJSONResponse(w http.ResponseWriter, status int, payload any) {
+	if resp, ok := payload.(executionResponse); ok {
+		buf := acquireResponseJSONBuffer()
+		b, err := appendExecutionResponse((*buf)[:0], resp)
+		if err != nil {
+			releaseResponseJSONBuffer(buf, b)
+			writeEncodeFailure(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write(b)
+		releaseResponseJSONBuffer(buf, b)
+		return
+	}
+	if resp, ok := payload.(errorResponse); ok {
+		buf := acquireResponseJSONBuffer()
+		b, err := appendErrorResponse((*buf)[:0], resp)
+		if err != nil {
+			releaseResponseJSONBuffer(buf, b)
+			writeEncodeFailure(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write(b)
+		releaseResponseJSONBuffer(buf, b)
+		return
+	}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		fallback, _ := json.Marshal(errorResponse{Errors: []*graphQLError{{Message: "failed to encode response: " + err.Error()}}})
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write(fallback)
+		writeEncodeFailure(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(b)
+}
+
+func writeEncodeFailure(w http.ResponseWriter, err error) {
+	fallback, _ := appendErrorResponse(nil, errorResponse{Errors: []*graphQLError{{Message: "failed to encode response: " + err.Error()}}})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusInternalServerError)
+	_, _ = w.Write(fallback)
 }
