@@ -18,7 +18,8 @@ type Option interface {
 }
 
 type options struct {
-	scalars []scalarOption
+	scalars         []scalarOption
+	queryCacheSizes []int
 }
 
 type scalarOption struct {
@@ -42,6 +43,21 @@ func (f optionFunc) apply(o *options) { f(o) }
 func WithScalar(name string, codec ScalarCodec) Option {
 	return optionFunc(func(o *options) {
 		o.scalars = append(o.scalars, scalarOption{name: name, codec: codec})
+	})
+}
+
+// WithQueryCacheSize sets the limit, in estimated bytes, on the memory held
+// by the query documents cached by one handler. The estimate counts each query
+// string and the memory of its parsed AST document, including slice backing
+// arrays and allocator overhead. The default is 16 MiB (16 << 20).
+//
+// A document heavier than 1/16 of the limit is not cached; a small limit
+// therefore leaves most queries uncached. A size of 0 disables the cache. A
+// negative size is an error when the handler is built, and passing the option
+// more than once is an error.
+func WithQueryCacheSize(bytes int) Option {
+	return optionFunc(func(o *options) {
+		o.queryCacheSizes = append(o.queryCacheSizes, bytes)
 	})
 }
 

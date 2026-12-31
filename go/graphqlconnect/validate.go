@@ -34,6 +34,8 @@ type compiled struct {
 
 	entityByName map[string]*ir.Object
 	hasEntities  bool
+
+	queryCache *queryCache
 }
 
 type descriptorIndex struct {
@@ -63,8 +65,10 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 	var parsed options
 	parsed.apply(opts)
 	scalars, optErrs := validateScalarOptions(parsed)
+	cacheSize, cacheErrs := validateQueryCacheOption(parsed)
 	var errs []error
 	errs = append(errs, optErrs...)
+	errs = append(errs, cacheErrs...)
 	if server == nil {
 		errs = append(errs, errors.New("graphqlconnect: server is nil"))
 	}
@@ -165,7 +169,27 @@ func newCompiled(server *connect.Server, sg *Subgraph, opts ...Option) (*compile
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
+	c.queryCache = newQueryCache(cacheSize)
 	return c, nil
+}
+
+func validateQueryCacheOption(o options) (int, []error) {
+	if len(o.queryCacheSizes) == 0 {
+		return defaultQueryCacheSize, nil
+	}
+	var errs []error
+	if len(o.queryCacheSizes) > 1 {
+		errs = append(errs, errors.New("WithQueryCacheSize: duplicate option"))
+	}
+	for _, size := range o.queryCacheSizes {
+		if size < 0 {
+			errs = append(errs, fmt.Errorf("WithQueryCacheSize(%d): size must not be negative", size))
+		}
+	}
+	if len(errs) > 0 {
+		return 0, errs
+	}
+	return o.queryCacheSizes[0], nil
 }
 
 func validateScalarOptions(o options) (map[string]ScalarCodec, []error) {

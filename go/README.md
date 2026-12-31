@@ -1089,6 +1089,7 @@ Pass arguments in the plugin's `opt:` field, comma-separated.
 func NewHandler(server *connect.Server, sg *Subgraph, opts ...Option) (http.Handler, error)
 func Mount(mux ServeMux, pattern string, server *connect.Server, sg *Subgraph, opts ...Option) error
 func WithScalar(name string, codec ScalarCodec) Option
+func WithQueryCacheSize(bytes int) Option
 
 type ScalarCodec interface {
 	Encode(fd protoreflect.FieldDescriptor, v protoreflect.Value) (any, error)
@@ -1104,6 +1105,17 @@ func NewSubgraph(definition string) *Subgraph
 `Handle(pattern string, handler http.Handler)` subset of `*http.ServeMux`.
 `NewSubgraph` wraps the generated definition; normally you only use the
 generated `XxxSubgraph` variable.
+
+Each handler caches the parsed and validated query document for each query
+string, keyed by the exact query text; operation selection, variable coercion,
+and execution still run per request. The cache is per handler and its limit is
+the estimated memory of the cached documents, counting each query string and
+its AST, including slice backing arrays and allocator overhead. The default
+limit is 16 MiB (`16 << 20` bytes), and the least recently used entries are
+evicted first. Queries that fail to parse or validate are not cached, and a
+document heavier than 1/16 of the limit is not cached, so a small limit leaves
+most queries uncached. `WithQueryCacheSize(bytes)` changes the limit in bytes;
+`WithQueryCacheSize(0)` disables the cache.
 
 The module bundles three codecs:
 
@@ -1139,6 +1151,8 @@ when any check fails. Checks include:
   bound oneof not remaining as an argument).
 - `WithScalar`: empty name, a built-in scalar name (`String`, `Boolean`, `Int`,
   `Float`, `ID`), duplicate registration, or nil codec.
+- `WithQueryCacheSize`: a negative size, or the option is passed more than
+  once.
 - A custom scalar used by the schema has no codec. A built-in scalar is mapped
   to a proto field whose type cannot produce it (for example `String` on an
   `int64`, judged by the inner type for wrappers).

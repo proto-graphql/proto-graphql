@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"connectrpc.com/connect/v2"
-	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
@@ -82,7 +81,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeErrorStatus(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	doc, gqlErrs := gqlparser.LoadQuery(h.c.schema, req.query)
+	doc, gqlErrs := h.c.loadQuery(req.query)
 	if len(gqlErrs) > 0 {
 		errs := make([]*graphQLError, 0, len(gqlErrs))
 		for _, e := range gqlErrs {
