@@ -33,39 +33,6 @@ type literalValue struct {
 	v any
 }
 
-func makeProtoValue(fd protoreflect.FieldDescriptor, v protoreflect.Value) protoValue {
-	if (fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.GroupKind) && isWrapperMessage(fd.Message()) {
-		innerFD := fd.Message().Fields().ByName("value")
-		return protoValue{fd: innerFD, v: v.Message().Get(innerFD)}
-	}
-	return protoValue{fd: fd, v: v}
-}
-
-func (c *compiled) encodeScalar(tr ir.TypeRef, pv protoValue) (any, error) {
-	if isBuiltinScalar(tr.Name) {
-		return encodeBuiltinScalar(tr.Name, pv.fd, pv.v)
-	}
-	codec := c.scalars[tr.Name]
-	if codec == nil {
-		return nil, fmt.Errorf("no codec is registered for scalar %q", tr.Name)
-	}
-	out, err := codec.Encode(pv.fd, pv.v)
-	if err != nil {
-		return nil, err
-	}
-	b, err := json.Marshal(out)
-	if err != nil {
-		return nil, fmt.Errorf("codec for scalar %q returned a value that cannot be encoded as JSON: %w", tr.Name, err)
-	}
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.UseNumber()
-	var canonical any
-	if err := dec.Decode(&canonical); err != nil {
-		return nil, fmt.Errorf("codec for scalar %q returned an invalid JSON value: %w", tr.Name, err)
-	}
-	return canonical, nil
-}
-
 func encodeBuiltinScalar(name string, fd protoreflect.FieldDescriptor, v protoreflect.Value) (any, error) {
 	if fd == nil {
 		return nil, fmt.Errorf("cannot encode %s without a proto field descriptor", name)
@@ -538,6 +505,298 @@ func validateDecodedValue(fd protoreflect.FieldDescriptor, val protoreflect.Valu
 	return nil
 }
 
+func (sp *scalarInputPlan) wrap(val protoreflect.Value) (protoreflect.Value, error) {
+	if !sp.hasWrapper {
+		return val, nil
+	}
+	if sp.wrapperInnerFD == nil {
+		return protoreflect.Value{}, errors.New("wrapper message has no value field")
+	}
+	msg := dynamicpb.NewMessage(sp.wrapperMD)
+	msg.Set(sp.wrapperInnerFD, val)
+	return protoreflect.ValueOfMessage(msg), nil
+}
+
+func (cp *inputConversionPlan) convertNonList(v any) (protoreflect.Value, error) {
+	if v == nil {
+		return protoreflect.Value{}, errors.New("null is not a valid non-null input value")
+	}
+	switch cp.kind {
+	case ir.KindScalar:
+		sp := cp.scalar
+		if sp == nil {
+			return protoreflect.Value{}, fmt.Errorf("no codec is registered for scalar %q", cp.name)
+		}
+		if sp.builtin {
+			val, err := decodeBuiltinScalar(sp.builtinName, sp.builtinBaseFD, v)
+			if err != nil {
+				return protoreflect.Value{}, err
+			}
+			return sp.wrap(val)
+		}
+		if sp.codec == nil {
+			return protoreflect.Value{}, fmt.Errorf("no codec is registered for scalar %q", cp.name)
+		}
+		if sp.codecFD == nil {
+			return protoreflect.Value{}, fmt.Errorf("wrapper message for scalar %q has no value field", cp.name)
+		}
+		val, err := sp.codec.Decode(sp.codecFD, normalizeInputValue(v))
+		if err != nil {
+			return protoreflect.Value{}, err
+		}
+		if err := validateDecodedValue(sp.codecFD, val); err != nil {
+			return protoreflect.Value{}, fmt.Errorf("codec for scalar %q returned an invalid value: %w", cp.name, err)
+		}
+		return sp.wrap(val)
+	case ir.KindEnum:
+		s, ok := v.(string)
+		if !ok {
+			return protoreflect.Value{}, fmt.Errorf("expected an enum name string, got %T", v)
+		}
+		if cp.enum == nil {
+			return protoreflect.Value{}, fmt.Errorf("enum type %q is not defined", cp.name)
+		}
+		if n, ok := cp.enum.numbers[s]; ok {
+			return protoreflect.ValueOfEnum(protoreflect.EnumNumber(n)), nil
+		}
+		return protoreflect.Value{}, fmt.Errorf("%q is not a valid value for enum %s", s, cp.name)
+	case ir.KindInput:
+		m, ok := v.(map[string]any)
+		if !ok {
+			return protoreflect.Value{}, fmt.Errorf("expected an input object, got %T", v)
+		}
+		if cp.input == nil {
+			return protoreflect.Value{}, fmt.Errorf("input type %q is not defined", cp.name)
+		}
+		if !cp.fdIsMessage {
+			return protoreflect.Value{}, fmt.Errorf("proto type %s is not a message for input %s", cp.fdKind, cp.name)
+		}
+		md := cp.targetMessage
+		if md == nil {
+			md = cp.input.message
+		}
+		msg := dynamicpb.NewMessage(md)
+		if err := cp.input.fillMessage(msg, m); err != nil {
+			return protoreflect.Value{}, err
+		}
+		return protoreflect.ValueOfMessage(msg), nil
+	default:
+		return protoreflect.Value{}, fmt.Errorf("type kind %s cannot be used as an input value", cp.kind)
+	}
+}
+
+func (cp *inputConversionPlan) setInputField(msg protoreflect.Message, v any) error {
+	if v == nil {
+		return nil
+	}
+	if cp.tr.List {
+		items, ok := v.([]any)
+		if !ok {
+			items = []any{v}
+		}
+		list := msg.Mutable(cp.fd).List()
+		for i, item := range items {
+			if item == nil {
+				return fmt.Errorf("list element %d is null", i)
+			}
+			val, err := cp.convertNonList(item)
+			if err != nil {
+				return fmt.Errorf("[%d]: %w", i, err)
+			}
+			list.Append(val)
+		}
+		return nil
+	}
+	val, err := cp.convertNonList(v)
+	if err != nil {
+		return err
+	}
+	msg.Set(cp.fd, val)
+	return nil
+}
+
+func (ip *inputPlan) fillMessage(msg protoreflect.Message, values map[string]any) error {
+	if ip.oneOf {
+		return ip.fillOneOf(msg, values)
+	}
+	for _, f := range ip.fieldList {
+		if f.oneof != "" {
+			v, ok := values[f.name]
+			if !ok || v == nil {
+				if !f.tr.Nullable {
+					return fmt.Errorf("input field %q: non-null field is missing or null", f.name)
+				}
+				continue
+			}
+			child := f.oneofInput
+			if child == nil || !child.oneOf {
+				return fmt.Errorf("input field %q: input type %q is not a OneOf Input Object", f.name, f.tr.Name)
+			}
+			m, ok := v.(map[string]any)
+			if !ok {
+				return fmt.Errorf("input field %q: expected an input object, got %T", f.name, v)
+			}
+			if err := child.fillOneOf(msg, m); err != nil {
+				return fmt.Errorf("input field %q: %w", f.name, err)
+			}
+			continue
+		}
+		if f.number == 0 {
+			continue
+		}
+		v, ok := values[f.name]
+		if !ok || v == nil {
+			if !f.tr.Nullable {
+				return fmt.Errorf("input field %q: non-null field is missing or null", f.name)
+			}
+			continue
+		}
+		if f.fd == nil || f.conv == nil {
+			return fmt.Errorf("input field %q: proto field number %d is not found on %s", f.name, f.number, ip.messageName)
+		}
+		if err := f.conv.setInputField(msg, v); err != nil {
+			return fmt.Errorf("input field %q: %w", f.name, err)
+		}
+	}
+	return nil
+}
+
+func (ip *inputPlan) fillOneOf(msg protoreflect.Message, values map[string]any) error {
+	if len(values) != 1 {
+		return fmt.Errorf("oneof input %q must specify exactly one field, got %d", ip.name, len(values))
+	}
+	var name string
+	var val any
+	for k, v := range values {
+		name, val = k, v
+	}
+	if val == nil {
+		return fmt.Errorf("oneof input %q field %q must not be null", ip.name, name)
+	}
+	field := ip.fieldsByName[name]
+	if field == nil {
+		return fmt.Errorf("oneof input %q has no field %q", ip.name, name)
+	}
+	if field.fd == nil || field.conv == nil {
+		return fmt.Errorf("oneof input %q field %q: proto field number %d is not found on %s", ip.name, name, field.number, ip.messageName)
+	}
+	if err := field.conv.setInputField(msg, val); err != nil {
+		return fmt.Errorf("oneof input %q field %q: %w", ip.name, name, err)
+	}
+	return nil
+}
+
+// argInput is a resolved GraphQL argument value. present is false when the
+// argument was omitted (and had no default); value may be nil for an explicit
+// null.
+type argInput struct {
+	present bool
+	value   any
+}
+
+func (rp *rpcCallPlan) buildRequest(args map[string]argInput) (*dynamicpb.Message, error) {
+	reqDesc := rp.requestDesc
+	req := dynamicpb.NewMessage(reqDesc)
+	if rp.inputArgMode {
+		inputArg := rp.inputArg
+		if inputArg == nil {
+			return nil, errors.New("argument \"input\" is missing from the IR field")
+		}
+		arg := args["input"]
+		if !arg.present || arg.value == nil {
+			if inputArg.tr.Nullable {
+				return req, nil
+			}
+			return nil, errors.New("argument \"input\": non-null argument is missing or null")
+		}
+		in := inputArg.input
+		if in == nil {
+			return nil, fmt.Errorf("argument \"input\": input type %q is not defined", inputArg.tr.Name)
+		}
+		m, ok := arg.value.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("argument \"input\": expected an input object, got %T", arg.value)
+		}
+		if err := in.fillMessage(req, m); err != nil {
+			return nil, err
+		}
+		return req, nil
+	}
+	for _, a := range rp.args {
+		arg := args[a.name]
+		if !arg.present || arg.value == nil {
+			if !a.tr.Nullable {
+				return nil, fmt.Errorf("argument %q: non-null argument is missing or null", a.name)
+			}
+			continue
+		}
+		if a.oneof != "" {
+			child := a.oneofInput
+			if child == nil || !child.oneOf {
+				return nil, fmt.Errorf("argument %q: input type %q is not a OneOf Input Object", a.name, a.tr.Name)
+			}
+			m, ok := arg.value.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("argument %q: expected an input object, got %T", a.name, arg.value)
+			}
+			if err := child.fillOneOf(req, m); err != nil {
+				return nil, fmt.Errorf("argument %q: %w", a.name, err)
+			}
+			continue
+		}
+		if a.requestField == 0 {
+			return nil, fmt.Errorf("argument %q: request field number 0 is not valid for an argument that does not select a oneof member", a.name)
+		}
+		fd := a.requestFD
+		if fd == nil {
+			fd = reqDesc.Fields().ByNumber(protoreflect.FieldNumber(a.requestField))
+			if fd == nil {
+				return nil, fmt.Errorf("argument %q: proto field number %d is not found on %s", a.name, a.requestField, reqDesc.FullName())
+			}
+		}
+		if a.conversion == nil {
+			return nil, fmt.Errorf("argument %q: proto field number %d is not found on %s", a.name, a.requestField, reqDesc.FullName())
+		}
+		if err := a.conversion.setInputField(req, arg.value); err != nil {
+			return nil, fmt.Errorf("argument %q: %w", a.name, err)
+		}
+	}
+	return req, nil
+}
+
+func makeProtoValue(fd protoreflect.FieldDescriptor, v protoreflect.Value) protoValue {
+	if (fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.GroupKind) && isWrapperMessage(fd.Message()) {
+		innerFD := fd.Message().Fields().ByName("value")
+		return protoValue{fd: innerFD, v: v.Message().Get(innerFD)}
+	}
+	return protoValue{fd: fd, v: v}
+}
+
+func (c *compiled) encodeScalar(tr ir.TypeRef, pv protoValue) (any, error) {
+	if isBuiltinScalar(tr.Name) {
+		return encodeBuiltinScalar(tr.Name, pv.fd, pv.v)
+	}
+	codec := c.scalars[tr.Name]
+	if codec == nil {
+		return nil, fmt.Errorf("no codec is registered for scalar %q", tr.Name)
+	}
+	out, err := codec.Encode(pv.fd, pv.v)
+	if err != nil {
+		return nil, err
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("codec for scalar %q returned a value that cannot be encoded as JSON: %w", tr.Name, err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var canonical any
+	if err := dec.Decode(&canonical); err != nil {
+		return nil, fmt.Errorf("codec for scalar %q returned an invalid JSON value: %w", tr.Name, err)
+	}
+	return canonical, nil
+}
+
 func wrapWrapperValue(fd protoreflect.FieldDescriptor, inner protoreflect.Value) (protoreflect.Value, error) {
 	if fd == nil || (fd.Kind() != protoreflect.MessageKind && fd.Kind() != protoreflect.GroupKind) || !isWrapperMessage(fd.Message()) {
 		return inner, nil
@@ -737,78 +996,3 @@ func (c *compiled) fillOneOfMessage(msg protoreflect.Message, in *ir.Input, valu
 // argInput is a resolved GraphQL argument value. present is false when the
 // argument was omitted (and had no default); value may be nil for an explicit
 // null.
-type argInput struct {
-	present bool
-	value   any
-}
-
-func (c *compiled) buildRequest(method protoreflect.MethodDescriptor, field *ir.Field, args map[string]argInput) (*dynamicpb.Message, error) {
-	reqDesc := method.Input()
-	req := dynamicpb.NewMessage(reqDesc)
-	rpc := field.Source.RPC
-	if rpc.InputArg {
-		var inputArg *ir.Argument
-		for _, a := range field.Args {
-			if a.Name == "input" {
-				inputArg = a
-				break
-			}
-		}
-		if inputArg == nil {
-			return nil, errors.New("argument \"input\" is missing from the IR field")
-		}
-		arg := args["input"]
-		if !arg.present || arg.value == nil {
-			if inputArg.Type.Nullable {
-				return req, nil
-			}
-			return nil, errors.New("argument \"input\": non-null argument is missing or null")
-		}
-		in := c.inputs[inputArg.Type.Name]
-		if in == nil {
-			return nil, fmt.Errorf("argument \"input\": input type %q is not defined", inputArg.Type.Name)
-		}
-		m, ok := arg.value.(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("argument \"input\": expected an input object, got %T", arg.value)
-		}
-		if err := c.fillInputMessage(req, in, m); err != nil {
-			return nil, err
-		}
-		return req, nil
-	}
-	for _, a := range field.Args {
-		arg := args[a.Name]
-		if !arg.present || arg.value == nil {
-			if !a.Type.Nullable {
-				return nil, fmt.Errorf("argument %q: non-null argument is missing or null", a.Name)
-			}
-			continue
-		}
-		if a.Oneof != "" {
-			child := c.inputs[a.Type.Name]
-			if child == nil || !child.OneOf {
-				return nil, fmt.Errorf("argument %q: input type %q is not a OneOf Input Object", a.Name, a.Type.Name)
-			}
-			m, ok := arg.value.(map[string]any)
-			if !ok {
-				return nil, fmt.Errorf("argument %q: expected an input object, got %T", a.Name, arg.value)
-			}
-			if err := c.fillOneOfMessage(req, child, m); err != nil {
-				return nil, fmt.Errorf("argument %q: %w", a.Name, err)
-			}
-			continue
-		}
-		if a.RequestField == 0 {
-			return nil, fmt.Errorf("argument %q: request field number 0 is not valid for an argument that does not select a oneof member", a.Name)
-		}
-		fd := reqDesc.Fields().ByNumber(protoreflect.FieldNumber(a.RequestField))
-		if fd == nil {
-			return nil, fmt.Errorf("argument %q: proto field number %d is not found on %s", a.Name, a.RequestField, reqDesc.FullName())
-		}
-		if err := c.setInputField(req, fd, a.Type, arg.value); err != nil {
-			return nil, fmt.Errorf("argument %q: %w", a.Name, err)
-		}
-	}
-	return req, nil
-}

@@ -1375,7 +1375,7 @@ func (ex *executor) resolveRootField(rfp *rootFieldPlan, astField *ast.Field, pa
 	if err != nil {
 		return nil, &fieldError{message: prefixPath(path, "argument error: "+err.Error())}
 	}
-	req, err := ex.c.buildRequest(rp.method, rfp.field, args)
+	req, err := rp.buildRequest(args)
 	if err != nil {
 		return nil, &fieldError{message: prefixPath(path, err.Error())}
 	}

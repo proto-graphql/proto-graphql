@@ -95,7 +95,7 @@ func (ex *executor) resolveSingleRPCGroup(parents []*selInstance, fp *fieldPlan,
 	if err != nil {
 		return failAll("argument error: " + err.Error())
 	}
-	baseReq, err := ex.c.buildRequest(rp.method, fp.ir, args)
+	baseReq, err := rp.buildRequest(args)
 	if err != nil {
 		return failAll(err.Error())
 	}
@@ -188,7 +188,7 @@ func (ex *executor) fillRequestBindings(reqMsg protoreflect.Message, parent obje
 			if !ok || val == nil {
 				continue
 			}
-			if err := ex.c.setInputField(reqMsg, reqFD, parentField.tr, normalizeInputValue(val)); err != nil {
+			if err := b.keyConv.setInputField(reqMsg, normalizeInputValue(val)); err != nil {
 				return fmt.Errorf("binding %q: %w", parentField.name, err)
 			}
 		case fieldSourceProtoField:
@@ -318,9 +318,7 @@ func (ex *executor) batchKeyProtoValue(parent objectValue, bp *objectBatchPlan, 
 		if fieldIR.tr.Kind != ir.KindScalar {
 			return protoreflect.Value{}, false, fmt.Errorf("parent key field %q must have a scalar type", fieldIR.name)
 		}
-		tr := fieldIR.tr
-		tr.List = false
-		pv, err := ex.c.convertNonListInput(tr, keyFD, normalizeInputValue(val))
+		pv, err := bp.keyParentConv.convertNonList(normalizeInputValue(val))
 		if err != nil {
 			return protoreflect.Value{}, false, err
 		}
@@ -439,7 +437,7 @@ func (ex *executor) resolveBatchRPCGroup(parents []*selInstance, fp *fieldPlan, 
 	if err != nil {
 		return failAll("argument error: " + err.Error())
 	}
-	baseReq, err := ex.c.buildRequest(rp.method, fp.ir, args)
+	baseReq, err := rp.buildRequest(args)
 	if err != nil {
 		return failAll(err.Error())
 	}
@@ -664,6 +662,7 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, fp *fieldPlan,
 	mode := rp.mode
 	resolver := rp.resolver
 	var reqKeyFD protoreflect.FieldDescriptor
+	var keyConv *inputConversionPlan
 	resolverProc := ""
 	if resolver != nil {
 		resolverProc = resolver.procedure
@@ -674,6 +673,7 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, fp *fieldPlan,
 			return failAll(fmt.Sprintf("procedure %q is not registered on the Connect server", resolverProc))
 		}
 		reqKeyFD = resolver.batch.keyFD
+		keyConv = resolver.batch.keyConv
 		requestName := ""
 		if resolver.requestDesc != nil {
 			requestName = string(resolver.requestDesc.FullName())
@@ -686,6 +686,7 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, fp *fieldPlan,
 			return failAll(fmt.Sprintf("procedure %q is not registered on the Connect server", resolverProc))
 		}
 		reqKeyFD = resolver.get.keyFD
+		keyConv = resolver.get.keyConv
 		requestName := ""
 		if resolver.requestDesc != nil {
 			requestName = string(resolver.requestDesc.FullName())
@@ -757,9 +758,7 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, fp *fieldPlan,
 					items = append(items, objectValue{typeName: rp.targetName, keys: map[string]any{rp.refKeyName: kv}})
 					continue
 				}
-				tr := keyType
-				tr.List = false
-				pv, err := ex.c.convertNonListInput(tr, reqKeyFD, normalizeInputValue(kv))
+				pv, err := keyConv.convertNonList(normalizeInputValue(kv))
 				if err != nil {
 					items = append(items, listElementError{err: fmt.Errorf("key conversion failed: %w", err)})
 					continue
@@ -796,9 +795,7 @@ func (ex *executor) resolveReferenceGroup(parents []*selInstance, fp *fieldPlan,
 			states[i].scalar = objectValue{typeName: rp.targetName, keys: map[string]any{rp.refKeyName: kv}}
 			continue
 		}
-		tr := keyType
-		tr.List = false
-		pv, err := ex.c.convertNonListInput(tr, reqKeyFD, normalizeInputValue(kv))
+		pv, err := keyConv.convertNonList(normalizeInputValue(kv))
 		if err != nil {
 			states[i].err = &fieldError{message: prefixPath(paths[i], fmt.Sprintf("key conversion failed: %v", err))}
 			continue
@@ -1177,7 +1174,7 @@ func (ex *executor) fetchRootBatchLookup(rfp *rootFieldPlan, cfs []*collectedFie
 			entries[k].err = &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: non-null argument is missing or null", argDef.name))}
 			continue
 		}
-		pv, err := ex.c.convertNonListInput(argDef.tr, keyFD, normalizeInputValue(arg.value))
+		pv, err := bl.argConv.convertNonList(normalizeInputValue(arg.value))
 		if err != nil {
 			entries[k].err = &fieldError{message: prefixPath(path, fmt.Sprintf("argument %q: %v", argDef.name, err))}
 			continue
