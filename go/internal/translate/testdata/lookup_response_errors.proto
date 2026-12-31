@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package translate.testdata.lookuperrors;
+
+import "graphql/schema.proto";
+
+message Item {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+// Response field whose GraphQL name differs from its proto name.
+message WrapperResponse {
+  Item review_item = 1;
+}
+
+service LookupRenamedResponseFieldService {
+  rpc Get(GetRequest) returns (WrapperResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "wrapped"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
+
+// Response message with an entity field but no key of its own.
+message Book {
+  string id = 1 [(graphql.field).id = true];
+  Item author = 2;
+}
+
+service LookupResponseMessageNotEntityService {
+  rpc GetItem(GetRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "bookAuthor"
+        federation: { lookup: true }
+      }]
+    };
+  }
+
+  rpc Get(GetRequest) returns (Book) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "book"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}

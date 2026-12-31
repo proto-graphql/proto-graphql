@@ -1,0 +1,1 @@
+translate.testdata.batchfields.BatchEntityInputOnlyService.Resolve: batch.entity_field "items" on translate.testdata.batchfields.InputOnlyEntityResponse must be an output field; remove the ignore or Input only behavior from the field

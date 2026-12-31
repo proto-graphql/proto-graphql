@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "service": "translate.testdata.lookupfixes.FixedInternalLookupService",
+  "federation": "apollo2",
+  "objects": [
+    {
+      "name": "Item",
+      "message": "translate.testdata.lookupfixes.Item",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "ID",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "resolvable": true,
+      "entityResolver": {
+        "procedure": "/translate.testdata.lookupfixes.FixedInternalLookupService/Get",
+        "keyField": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package translate.testdata.reservedpositions;
+
+import "graphql/schema.proto";
+
+enum ReservedEnum {
+  option (graphql.enum_type).name = "_Service";
+
+  RESERVED_ENUM_UNSPECIFIED = 0;
+  RESERVED_ENUM_OK = 1;
+}
+
+message EnumHolder {
+  ReservedEnum value = 1;
+}
+
+message RefHolder {
+  string id = 1;
+  string target_id = 2 [(graphql.field) = {
+    id: true
+    federation: {
+      reference: {
+        type: "_Any"
+        key: "id"
+        name: "target"
+      }
+    }
+  }];
+}
+
+message SimpleRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message SimpleResponse {
+  string value = 1;
+}
+
+service PositionsService {
+  rpc GetEnum(SimpleRequest) returns (EnumHolder) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "enumValue"
+        }
+      ]
+    };
+  }
+
+  rpc GetRef(SimpleRequest) returns (RefHolder) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "refHolder"
+        }
+      ]
+    };
+  }
+
+  rpc OtherParent(SimpleRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "_Entity"
+          field: "other"
+          response_field: "value"
+          bindings: [
+            {
+              request_field: "id"
+              parent_field: "id"
+            }
+          ]
+        }
+      ]
+    };
+  }
+}

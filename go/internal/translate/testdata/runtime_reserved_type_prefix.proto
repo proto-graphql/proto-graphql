@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package translate.testdata.reservedprefix;
+
+import "graphql/schema.proto";
+
+option (graphql.schema).type_prefix = "_";
+
+message Any {
+  string body = 1;
+}
+
+message Entity {
+  option (graphql.object_type).squash_union = true;
+
+  oneof choice {
+    Value value = 1;
+  }
+}
+
+message Value {
+  string body = 1;
+}
+
+message Holder {
+  Any any = 1;
+  Entity entity = 2;
+}
+
+message SimpleRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+service PrefixService {
+  rpc GetHolder(SimpleRequest) returns (Holder) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "holder"
+        }
+      ]
+    };
+  }
+}

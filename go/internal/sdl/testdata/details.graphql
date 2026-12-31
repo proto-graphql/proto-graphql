@@ -1,0 +1,50 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  """
+  Searches things across
+  multiple lines.
+  """
+  search(
+    """
+    Maximum number of items.
+    Line two.
+    """
+    pageSize: Int
+    cursor: String @deprecated(reason: "Use \"pageSize\" and\nnon-ASCII: 検索\\path")
+  ): [Thing!]
+}
+
+"""A thing with \"""triple quotes\""" inside."""
+type Thing {
+  id: ID!
+  """
+  Ends with a backslash\
+  """
+  note: String
+  "Control \u001B char"
+  banner: String
+  """
+  First line.
+  Second line.
+  """
+  multi: String
+}
+
+"""Message with no fields."""
+type Empty {
+  """noop field"""
+  _: Boolean
+}
+
+"""Input for an empty message."""
+input EmptyInput {
+  """noop field"""
+  _: Boolean
+}
+
+input ThingFilter {
+  """Old filter."""
+  old: String @deprecated(reason: "Backslash \\ and \"quote\"")
+}

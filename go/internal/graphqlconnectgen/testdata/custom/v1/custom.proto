@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package custom.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/custom/v1;customv1";
+
+message Money {
+  int64 amount = 1;
+  string currency = 2;
+}
+
+message Tag {
+  string name = 1;
+}
+
+message Stamp {
+  int64 millis = 1;
+}
+
+message GetOrderRequest {
+  string id = 1 [(graphql.field).id = true];
+  int64 since = 2;
+}
+
+message GetOrderResponse {
+  Money total = 1;
+  Tag tag = 2;
+  Stamp created_at = 3;
+  repeated int64 counts = 4;
+}
+
+service OrderService {
+  rpc GetOrder(GetOrderRequest) returns (GetOrderResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query" }] };
+  }
+}

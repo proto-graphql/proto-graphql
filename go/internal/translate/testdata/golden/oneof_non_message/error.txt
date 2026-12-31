@@ -1,0 +1,3 @@
+translate.testdata.oneofnonmessage.Bad.count: oneof member must be a message type that becomes a GraphQL object type; move scalar or enum members out of the oneof
+translate.testdata.oneofnonmessage.Bad.status: oneof member must be a message type that becomes a GraphQL object type; move scalar or enum members out of the oneof
+translate.testdata.oneofnonmessage.Bad.ts: oneof member google.protobuf.Timestamp is mapped to scalar DateTime; oneof members must be message types that become GraphQL object types

@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.DuplicateEntity: entity has multiple lookup fields: translate.testdata.federationerrors.LookupDuplicateService.ResolveA (Query.resolveA), translate.testdata.federationerrors.LookupDuplicateService.ResolveB (Query.resolveB); keep exactly one (graphql.rpc).resolvers.federation.lookup field per entity

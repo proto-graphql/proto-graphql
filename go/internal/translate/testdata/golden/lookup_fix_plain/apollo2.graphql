@@ -1,0 +1,10 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  plain: Plain!
+}
+
+type Plain {
+  value: String!
+}

@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.LookupStreamingService.Resolve: streaming RPC cannot be exposed as a GraphQL field; remove (graphql.rpc).resolvers or set (graphql.rpc).ignore = true

@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package errors.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/errors/v1;errorsv1";
+
+message Req {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message Resp {
+  string body = 1;
+}
+
+service ValidService {
+  rpc Get(Req) returns (Resp) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "get", response_field: "body" }]
+    };
+  }
+}
+
+service BadStreamService {
+  rpc Stream(stream Req) returns (Resp) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "stream" }]
+    };
+  }
+}
+
+service BadParentService {
+  rpc Get(Req) returns (Resp) {
+    option (graphql.rpc) = { resolvers: [{ parent: "" }] };
+  }
+}

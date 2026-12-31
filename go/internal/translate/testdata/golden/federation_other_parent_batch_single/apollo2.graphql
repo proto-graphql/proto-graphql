@@ -1,0 +1,14 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+"""Field added to a type from another subgraph with a single-entity batch RPC."""
+type BatchParentReview {
+  id: ID!
+  userId: String!
+  body: String!
+}
+
+type BatchParentUser @key(fields: "id") {
+  id: ID!
+  review: BatchParentReview
+}

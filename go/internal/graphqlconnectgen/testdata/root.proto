@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package root.v1;
+
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/root;rootv1";
+
+message GetRootRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetRootResponse {
+  string value = 1;
+}
+
+service RootService {
+  rpc GetRoot(GetRootRequest) returns (GetRootResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "root", response_field: "value" }]
+    };
+  }
+}

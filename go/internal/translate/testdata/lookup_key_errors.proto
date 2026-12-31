@@ -1,0 +1,168 @@
+syntax = "proto3";
+
+package translate.testdata.lookuperrors;
+
+import "graphql/schema.proto";
+import "lookup_errors.proto";
+
+message StringOwnerRequest {
+  string owner_id = 1 [(graphql.field).id = true];
+}
+
+message Int32OwnerRequest {
+  int32 owner_id = 1 [(graphql.field).id = true];
+}
+
+message Int64IDOwnerRequest {
+  int64 owner_id = 1 [(graphql.field).id = true];
+}
+
+message Int64OwnerRequest {
+  int64 owner_id = 1;
+}
+
+message Uint64OwnerRequest {
+  uint64 owner_id = 1;
+}
+
+service LookupMixedStringInt32KeyService {
+  rpc ListString(StringOwnerRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "MixedStringInt32User"
+        field: "stringValue"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListInt32(Int32OwnerRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "MixedStringInt32User"
+        field: "int32Value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+service LookupMixedInt32Int64KeyService {
+  rpc ListInt32(Int32OwnerRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "MixedInt32Int64User"
+        field: "int32Value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListInt64(Int64IDOwnerRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "MixedInt32Int64User"
+        field: "int64Value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+service LookupMixedInt64Uint64KeyService {
+  rpc ListInt64(Int64OwnerRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "MixedInt64Uint64User"
+        field: "int64Value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+
+  rpc ListUint64(Uint64OwnerRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "MixedInt64Uint64User"
+        field: "uint64Value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message ReferenceStringHolder {
+  string id = 1;
+  string target_id = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "MixedReferenceUser", key: "id", name: "target" } }
+  }];
+}
+
+message ReferenceStringListHolder {
+  string id = 1;
+  repeated string target_ids = 2 [(graphql.field) = {
+    id: true
+    federation: { reference: { type: "MixedReferenceListUser", key: "id", name: "targets" } }
+  }];
+}
+
+service LookupMixedReferenceKeyService {
+  rpc GetHolder(EmptyRequest) returns (ReferenceStringHolder) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "referenceHolder" }]
+    };
+  }
+
+  rpc ListBinding(Int32OwnerRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "MixedReferenceUser"
+        field: "int32Value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+service LookupMixedRepeatedReferenceKeyService {
+  rpc GetHolder(EmptyRequest) returns (ReferenceStringListHolder) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "referenceListHolder" }]
+    };
+  }
+
+  rpc ListBinding(Int32OwnerRequest) returns (ObjectValueResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "MixedReferenceListUser"
+        field: "int32Value"
+        response_field: "value"
+        bindings: [{ request_field: "owner_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message ProtoKindMismatchRequest {
+  int32 id = 1 [(graphql.field).id = true];
+}
+
+service LookupGetProtoKindMismatchService {
+  rpc Get(ProtoKindMismatchRequest) returns (LookupItem) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}

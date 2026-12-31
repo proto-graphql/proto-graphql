@@ -1,0 +1,5 @@
+translate.testdata.squashinvalid.IgnoredOneof: squash_union oneof "content" is ignored; remove (graphql.oneof).ignore or remove squash_union
+translate.testdata.squashinvalid.NoOneof: squash_union requires exactly one non-synthetic oneof, found 0; declare one oneof containing every field or remove squash_union
+translate.testdata.squashinvalid.OnlyOptional: squash_union requires exactly one non-synthetic oneof, found 0; declare one oneof containing every field or remove squash_union
+translate.testdata.squashinvalid.OutsideField: squash_union message has fields outside oneof "content": translate.testdata.squashinvalid.OutsideField.extra; move every field into the oneof or remove squash_union
+translate.testdata.squashinvalid.TwoOneofs: squash_union requires exactly one non-synthetic oneof, found 2; declare one oneof containing every field or remove squash_union

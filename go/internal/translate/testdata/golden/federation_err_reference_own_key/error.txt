@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.OwnKeyReference.id: a reference cannot be set on the entity key field; remove (graphql.field).federation.reference from the key field

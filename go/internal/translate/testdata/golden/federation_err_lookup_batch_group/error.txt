@@ -1,0 +1,1 @@
+translate.testdata.federationerrors.LookupBatchGroupService.Resolve: a batch lookup field cannot use batch.group = true; a lookup must return one entity per key; remove group

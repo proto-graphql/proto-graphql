@@ -1,0 +1,20 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key"])
+
+type Query {
+  declaredAlpha: AutoResponse!
+}
+
+type AlphaAutoUser @key(fields: "id") {
+  id: ID!
+  value: String!
+}
+
+type AutoResponse {
+  value: String!
+}
+
+type ZetaAutoUser @key(fields: "id") {
+  id: ID!
+  value: String!
+}

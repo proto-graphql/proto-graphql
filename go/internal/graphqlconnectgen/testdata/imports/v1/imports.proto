@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package imports.v1;
+
+import "external/v1/external.proto";
+import "graphql/schema.proto";
+
+option go_package = "example.com/gen/imports/v1;importsv1";
+
+message GetLocalRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetLocalResponse {
+  external.v1.Shared shared = 1;
+}
+
+service LocalService {
+  rpc GetLocal(GetLocalRequest) returns (GetLocalResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "local", response_field: "shared" }]
+    };
+  }
+}

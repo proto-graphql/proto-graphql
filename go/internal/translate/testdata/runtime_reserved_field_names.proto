@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package translate.testdata.reservedfields;
+
+import "graphql/schema.proto";
+
+message Item {
+  string id = 1;
+  string entities_value = 2 [(graphql.field).name = "_entities"];
+  string service_value = 3 [(graphql.field).name = "_service"];
+}
+
+message GetItemRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message DoRequest {
+  string value = 1;
+}
+
+message DoResponse {
+  string value = 1;
+}
+
+service FieldsService {
+  rpc GetItem(GetItemRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Query"
+          field: "item"
+        }
+      ]
+    };
+  }
+
+  rpc DoService(DoRequest) returns (DoResponse) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Mutation"
+          field: "_service"
+        }
+      ]
+    };
+  }
+
+  rpc DoEntities(DoRequest) returns (DoResponse) {
+    option (graphql.rpc) = {
+      resolvers: [
+        {
+          parent: "Mutation"
+          field: "_entities"
+        }
+      ]
+    };
+  }
+}

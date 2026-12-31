@@ -1,0 +1,3 @@
+Options.Scalars: value for "int64" is empty; provide a GraphQL scalar name
+Options.Scalars: key "not_a_scalar" is not a known proto scalar type name; use a proto scalar name or a message full name containing "."
+Options.Scalars: value "bad-name" for "string" is not a valid GraphQL name; it must match [_A-Za-z][_0-9A-Za-z]*; use a valid GraphQL scalar name

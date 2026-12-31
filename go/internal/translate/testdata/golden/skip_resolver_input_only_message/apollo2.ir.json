@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "service": "",
+  "federation": "apollo2",
+  "inputs": [
+    {
+      "name": "InputOnlyMessageInput",
+      "message": "translate.testdata.skipresolver.InputOnlyMessage",
+      "fields": [
+        {
+          "name": "value",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ]
+}

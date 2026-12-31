@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package translate.testdata.fieldnames;
+
+import "graphql/schema.proto";
+
+message Fields {
+  string plain_name = 1;
+  string alreadyCamel = 2;
+  string custom = 3 [(graphql.field).name = "renamedField"];
+  string explicit = 4 [json_name = "explicitJSON"];
+
+  oneof choice_one {
+    Choice a = 5;
+    Other b = 6;
+  }
+}
+
+message Choice {
+  string body = 1;
+}
+
+message Other {
+  int32 count = 1;
+}

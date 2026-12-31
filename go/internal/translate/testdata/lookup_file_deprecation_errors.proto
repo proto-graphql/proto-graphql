@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package translate.testdata.lookuperrorsfiledeprecated;
+
+import "graphql/schema.proto";
+
+option deprecated = true;
+
+message Item {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+  string name = 2;
+}
+
+message GetRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+service FileDeprecatedLookupService {
+  rpc Get(GetRequest) returns (Item) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "Query"
+        field: "item"
+        federation: { lookup: true }
+      }]
+    };
+  }
+}
