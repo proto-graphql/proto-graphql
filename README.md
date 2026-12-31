@@ -3,6 +3,7 @@
 Specification of Protobuf-first GraphQL schemas.
 
 - :memo: [Type Mapping Rules](./docs/type-mapping-rules.md)
+- :memo: [Design: Connect service to Federation subgraph (ja)](./docs/design/connect-subgraph/README.md)
 
 ## Implementations
 
