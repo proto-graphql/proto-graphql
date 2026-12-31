@@ -1,0 +1,1 @@
+translate.testdata.oneofinputerrors.SquashOutsideBindingRequest: squash_union message has fields outside oneof "key": translate.testdata.oneofinputerrors.SquashOutsideBindingRequest.extra; move every field into the oneof or remove squash_union

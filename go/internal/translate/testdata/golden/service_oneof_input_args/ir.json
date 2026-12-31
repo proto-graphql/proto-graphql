@@ -1,0 +1,386 @@
+{
+  "version": 1,
+  "service": "translate.testdata.oneofinputservices.OneofInputService",
+  "query": [
+    {
+      "name": "search",
+      "type": {
+        "name": "Item",
+        "kind": "object",
+        "list": true,
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "limit",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "requestField": 1
+        },
+        {
+          "name": "pick",
+          "description": "Required. pick one.",
+          "type": {
+            "name": "SearchRequestPickInput",
+            "kind": "input"
+          },
+          "oneof": "pick"
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.oneofinputservices.OneofInputService/Search",
+          "responseField": 1
+        }
+      }
+    },
+    {
+      "name": "pickSquash",
+      "type": {
+        "name": "Item",
+        "kind": "object",
+        "nullable": true
+      },
+      "args": [
+        {
+          "name": "choice",
+          "type": {
+            "name": "SquashRequestInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "oneof": "choice"
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.oneofinputservices.OneofInputService/PickSquash",
+          "responseField": 1
+        }
+      }
+    }
+  ],
+  "mutation": [
+    {
+      "name": "createSquash",
+      "type": {
+        "name": "SimpleResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "SquashMutationRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.oneofinputservices.OneofInputService/CreateSquash",
+          "inputArg": true
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "Item",
+      "message": "translate.testdata.oneofinputservices.Item",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "related",
+          "type": {
+            "name": "Item",
+            "kind": "object",
+            "list": true,
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "limit",
+              "type": {
+                "name": "Int",
+                "kind": "scalar",
+                "nullable": true
+              },
+              "requestField": 2
+            },
+            {
+              "name": "pick",
+              "type": {
+                "name": "RelatedRequestPickInput",
+                "kind": "input",
+                "nullable": true
+              },
+              "oneof": "pick"
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.oneofinputservices.OneofInputService/GetRelated",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "responseField": 1
+            }
+          }
+        },
+        {
+          "name": "relatedBatch",
+          "type": {
+            "name": "Item",
+            "kind": "object",
+            "nullable": true
+          },
+          "args": [
+            {
+              "name": "filter",
+              "type": {
+                "name": "BatchRequestFilterInput",
+                "kind": "input",
+                "nullable": true
+              },
+              "oneof": "filter"
+            }
+          ],
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.oneofinputservices.OneofInputService/BatchGetRelated",
+              "bindings": [
+                {
+                  "requestField": 1,
+                  "parentField": "id"
+                }
+              ],
+              "batch": {
+                "keyField": 1,
+                "entityField": 1,
+                "entityKey": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SimpleResponse",
+      "message": "translate.testdata.oneofinputservices.SimpleResponse",
+      "fields": [
+        {
+          "name": "item",
+          "type": {
+            "name": "Item",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "AlphaInput",
+      "message": "translate.testdata.oneofinputservices.Alpha",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "BatchRequestFilterInput",
+      "message": "translate.testdata.oneofinputservices.BatchRequest",
+      "oneOf": true,
+      "oneof": "filter",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "kind",
+          "type": {
+            "name": "Kind",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 3
+        }
+      ]
+    },
+    {
+      "name": "RelatedRequestPickInput",
+      "message": "translate.testdata.oneofinputservices.RelatedRequest",
+      "oneOf": true,
+      "oneof": "pick",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 3
+        },
+        {
+          "name": "alpha",
+          "type": {
+            "name": "AlphaInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 4
+        }
+      ]
+    },
+    {
+      "name": "SearchRequestPickInput",
+      "description": "Required. pick one.",
+      "message": "translate.testdata.oneofinputservices.SearchRequest",
+      "oneOf": true,
+      "oneof": "pick",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "kind",
+          "type": {
+            "name": "Kind",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 3
+        },
+        {
+          "name": "alpha",
+          "type": {
+            "name": "AlphaInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 4
+        }
+      ]
+    },
+    {
+      "name": "SquashMutationRequestInput",
+      "message": "translate.testdata.oneofinputservices.SquashMutationRequest",
+      "oneOf": true,
+      "oneof": "choice",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "kind",
+          "type": {
+            "name": "Kind",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "SquashRequestInput",
+      "message": "translate.testdata.oneofinputservices.SquashRequest",
+      "oneOf": true,
+      "oneof": "choice",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "alpha",
+          "type": {
+            "name": "AlphaInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "Kind",
+      "enum": "translate.testdata.oneofinputservices.Kind",
+      "values": [
+        {
+          "name": "ALPHA",
+          "number": 1
+        }
+      ],
+      "unspecified": 0
+    }
+  ]
+}

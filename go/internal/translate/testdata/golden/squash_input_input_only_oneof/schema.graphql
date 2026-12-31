@@ -1,0 +1,15 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+input SquashBlogInput {
+  body: String!
+}
+
+input SquashInputOnlyInput @oneOf {
+  blog: SquashBlogInput
+  video: SquashVideoInput
+}
+
+input SquashVideoInput {
+  url: String!
+}

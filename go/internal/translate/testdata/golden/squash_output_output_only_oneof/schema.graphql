@@ -1,0 +1,12 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type SquashBlog {
+  body: String!
+}
+
+type SquashVideo {
+  url: String!
+}
+
+union SquashOutputOnly = SquashBlog | SquashVideo

@@ -846,3 +846,97 @@ service OverlapService {
     };
   }
 }
+
+// Parent type names overlap input types reached from other RPC requests.
+message ParentSourceRequest {
+  string body = 1;
+  oneof source {
+    string url = 2;
+    string text = 3;
+  }
+}
+
+message ParentFilter {
+  string query = 1;
+}
+
+message ParentFilterRequest {
+  ParentFilter filter = 1;
+}
+
+message ParentTarget {
+  string id = 1;
+  string body = 2;
+}
+
+message ParentTargetListRequest {
+  string user_id = 1;
+}
+
+message ParentTargetListResponse {
+  repeated ParentTarget targets = 1;
+}
+
+service ParentOneofInputLaterService {
+  rpc ListBySource(ParentTargetListRequest) returns (ParentTargetListResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ParentSourceRequestSourceInput"
+        field: "targets"
+        response_field: "targets"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc Create(ParentSourceRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "create" }] };
+  }
+}
+
+service ParentOneofInputEarlierService {
+  rpc Create(ParentSourceRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "create" }] };
+  }
+  rpc ListBySource(ParentTargetListRequest) returns (ParentTargetListResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ParentSourceRequestSourceInput"
+        field: "targets"
+        response_field: "targets"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+service ParentMessageInputLaterService {
+  rpc ListByFilter(ParentTargetListRequest) returns (ParentTargetListResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ParentFilterInput"
+        field: "targets"
+        response_field: "targets"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+  rpc Search(ParentFilterRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "search" }] };
+  }
+}
+
+service ParentMessageInputEarlierService {
+  rpc Search(ParentFilterRequest) returns (SimpleResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "search" }] };
+  }
+  rpc ListByFilter(ParentTargetListRequest) returns (ParentTargetListResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "ParentFilterInput"
+        field: "targets"
+        response_field: "targets"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+}

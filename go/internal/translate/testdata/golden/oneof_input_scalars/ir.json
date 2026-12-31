@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "service": "",
+  "inputs": [
+    {
+      "name": "ScalarMembersChoiceInput",
+      "description": "Required. disallow not_set.",
+      "message": "translate.testdata.oneofinput.ScalarMembers",
+      "oneOf": true,
+      "oneof": "choice",
+      "fields": [
+        {
+          "name": "text",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "count",
+          "type": {
+            "name": "Int",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "kind",
+          "type": {
+            "name": "Kind",
+            "kind": "enum",
+            "nullable": true
+          },
+          "number": 3
+        },
+        {
+          "name": "numericId",
+          "type": {
+            "name": "ID",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 4
+        },
+        {
+          "name": "title",
+          "description": "Renamed member.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 5
+        },
+        {
+          "name": "old",
+          "deprecationReason": "translate.testdata.oneofinput.ScalarMembers.old is mark as deprecated in a *.proto file.",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 6
+        }
+      ]
+    },
+    {
+      "name": "ScalarMembersInput",
+      "message": "translate.testdata.oneofinput.ScalarMembers",
+      "fields": [
+        {
+          "name": "choice",
+          "description": "Required. disallow not_set.",
+          "type": {
+            "name": "ScalarMembersChoiceInput",
+            "kind": "input"
+          },
+          "number": 0,
+          "oneof": "choice"
+        },
+        {
+          "name": "optionalChoice",
+          "type": {
+            "name": "ScalarMembersOptionalChoiceInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 0,
+          "oneof": "optional_choice"
+        }
+      ]
+    },
+    {
+      "name": "ScalarMembersOptionalChoiceInput",
+      "message": "translate.testdata.oneofinput.ScalarMembers",
+      "oneOf": true,
+      "oneof": "optional_choice",
+      "fields": [
+        {
+          "name": "note",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 7
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "Kind",
+      "enum": "translate.testdata.oneofinput.Kind",
+      "values": [
+        {
+          "name": "ALPHA",
+          "number": 1
+        },
+        {
+          "name": "BETA",
+          "number": 2
+        }
+      ],
+      "unspecified": 0
+    }
+  ]
+}

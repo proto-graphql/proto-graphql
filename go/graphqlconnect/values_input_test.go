@@ -2,6 +2,7 @@ package graphqlconnect_test
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -49,7 +50,7 @@ func TestInputQueryArgumentsAllTypes(t *testing.T) {
 			tags: ["t1", "t2"]
 			scores: [-1, "2"]
 			opt: "o"
-			email: { address: "a@example.com" }
+			contact: { email: { address: "a@example.com" } }
 			numericId: "18446744073709551615"
 			ids: [1, "id2"]
 			statuses: [OPEN, ARCHIVED]
@@ -126,7 +127,7 @@ func TestInputMutationInputObject(t *testing.T) {
 			tags: ["single"]
 			scores: [1, 2]
 			opt: null
-			phone: { number: "555" }
+			contact: { phone: { number: "555" } }
 			numericId: 1234567890123456789
 			ids: ["a", 2]
 			statuses: [OPEN]
@@ -248,7 +249,7 @@ func TestInputNullAndOmittedLeaveFieldsUnset(t *testing.T) {
 	svc := &testService{}
 	h := buildHandler(t, svc, nil, nil)
 	resp := doGraphQL(t, h, `{
-		previewItem(id: "n", i32: null, details: null, wI32: null, email: null) { item { id } }
+		previewItem(id: "n", i32: null, details: null, wI32: null, contact: null) { item { id } }
 	}`, nil, nil)
 	assertNoErrors(t, resp)
 	req := svc.previewRequests[0]
@@ -260,37 +261,59 @@ func TestInputNullAndOmittedLeaveFieldsUnset(t *testing.T) {
 	}
 }
 
-func TestInputOneofConflict(t *testing.T) {
-	t.Run("mutation input", func(t *testing.T) {
-		svc := &testService{}
-		h := buildHandler(t, svc, nil, nil)
-		resp := doGraphQL(t, h, `mutation{
-			createItem(input: { id: "x", email: { address: "a" }, phone: { number: "b" } }) { item { id } }
-		}`, nil, nil)
-		if len(svc.createRequests) != 0 {
-			t.Fatalf("RPC was called despite input error")
-		}
-		if len(resp.Errors) != 1 {
-			t.Fatalf("errors = %+v, want 1", resp.Errors)
-		}
-		if resp.Errors[0].Extensions != nil {
-			t.Fatalf("extensions = %v, want nil", resp.Errors[0].Extensions)
-		}
-	})
-
-	t.Run("query arguments", func(t *testing.T) {
-		svc := &testService{}
-		h := buildHandler(t, svc, nil, nil)
-		resp := doGraphQL(t, h, `{
-			previewItem(id: "x", email: { address: "a" }, phone: { number: "b" }) { item { id } }
-		}`, nil, nil)
-		if len(svc.previewRequests) != 0 {
-			t.Fatalf("RPC was called despite input error")
-		}
-		if len(resp.Errors) != 1 {
-			t.Fatalf("errors = %+v, want 1", resp.Errors)
-		}
-	})
+func TestInputOneofLiteralValidationErrors(t *testing.T) {
+	cases := []struct {
+		name    string
+		query   string
+		wantMsg string
+	}{
+		{
+			name:    "mutation two keys",
+			query:   `mutation { createItem(input: { id: "x", contact: { email: { address: "a" }, phone: { number: "b" } } }) { item { id } } }`,
+			wantMsg: "exactly one key",
+		},
+		{
+			name:    "mutation zero keys",
+			query:   `mutation { createItem(input: { id: "x", contact: {} }) { item { id } } }`,
+			wantMsg: "exactly one key",
+		},
+		{
+			name:    "mutation null value",
+			query:   `mutation { createItem(input: { id: "x", contact: { email: null } }) { item { id } } }`,
+			wantMsg: "must be non-null",
+		},
+		{
+			name:    "query argument two keys",
+			query:   `{ previewItem(id: "x", contact: { email: { address: "a" }, phone: { number: "b" } }) { item { id } } }`,
+			wantMsg: "exactly one key",
+		},
+		{
+			name:    "query argument zero keys",
+			query:   `{ previewItem(id: "x", contact: {}) { item { id } } }`,
+			wantMsg: "exactly one key",
+		},
+		{
+			name:    "query argument null value",
+			query:   `{ previewItem(id: "x", contact: { email: null }) { item { id } } }`,
+			wantMsg: "must be non-null",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &testService{}
+			h := buildHandler(t, svc, nil, nil)
+			resp := doGraphQL(t, h, tc.query, nil, nil)
+			if len(svc.previewRequests) != 0 || len(svc.createRequests) != 0 {
+				t.Fatalf("RPC was called despite input error")
+			}
+			if resp.HasData || len(resp.Errors) == 0 {
+				t.Fatalf("response = %s, want validation errors without data", resp.Body)
+			}
+			if !strings.Contains(resp.Errors[0].Message, tc.wantMsg) {
+				t.Fatalf("message = %q, want %q", resp.Errors[0].Message, tc.wantMsg)
+			}
+		})
+	}
 }
 
 func TestInputConversionErrorsSkipRPC(t *testing.T) {
@@ -344,7 +367,17 @@ func TestInputConversionErrorsSkipRPC(t *testing.T) {
 
 func TestInputNoopFieldIsIgnored(t *testing.T) {
 	doc := generatedItemsIR(t)
-	doc.Inputs[0].Fields = append(doc.Inputs[0].Fields, &ir.InputField{
+	var input *ir.Input
+	for _, in := range doc.Inputs {
+		if in.Name == "CreateItemRequestInput" {
+			input = in
+			break
+		}
+	}
+	if input == nil {
+		t.Fatalf("CreateItemRequestInput is not defined in the IR")
+	}
+	input.Fields = append(input.Fields, &ir.InputField{
 		Name:   "_",
 		Type:   ir.TypeRef{Name: "Boolean", Kind: ir.KindScalar, Nullable: true},
 		Number: 0,

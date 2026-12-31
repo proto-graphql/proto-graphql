@@ -656,8 +656,31 @@ func (c *compiled) setInputField(msg protoreflect.Message, fd protoreflect.Field
 }
 
 func (c *compiled) fillInputMessage(msg protoreflect.Message, in *ir.Input, values map[string]any) error {
-	selectedOneofs := map[protoreflect.FullName]protoreflect.FieldNumber{}
+	if in.OneOf {
+		return c.fillOneOfMessage(msg, in, values)
+	}
 	for _, f := range in.Fields {
+		if f.Oneof != "" {
+			v, ok := values[f.Name]
+			if !ok || v == nil {
+				if !f.Type.Nullable {
+					return fmt.Errorf("input field %q: non-null field is missing or null", f.Name)
+				}
+				continue
+			}
+			child := c.inputs[f.Type.Name]
+			if child == nil || !child.OneOf {
+				return fmt.Errorf("input field %q: input type %q is not a OneOf Input Object", f.Name, f.Type.Name)
+			}
+			m, ok := v.(map[string]any)
+			if !ok {
+				return fmt.Errorf("input field %q: expected an input object, got %T", f.Name, v)
+			}
+			if err := c.fillOneOfMessage(msg, child, m); err != nil {
+				return fmt.Errorf("input field %q: %w", f.Name, err)
+			}
+			continue
+		}
 		if f.Number == 0 {
 			continue
 		}
@@ -672,9 +695,6 @@ func (c *compiled) fillInputMessage(msg protoreflect.Message, in *ir.Input, valu
 		if fd == nil {
 			return fmt.Errorf("input field %q: proto field number %d is not found on %s", f.Name, f.Number, msg.Descriptor().FullName())
 		}
-		if err := checkOneofConflict(fd, selectedOneofs, f.Name); err != nil {
-			return err
-		}
 		if err := c.setInputField(msg, fd, f.Type, v); err != nil {
 			return fmt.Errorf("input field %q: %w", f.Name, err)
 		}
@@ -682,16 +702,35 @@ func (c *compiled) fillInputMessage(msg protoreflect.Message, in *ir.Input, valu
 	return nil
 }
 
-func checkOneofConflict(fd protoreflect.FieldDescriptor, selected map[protoreflect.FullName]protoreflect.FieldNumber, name string) error {
-	od := fd.ContainingOneof()
-	if od == nil || od.IsSynthetic() {
-		return nil
+func (c *compiled) fillOneOfMessage(msg protoreflect.Message, in *ir.Input, values map[string]any) error {
+	if len(values) != 1 {
+		return fmt.Errorf("oneof input %q must specify exactly one field, got %d", in.Name, len(values))
 	}
-	key := od.FullName()
-	if prev, ok := selected[key]; ok && prev != fd.Number() {
-		return fmt.Errorf("field %q conflicts with another member of oneof %q; set at most one member", name, od.Name())
+	var name string
+	var val any
+	for k, v := range values {
+		name, val = k, v
 	}
-	selected[key] = fd.Number()
+	if val == nil {
+		return fmt.Errorf("oneof input %q field %q must not be null", in.Name, name)
+	}
+	var field *ir.InputField
+	for _, f := range in.Fields {
+		if f.Name == name {
+			field = f
+			break
+		}
+	}
+	if field == nil {
+		return fmt.Errorf("oneof input %q has no field %q", in.Name, name)
+	}
+	fd := msg.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(field.Number))
+	if fd == nil {
+		return fmt.Errorf("oneof input %q field %q: proto field number %d is not found on %s", in.Name, name, field.Number, msg.Descriptor().FullName())
+	}
+	if err := c.setInputField(msg, fd, field.Type, val); err != nil {
+		return fmt.Errorf("oneof input %q field %q: %w", in.Name, name, err)
+	}
 	return nil
 }
 
@@ -738,7 +777,6 @@ func (c *compiled) buildRequest(method protoreflect.MethodDescriptor, field *ir.
 		}
 		return req, nil
 	}
-	selectedOneofs := map[protoreflect.FullName]protoreflect.FieldNumber{}
 	for _, a := range field.Args {
 		arg := args[a.Name]
 		if !arg.present || arg.value == nil {
@@ -747,12 +785,26 @@ func (c *compiled) buildRequest(method protoreflect.MethodDescriptor, field *ir.
 			}
 			continue
 		}
+		if a.Oneof != "" {
+			child := c.inputs[a.Type.Name]
+			if child == nil || !child.OneOf {
+				return nil, fmt.Errorf("argument %q: input type %q is not a OneOf Input Object", a.Name, a.Type.Name)
+			}
+			m, ok := arg.value.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("argument %q: expected an input object, got %T", a.Name, arg.value)
+			}
+			if err := c.fillOneOfMessage(req, child, m); err != nil {
+				return nil, fmt.Errorf("argument %q: %w", a.Name, err)
+			}
+			continue
+		}
+		if a.RequestField == 0 {
+			return nil, fmt.Errorf("argument %q: request field number 0 is not valid for an argument that does not select a oneof member", a.Name)
+		}
 		fd := reqDesc.Fields().ByNumber(protoreflect.FieldNumber(a.RequestField))
 		if fd == nil {
 			return nil, fmt.Errorf("argument %q: proto field number %d is not found on %s", a.Name, a.RequestField, reqDesc.FullName())
-		}
-		if err := checkOneofConflict(fd, selectedOneofs, a.Name); err != nil {
-			return nil, fmt.Errorf("argument %q: %w", a.Name, err)
 		}
 		if err := c.setInputField(req, fd, a.Type, arg.value); err != nil {
 			return nil, fmt.Errorf("argument %q: %w", a.Name, err)

@@ -1133,3 +1133,89 @@ service DeterminismService {
     option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "determinism" }] };
   }
 }
+
+// Reference type names overlap input types reached from other RPC requests.
+message ReferenceSourceRequest {
+  oneof source {
+    string url = 1;
+    string text = 2;
+  }
+}
+
+message ReferenceFilter {
+  string query = 1;
+}
+
+message ReferenceFilterRequest {
+  ReferenceFilter filter = 1;
+}
+
+message ReferenceSourceHolder {
+  string to_id = 1 [(graphql.field) = {
+    federation: { reference: { type: "ReferenceSourceRequestSourceInput", key: "id", name: "sourceRef" } }
+  }];
+}
+
+message ReferenceFilterHolder {
+  string to_id = 1 [(graphql.field) = {
+    federation: { reference: { type: "ReferenceFilterInput", key: "id", name: "filterRef" } }
+  }];
+}
+
+message ReferenceSourceHolderResponse {
+  ReferenceSourceHolder holder = 1;
+}
+
+message ReferenceFilterHolderResponse {
+  ReferenceFilterHolder holder = 1;
+}
+
+message ReferenceSearchResponse {
+  string body = 1;
+}
+
+message ReferenceGetRequest {}
+
+service ReferenceOneofInputLaterService {
+  rpc Get(ReferenceGetRequest) returns (ReferenceSourceHolderResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "sourceHolder", response_field: "holder" }]
+    };
+  }
+  rpc SearchSource(ReferenceSourceRequest) returns (ReferenceSearchResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "searchSource" }] };
+  }
+}
+
+service ReferenceOneofInputEarlierService {
+  rpc SearchSource(ReferenceSourceRequest) returns (ReferenceSearchResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "searchSource" }] };
+  }
+  rpc Get(ReferenceGetRequest) returns (ReferenceSourceHolderResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "sourceHolder", response_field: "holder" }]
+    };
+  }
+}
+
+service ReferenceMessageInputLaterService {
+  rpc Get(ReferenceGetRequest) returns (ReferenceFilterHolderResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "filterHolder", response_field: "holder" }]
+    };
+  }
+  rpc SearchFilter(ReferenceFilterRequest) returns (ReferenceSearchResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "searchFilter" }] };
+  }
+}
+
+service ReferenceMessageInputEarlierService {
+  rpc SearchFilter(ReferenceFilterRequest) returns (ReferenceSearchResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "searchFilter" }] };
+  }
+  rpc Get(ReferenceGetRequest) returns (ReferenceFilterHolderResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "filterHolder", response_field: "holder" }]
+    };
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "service": "",
+  "inputs": [
+    {
+      "name": "ChainAInput",
+      "description": "Three-message cycle that can still be terminated with a scalar member.",
+      "message": "translate.testdata.inhabitable.ChainA",
+      "fields": [
+        {
+          "name": "next",
+          "description": "Required. next.",
+          "type": {
+            "name": "ChainANextInput",
+            "kind": "input"
+          },
+          "number": 0,
+          "oneof": "next"
+        }
+      ]
+    },
+    {
+      "name": "ChainANextInput",
+      "description": "Required. next.",
+      "message": "translate.testdata.inhabitable.ChainA",
+      "oneOf": true,
+      "oneof": "next",
+      "fields": [
+        {
+          "name": "b",
+          "type": {
+            "name": "ChainBInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "stop",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "ChainBInput",
+      "message": "translate.testdata.inhabitable.ChainB",
+      "fields": [
+        {
+          "name": "next",
+          "description": "Required. next.",
+          "type": {
+            "name": "ChainBNextInput",
+            "kind": "input"
+          },
+          "number": 0,
+          "oneof": "next"
+        }
+      ]
+    },
+    {
+      "name": "ChainBNextInput",
+      "description": "Required. next.",
+      "message": "translate.testdata.inhabitable.ChainB",
+      "oneOf": true,
+      "oneof": "next",
+      "fields": [
+        {
+          "name": "c",
+          "type": {
+            "name": "ChainCInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "stop",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "ChainCInput",
+      "message": "translate.testdata.inhabitable.ChainC",
+      "fields": [
+        {
+          "name": "next",
+          "description": "Required. next.",
+          "type": {
+            "name": "ChainCNextInput",
+            "kind": "input"
+          },
+          "number": 0,
+          "oneof": "next"
+        }
+      ]
+    },
+    {
+      "name": "ChainCNextInput",
+      "description": "Required. next.",
+      "message": "translate.testdata.inhabitable.ChainC",
+      "oneOf": true,
+      "oneof": "next",
+      "fields": [
+        {
+          "name": "a",
+          "type": {
+            "name": "ChainAInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "stop",
+          "type": {
+            "name": "String",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    }
+  ]
+}

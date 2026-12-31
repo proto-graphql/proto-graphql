@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "service": "",
+  "objects": [
+    {
+      "name": "SquashBlog",
+      "message": "translate.testdata.oneofinput.SquashBlog",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SquashVideo",
+      "message": "translate.testdata.oneofinput.SquashVideo",
+      "fields": [
+        {
+          "name": "url",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SquashWrapper",
+      "message": "translate.testdata.oneofinput.SquashWrapper",
+      "fields": [
+        {
+          "name": "content",
+          "type": {
+            "name": "SquashContent",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "contents",
+          "type": {
+            "name": "SquashContent",
+            "kind": "union",
+            "list": true,
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 2
+            }
+          }
+        },
+        {
+          "name": "named",
+          "type": {
+            "name": "Custom",
+            "kind": "union",
+            "nullable": true
+          },
+          "source": {
+            "protoField": {
+              "number": 3
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "CustomInput",
+      "message": "translate.testdata.oneofinput.SquashNamed",
+      "oneOf": true,
+      "oneof": "content",
+      "fields": [
+        {
+          "name": "blog",
+          "type": {
+            "name": "SquashBlogInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "video",
+          "type": {
+            "name": "SquashVideoInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "SquashBlogInput",
+      "message": "translate.testdata.oneofinput.SquashBlog",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "SquashContentInput",
+      "message": "translate.testdata.oneofinput.SquashContent",
+      "oneOf": true,
+      "oneof": "content",
+      "fields": [
+        {
+          "name": "blog",
+          "type": {
+            "name": "SquashBlogInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "video",
+          "type": {
+            "name": "SquashVideoInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "SquashVideoInput",
+      "message": "translate.testdata.oneofinput.SquashVideo",
+      "fields": [
+        {
+          "name": "url",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "SquashWrapperInput",
+      "message": "translate.testdata.oneofinput.SquashWrapper",
+      "fields": [
+        {
+          "name": "content",
+          "type": {
+            "name": "SquashContentInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "contents",
+          "type": {
+            "name": "SquashContentInput",
+            "kind": "input",
+            "list": true,
+            "nullable": true
+          },
+          "number": 2
+        },
+        {
+          "name": "named",
+          "type": {
+            "name": "CustomInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 3
+        }
+      ]
+    }
+  ],
+  "unions": [
+    {
+      "name": "Custom",
+      "message": "translate.testdata.oneofinput.SquashNamed",
+      "oneof": "content",
+      "members": [
+        {
+          "type": "SquashBlog",
+          "number": 1
+        },
+        {
+          "type": "SquashVideo",
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "SquashContent",
+      "message": "translate.testdata.oneofinput.SquashContent",
+      "oneof": "content",
+      "members": [
+        {
+          "type": "SquashBlog",
+          "number": 1
+        },
+        {
+          "type": "SquashVideo",
+          "number": 2
+        }
+      ]
+    }
+  ]
+}

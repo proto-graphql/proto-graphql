@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "service": "",
+  "inputs": [
+    {
+      "name": "SquashBlogInput",
+      "message": "translate.testdata.oneofinput.SquashBlog",
+      "fields": [
+        {
+          "name": "body",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    },
+    {
+      "name": "SquashInputOnlyInput",
+      "message": "translate.testdata.oneofinput.SquashInputOnly",
+      "oneOf": true,
+      "oneof": "content",
+      "fields": [
+        {
+          "name": "blog",
+          "type": {
+            "name": "SquashBlogInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 1
+        },
+        {
+          "name": "video",
+          "type": {
+            "name": "SquashVideoInput",
+            "kind": "input",
+            "nullable": true
+          },
+          "number": 2
+        }
+      ]
+    },
+    {
+      "name": "SquashVideoInput",
+      "message": "translate.testdata.oneofinput.SquashVideo",
+      "fields": [
+        {
+          "name": "url",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "number": 1
+        }
+      ]
+    }
+  ]
+}
