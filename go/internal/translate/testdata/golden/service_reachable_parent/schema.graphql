@@ -1,0 +1,22 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  user(id: ID!): User
+}
+
+type Badge {
+  label: String!
+}
+
+type Profile {
+  id: ID!
+  bio: String!
+  badge: Badge
+}
+
+type User {
+  id: ID!
+  name: String!
+  profile: Profile
+}

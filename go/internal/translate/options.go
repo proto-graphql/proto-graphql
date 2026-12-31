@@ -171,3 +171,23 @@ func (t *Translator) enumValueDeprecated(v protoreflect.EnumValueDescriptor) boo
 	}
 	return options.GetDeprecated()
 }
+
+func (t *Translator) methodOptions(m protoreflect.MethodDescriptor) *graphqlpb.GraphqlRpcOptions {
+	var options descriptorpb.MethodOptions
+	if !t.decodeOptions(string(m.FullName()), m.Options(), &options) {
+		return nil
+	}
+	if !proto.HasExtension(&options, graphqlpb.E_Rpc) {
+		return nil
+	}
+	ext, _ := proto.GetExtension(&options, graphqlpb.E_Rpc).(*graphqlpb.GraphqlRpcOptions)
+	return ext
+}
+
+func (t *Translator) methodDeprecated(m protoreflect.MethodDescriptor) bool {
+	var options descriptorpb.MethodOptions
+	if !t.decodeOptions(string(m.FullName()), m.Options(), &options) {
+		return false
+	}
+	return options.GetDeprecated()
+}

@@ -1,0 +1,2 @@
+translate.testdata.serviceerrors.BindingsOnRootsService.Create: resolvers.parent "Mutation" does not allow bindings; remove bindings or set parent to an object type
+translate.testdata.serviceerrors.BindingsOnRootsService.Get: resolvers.parent "Query" does not allow bindings; remove bindings or set parent to an object type

@@ -1,0 +1,22 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Mutation {
+  """Creates a review."""
+  createReview(input: CreateReviewRequestInput!): CreateReviewResponse!
+}
+
+type CreateReviewResponse {
+  review: Review
+}
+
+type Review {
+  id: String!
+  body: String!
+}
+
+input CreateReviewRequestInput {
+  body: String!
+  authorId: ID!
+  rating: Int
+}

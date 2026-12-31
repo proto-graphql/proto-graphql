@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "service": "translate.testdata.services.MutualService",
+  "objects": [
+    {
+      "name": "Alpha",
+      "message": "translate.testdata.services.Alpha",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "beta",
+          "type": {
+            "name": "Beta",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.services.MutualService/GetBeta",
+              "responseField": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Beta",
+      "message": "translate.testdata.services.Beta",
+      "fields": [
+        {
+          "name": "id",
+          "type": {
+            "name": "String",
+            "kind": "scalar"
+          },
+          "source": {
+            "protoField": {
+              "number": 1
+            }
+          }
+        },
+        {
+          "name": "alpha",
+          "type": {
+            "name": "Alpha",
+            "kind": "object",
+            "nullable": true
+          },
+          "source": {
+            "rpc": {
+              "procedure": "/translate.testdata.services.MutualService/GetAlpha",
+              "responseField": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

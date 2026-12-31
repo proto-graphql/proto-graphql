@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package reviews.v1;
+
+import "graphql/schema.proto";
+
+message Review {
+  string id = 1 [(graphql.field).id = true];
+  string body = 2;
+  string author_id = 3 [(graphql.field).id = true];
+}
+
+message GetReviewRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetReviewResponse {
+  Review review = 1;
+}
+
+message BatchGetReviewsRequest {
+  repeated string ids = 1;
+}
+
+message BatchGetReviewsResponse {
+  repeated Review reviews = 1;
+}
+
+message CreateReviewRequest {
+  string body = 1;
+  string author_id = 2 [(graphql.field).id = true];
+}
+
+message CreateReviewResponse {
+  Review review = 1;
+}
+
+message ListReviewsByUserRequest {
+  string user_id = 1 [(graphql.field).id = true];
+  optional int32 page_size = 2;
+}
+
+message ListReviewsByUserResponse {
+  repeated Review reviews = 1;
+}
+
+service ReviewService {
+  rpc GetReview(GetReviewRequest) returns (GetReviewResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "review", response_field: "review" }]
+    };
+  }
+
+  rpc BatchGetReviews(BatchGetReviewsRequest) returns (BatchGetReviewsResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "reviews" entity_key: "id" }
+    };
+  }
+
+  rpc CreateReview(CreateReviewRequest) returns (CreateReviewResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
+  }
+
+  rpc ListReviewsByUser(ListReviewsByUserRequest) returns (ListReviewsByUserResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "reviewsByUser", response_field: "reviews" }]
+    };
+  }
+}

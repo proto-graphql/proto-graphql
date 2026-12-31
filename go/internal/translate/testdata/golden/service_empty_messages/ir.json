@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "service": "translate.testdata.services.EmptyMessageService",
+  "query": [
+    {
+      "name": "getNothing",
+      "type": {
+        "name": "NoFieldsResponse",
+        "kind": "object"
+      },
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.EmptyMessageService/GetNothing"
+        }
+      }
+    }
+  ],
+  "mutation": [
+    {
+      "name": "makeNothing",
+      "type": {
+        "name": "NoFieldsResponse",
+        "kind": "object"
+      },
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "name": "NoFieldsRequestInput",
+            "kind": "input"
+          }
+        }
+      ],
+      "source": {
+        "rpc": {
+          "procedure": "/translate.testdata.services.EmptyMessageService/MakeNothing",
+          "inputArg": true
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "name": "NoFieldsResponse",
+      "message": "translate.testdata.services.NoFieldsResponse",
+      "fields": [
+        {
+          "name": "_",
+          "description": "noop field",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "source": {
+            "noop": {}
+          }
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "name": "NoFieldsRequestInput",
+      "message": "translate.testdata.services.NoFieldsRequest",
+      "fields": [
+        {
+          "name": "_",
+          "description": "noop field",
+          "type": {
+            "name": "Boolean",
+            "kind": "scalar",
+            "nullable": true
+          },
+          "number": 0
+        }
+      ]
+    }
+  ]
+}

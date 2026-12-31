@@ -1,0 +1,18 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  user(id: String!): BatchUser
+}
+
+type BatchReview {
+  id: String!
+  userId: String!
+  body: String!
+}
+
+type BatchUser {
+  id: String!
+  name: String!
+  reviews(limit: Int): BatchReview
+}
