@@ -125,8 +125,7 @@ func New(opts Options) *Translator {
 		entityResolverDecls:   map[string][]string{},
 		entityRootSeen:        map[string]bool{},
 	}
-	t.validateScalarOptions(opts.Scalars)
-	t.validateShareableOptions(opts.Shareable)
+	t.validateOptions(opts)
 	return t
 }
 
@@ -362,31 +361,6 @@ func uniqueStrings(in []string) []string {
 		}
 	}
 	return out
-}
-
-func (t *Translator) validateScalarOptions(overrides map[string]string) {
-	if len(overrides) == 0 {
-		return
-	}
-	keys := make([]string, 0, len(overrides))
-	for key := range overrides {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		value := overrides[key]
-		errorKey := fmt.Sprintf("Options.Scalars[%q]", key)
-		if !strings.Contains(key, ".") && !protoScalarNames[key] {
-			t.addError(errorKey, "Options.Scalars: key %q is not a known proto scalar type name; use a proto scalar name or a message full name containing \".\"", key)
-		}
-		if value == "" {
-			t.addError(errorKey, "Options.Scalars: value for %q is empty; provide a GraphQL scalar name", key)
-			continue
-		}
-		if reason := invalidGraphQLNameReason(value); reason != "" {
-			t.addError(errorKey, "Options.Scalars: value %q for %q %s; use a valid GraphQL scalar name", value, key, reason)
-		}
-	}
 }
 
 func (t *Translator) validateFieldName(name, protoFull string) {
