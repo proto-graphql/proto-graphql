@@ -1,0 +1,220 @@
+syntax = "proto3";
+
+package items.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+import "graphql/schema.proto";
+
+option go_package = "github.com/proto-graphql/proto-graphql/go/internal/testproto/gen/items/v1;itemsv1";
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_OPEN = 1;
+  STATUS_CLOSED = 2 [(graphql.enum_value).ignore = true];
+  STATUS_ARCHIVED = 3;
+}
+
+message Money {
+  string currency = 1;
+  int64 units = 2;
+  int64 nanos = 3;
+}
+
+message Detail {
+  string note = 1;
+}
+
+message Content {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    Money money = 1;
+    Detail detail = 2;
+  }
+}
+
+message Email {
+  string address = 1;
+}
+
+message Phone {
+  string number = 1;
+}
+
+message Item {
+  string id = 1 [(graphql.field).id = true];
+  int32 i32 = 2;
+  int64 i64 = 3;
+  uint32 u32 = 4;
+  uint64 u64 = 5;
+  sint32 s32 = 6;
+  sint64 s64 = 7;
+  fixed32 fx32 = 8;
+  fixed64 fx64 = 9;
+  sfixed32 sfx32 = 10;
+  sfixed64 sfx64 = 11;
+  float f = 12;
+  double d = 13;
+  bool b = 14;
+  string s = 15;
+  bytes by = 16;
+  google.protobuf.Timestamp ts = 17;
+  google.protobuf.Int32Value w_i32 = 18;
+  google.protobuf.Int64Value w_i64 = 19;
+  google.protobuf.UInt32Value w_u32 = 20;
+  google.protobuf.UInt64Value w_u64 = 21;
+  google.protobuf.FloatValue w_f = 22;
+  google.protobuf.DoubleValue w_d = 23;
+  google.protobuf.BoolValue w_b = 24;
+  google.protobuf.StringValue w_s = 25;
+  google.protobuf.BytesValue w_by = 26;
+  Status status = 27;
+  Status required_status = 28 [(graphql.field) = {output_nullability: NON_NULL}];
+  Detail details = 29;
+  Detail required_details = 30 [(graphql.field) = {
+    output_nullability: NON_NULL
+  }];
+  repeated Detail detail_list = 31;
+  repeated string tags = 32;
+  repeated int64 scores = 33;
+  optional string opt = 34;
+  oneof choice {
+    Money money = 35;
+    Detail detail_choice = 36;
+  }
+  Content content = 37;
+  uint64 numeric_id = 38 [(graphql.field).id = true];
+  repeated string ids = 39 [(graphql.field).id = true];
+  uint32 overflow = 40 [(graphql.field) = {output_nullability: NULLABLE}];
+  float nan_value = 41 [(graphql.field) = {output_nullability: NULLABLE}];
+  repeated Status statuses = 42;
+  repeated Content contents = 43;
+}
+
+message CreateItemRequest {
+  string id = 1 [(graphql.field).id = true];
+  int32 i32 = 2 [(graphql.field) = {input_nullability: NULLABLE}];
+  int64 i64 = 3 [(graphql.field) = {input_nullability: NULLABLE}];
+  uint32 u32 = 4 [(graphql.field) = {input_nullability: NULLABLE}];
+  uint64 u64 = 5 [(graphql.field) = {input_nullability: NULLABLE}];
+  sint32 s32 = 6 [(graphql.field) = {input_nullability: NULLABLE}];
+  sint64 s64 = 7 [(graphql.field) = {input_nullability: NULLABLE}];
+  fixed32 fx32 = 8 [(graphql.field) = {input_nullability: NULLABLE}];
+  fixed64 fx64 = 9 [(graphql.field) = {input_nullability: NULLABLE}];
+  sfixed32 sfx32 = 10 [(graphql.field) = {input_nullability: NULLABLE}];
+  sfixed64 sfx64 = 11 [(graphql.field) = {input_nullability: NULLABLE}];
+  float f = 12 [(graphql.field) = {input_nullability: NULLABLE}];
+  double d = 13 [(graphql.field) = {input_nullability: NULLABLE}];
+  bool b = 14 [(graphql.field) = {input_nullability: NULLABLE}];
+  string s = 15 [(graphql.field) = {input_nullability: NULLABLE}];
+  bytes by = 16 [(graphql.field) = {input_nullability: NULLABLE}];
+  google.protobuf.Timestamp ts = 17;
+  google.protobuf.Int32Value w_i32 = 18;
+  google.protobuf.Int64Value w_i64 = 19;
+  google.protobuf.UInt32Value w_u32 = 20;
+  google.protobuf.UInt64Value w_u64 = 21;
+  google.protobuf.FloatValue w_f = 22;
+  google.protobuf.DoubleValue w_d = 23;
+  google.protobuf.BoolValue w_b = 24;
+  google.protobuf.StringValue w_s = 25;
+  google.protobuf.BytesValue w_by = 26;
+  Status status = 27;
+  Detail details = 28;
+  repeated Detail detail_list = 29;
+  repeated string tags = 30 [(graphql.field) = {input_nullability: NULLABLE}];
+  repeated int64 scores = 31 [(graphql.field) = {input_nullability: NULLABLE}];
+  optional string opt = 32;
+  oneof contact {
+    Email email = 33;
+    Phone phone = 34;
+  }
+  uint64 numeric_id = 35 [(graphql.field) = {
+    id: true
+    input_nullability: NULLABLE
+  }];
+  repeated string ids = 36 [(graphql.field) = {
+    id: true
+    input_nullability: NULLABLE
+  }];
+  repeated Status statuses = 37 [(graphql.field) = {
+    input_nullability: NULLABLE
+  }];
+}
+
+message CreateItemResponse {
+  Item item = 1;
+}
+
+message GetItemRequest {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message GetItemResponse {
+  Item item = 1;
+}
+
+message ListItemsRequest {
+  optional int32 limit = 1;
+  repeated string tags = 2 [(graphql.field) = {input_nullability: NULLABLE}];
+  Status status = 3;
+}
+
+message ListItemsResponse {
+  // Required.
+  repeated Item items = 1;
+}
+
+service ItemService {
+  // Query.item
+  rpc GetItem(GetItemRequest) returns (GetItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "item", response_field: "item" }]
+    };
+  }
+
+  // Query.directItem
+  rpc DirectItem(GetItemRequest) returns (Item) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "directItem" }] };
+  }
+
+  // Query.featuredItem
+  rpc FeaturedItem(google.protobuf.Empty) returns (GetItemResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "featuredItem", response_field: "item" }]
+    };
+  }
+
+  // Query.items
+  rpc ListItems(ListItemsRequest) returns (ListItemsResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{ parent: "Query", field: "items", response_field: "items" }]
+    };
+  }
+
+  // Query.previewItem
+  rpc PreviewItem(CreateItemRequest) returns (CreateItemResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "previewItem" }] };
+  }
+
+  // Query.ping
+  rpc Ping(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "ping" }] };
+  }
+
+  // Query.waitA
+  rpc WaitA(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "waitA" }] };
+  }
+
+  // Query.waitB
+  rpc WaitB(google.protobuf.Empty) returns (google.protobuf.Empty) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "waitB" }] };
+  }
+
+  // Mutation.createItem
+  rpc CreateItem(CreateItemRequest) returns (CreateItemResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation" }] };
+  }
+}
