@@ -1,0 +1,1 @@
+schema_responses.proto: (graphql.schema).responses_as_payloads is not supported; remove the option or translate the response type explicitly

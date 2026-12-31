@@ -1,0 +1,26 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  normal(id: String!): GetNormalResponse!
+}
+
+type Mutation {
+  createNormal(input: CreateNormalRequestInput!): CreateNormalResponse!
+}
+
+type CreateNormalResponse {
+  normal: Normal
+}
+
+type GetNormalResponse {
+  normal: Normal
+}
+
+type Normal {
+  body: String!
+}
+
+input CreateNormalRequestInput {
+  body: String!
+}

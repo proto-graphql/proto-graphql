@@ -1,0 +1,190 @@
+syntax = "proto3";
+
+package translate.testdata.skipresolver;
+
+import "graphql/schema.proto";
+
+message OutputRoot {
+  string kept = 1;
+  string resolved_by_hand = 2 [(graphql.field).skip_resolver = true];
+}
+
+message NonErrorRoot {
+  string kept = 1;
+  string ignored_skip = 2 [(graphql.field) = { ignore: true skip_resolver: true }];
+  // Input only.
+  string input_only_skip = 3 [(graphql.field).skip_resolver = true];
+}
+
+message InputOnlyMessage {
+  string value = 1 [(graphql.field).skip_resolver = true];
+}
+
+message PlainRoot {
+  string kept = 1;
+}
+
+message UnreachableMessage {
+  string value = 1 [(graphql.field).skip_resolver = true];
+}
+
+message OneofMemberRoot {
+  oneof choice {
+    OneofFirst first = 1 [(graphql.field).skip_resolver = true];
+    OneofSecond second = 2;
+  }
+}
+
+message OneofFirst {
+  string body = 1;
+}
+
+message OneofSecond {
+  string body = 1;
+}
+
+message SquashUnionRoot {
+  option (graphql.object_type).squash_union = true;
+
+  oneof content {
+    SquashFirst first = 1 [(graphql.field).skip_resolver = true];
+    SquashSecond second = 2;
+  }
+}
+
+message SquashFirst {
+  string body = 1;
+}
+
+message SquashSecond {
+  string body = 1;
+}
+
+message ReferenceRoot {
+  string author_id = 1 [(graphql.field) = {
+    id: true
+    skip_resolver: true
+    federation: { reference: { type: "ExternalUser" key: "id" name: "author" } }
+  }];
+}
+
+message ResponseFieldRequest {}
+
+message ResponseFieldResponse {
+  string body = 1 [(graphql.field).skip_resolver = true];
+}
+
+service ResponseFieldSkipService {
+  rpc Get(ResponseFieldRequest) returns (ResponseFieldResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "get", response_field: "body" }] };
+  }
+}
+
+message BatchParent {
+  string id = 1 [(graphql.field).id = true];
+}
+
+message BatchParentGetRequest {}
+
+message BatchParentGetResponse {
+  BatchParent parent = 1;
+}
+
+message BatchEntityRequest {
+  repeated string parent_ids = 1 [(graphql.field).id = true];
+}
+
+message BatchEntityResponse {
+  repeated BatchParent parents = 1 [(graphql.field).skip_resolver = true];
+}
+
+service BatchEntitySkipService {
+  rpc GetParent(BatchParentGetRequest) returns (BatchParentGetResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "parent" }] };
+  }
+  rpc GetParents(BatchEntityRequest) returns (BatchEntityResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "parent_ids" entity_field: "parents" entity_key: "id" }
+      resolvers: [{
+        parent: "BatchParent"
+        field: "parents"
+        bindings: [{ request_field: "parent_ids", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message SingleOneofRoot {
+  oneof choice {
+    OneofFirst only = 1 [(graphql.field).skip_resolver = true];
+  }
+}
+
+message EntityKeyRoot {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field) = {
+    id: true
+    skip_resolver: true
+  }];
+  string name = 2;
+}
+
+message BoundUser {
+  string id = 1 [(graphql.field).skip_resolver = true];
+  string name = 2;
+}
+
+message GetBoundUserRequest {}
+
+message GetBoundUserResponse {
+  BoundUser user = 1;
+}
+
+message ListBoundRequest {
+  string user_id = 1;
+}
+
+message ListBoundResponse {
+  string body = 1;
+}
+
+service BoundFieldSkipService {
+  rpc GetBoundUser(GetBoundUserRequest) returns (GetBoundUserResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "user", response_field: "user" }] };
+  }
+  rpc ListBound(ListBoundRequest) returns (ListBoundResponse) {
+    option (graphql.rpc) = {
+      resolvers: [{
+        parent: "BoundUser"
+        field: "children"
+        response_field: "body"
+        bindings: [{ request_field: "user_id", parent_field: "id" }]
+      }]
+    };
+  }
+}
+
+message DuplicateEntity {
+  option (graphql.object_type).federation = { key: ["id"] };
+
+  string id = 1 [(graphql.field).id = true];
+}
+
+message DuplicateSkipResponse {
+  repeated DuplicateEntity items = 1 [(graphql.field).skip_resolver = true];
+}
+
+message DuplicateSkipRequest {
+  repeated string ids = 1;
+}
+
+service DuplicateSkipResolverService {
+  rpc Resolve(DuplicateSkipRequest) returns (DuplicateSkipResponse) {
+    option (graphql.rpc) = {
+      batch: { key_field: "ids" entity_field: "items" entity_key: "id" }
+      federation: { entity_resolver: true }
+      resolvers: [{ parent: "Query", field: "items" }]
+    };
+  }
+}

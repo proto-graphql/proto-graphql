@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package translate.testdata.schemakeepreqresp;
+
+import "graphql/schema.proto";
+
+message Normal {
+  string body = 1;
+}
+
+message GetNormalRequest {
+  string id = 1;
+}
+
+message GetNormalResponse {
+  Normal normal = 1;
+}
+
+message CreateNormalRequest {
+  string body = 1;
+}
+
+message CreateNormalResponse {
+  Normal normal = 1;
+}
+
+service NormalService {
+  rpc GetNormal(GetNormalRequest) returns (GetNormalResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Query", field: "normal" }] };
+  }
+  rpc CreateNormal(CreateNormalRequest) returns (CreateNormalResponse) {
+    option (graphql.rpc) = { resolvers: [{ parent: "Mutation", field: "createNormal" }] };
+  }
+}

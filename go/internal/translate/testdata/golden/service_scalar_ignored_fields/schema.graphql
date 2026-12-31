@@ -1,0 +1,21 @@
+extend schema
+  @link(url: "https://specs.apollo.dev/federation/v2.0")
+
+type Query {
+  get(inputPrice: Money, kept: String!): PriceResponse!
+}
+
+type Mutation {
+  create(input: PriceRequestInput!): PriceResponse!
+}
+
+type PriceResponse {
+  body: String!
+}
+
+input PriceRequestInput {
+  inputPrice: Money
+  kept: String!
+}
+
+scalar Money
