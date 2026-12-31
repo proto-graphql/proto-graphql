@@ -28,6 +28,8 @@ type executor struct {
 	vars       map[string]any
 	httpReq    *http.Request
 	rootLookup <-chan rootLookupOutcome
+	rpcCache   *rpcSelectionCache
+	cache      rpcSelectionCache
 }
 
 type panicWithStack struct {
@@ -95,6 +97,9 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 	if op.Operation != ast.Query && op.Operation != ast.Mutation {
 		return nil, []*graphQLError{{Message: fmt.Sprintf("operation type %s is not supported", op.Operation)}}
 	}
+	if ex.rpcCache == nil {
+		ex.rpcCache = &ex.cache
+	}
 	rootType := "Query"
 	obj := objectValue{typeName: rootType}
 	isMutation := op.Operation == ast.Mutation
@@ -140,35 +145,39 @@ func (ex *executor) execute(op *ast.OperationDefinition) (any, []*graphQLError) 
 		panicStack []byte
 		errs       []*graphQLError
 	}
-	lookupChans, fetchWG := ex.startRootBatchLookups(cfs)
+	lookupChans, tasks := ex.rootBatchLookupTasks(cfs)
 	slots := make([]slot, len(cfs))
-	var wg sync.WaitGroup
 	for i := range cfs {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			var lookupCh <-chan rootLookupOutcome
-			if i < len(lookupChans) {
-				lookupCh = lookupChans[i]
-			}
-			sub := &executor{c: ex.c, doc: ex.doc, vars: ex.vars, httpReq: ex.httpReq, rootLookup: lookupCh}
-			defer func() {
-				if r := recover(); r != nil {
-					slots[i].panicked = true
-					slots[i].panicValue = r
-					slots[i].panicStack = debug.Stack()
+		i := i
+		concurrent := false
+		if len(cfs) > 1 {
+			concurrent = ex.rootFieldCallsRPC(cfs[i])
+		}
+		tasks = append(tasks, task{
+			concurrent: concurrent,
+			run: func() {
+				var lookupCh <-chan rootLookupOutcome
+				if i < len(lookupChans) {
+					lookupCh = lookupChans[i]
 				}
-			}()
-			cf := cfs[i]
-			path := []any{cf.responseKey}
-			val, fatal, ferrs := sub.executeRootField(obj, cf, path)
-			slots[i].value = val
-			slots[i].fatal = fatal
-			slots[i].errs = ferrs
-		}(i)
+				sub := &executor{c: ex.c, doc: ex.doc, vars: ex.vars, httpReq: ex.httpReq, rootLookup: lookupCh, rpcCache: ex.rpcCache}
+				defer func() {
+					if r := recover(); r != nil {
+						slots[i].panicked = true
+						slots[i].panicValue = r
+						slots[i].panicStack = debug.Stack()
+					}
+				}()
+				cf := cfs[i]
+				path := []any{cf.responseKey}
+				val, fatal, ferrs := sub.executeRootField(obj, cf, path)
+				slots[i].value = val
+				slots[i].fatal = fatal
+				slots[i].errs = ferrs
+			},
+		})
 	}
-	wg.Wait()
-	fetchWG.Wait()
+	runTasks(tasks)
 	for i := range slots {
 		if !slots[i].panicked {
 			continue
@@ -765,45 +774,39 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 		panicStack []byte
 	}
 	outcomes := make([]shallowOutcome, len(groups))
-	var wg sync.WaitGroup
 	runShallow := func(gi int) {
 		g := groups[gi]
-		if g.skipped {
-			return
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer func() {
-				if r := recover(); r != nil {
-					outcomes[gi].panicked = true
-					outcomes[gi].panicValue = r
-					outcomes[gi].panicStack = debug.Stack()
-				}
-			}()
-			parents := make([]*selInstance, len(g.members))
-			for i, m := range g.members {
-				parents[i] = instances[m]
+		defer func() {
+			if r := recover(); r != nil {
+				outcomes[gi].panicked = true
+				outcomes[gi].panicValue = r
+				outcomes[gi].panicStack = debug.Stack()
 			}
-			tr, fieldResults := ex.resolveFieldGroup(parents, g.typeName, g.cf)
-			slots := make([]valueSlot, len(parents))
-			for i, p := range parents {
-				slots[i] = valueSlot{
-					raw:  fieldResults[i].raw,
-					path: appendPath(p.path, g.responseKey),
-					err:  fieldResults[i].err,
-				}
-			}
-			outcomes[gi].tr = tr
-			outcomes[gi].slots = ex.shallowCompleteGroup(slots, tr, false, g.cf.selection)
 		}()
+		parents := make([]*selInstance, len(g.members))
+		for i, m := range g.members {
+			parents[i] = instances[m]
+		}
+		tr, fieldResults := ex.resolveFieldGroup(parents, g.typeName, g.cf)
+		slots := make([]valueSlot, len(parents))
+		for i, p := range parents {
+			slots[i] = valueSlot{
+				raw:  fieldResults[i].raw,
+				path: appendPath(p.path, g.responseKey),
+				err:  fieldResults[i].err,
+			}
+		}
+		outcomes[gi].tr = tr
+		outcomes[gi].slots = ex.shallowCompleteGroup(slots, tr, false, g.cf.selection)
 	}
+	var shallowTasks []task
 	for gi := range groups {
 		if !groups[gi].callsRPC {
-			runShallow(gi)
+			gi := gi
+			shallowTasks = append(shallowTasks, task{run: func() { runShallow(gi) }})
 		}
 	}
-	wg.Wait()
+	runTasks(shallowTasks)
 	for gi := range outcomes {
 		if !outcomes[gi].panicked {
 			continue
@@ -853,12 +856,14 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 			g.skipped = true
 		}
 	}
+	shallowTasks = shallowTasks[:0]
 	for gi := range groups {
-		if groups[gi].callsRPC {
-			runShallow(gi)
+		if groups[gi].callsRPC && !groups[gi].skipped {
+			gi := gi
+			shallowTasks = append(shallowTasks, task{concurrent: true, run: func() { runShallow(gi) }})
 		}
 	}
-	wg.Wait()
+	runTasks(shallowTasks)
 	for gi := range outcomes {
 		if !outcomes[gi].panicked {
 			continue
@@ -895,83 +900,118 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 		panicStack  []byte
 	}
 	gresults := make([]groupResult, len(groups))
+	childGroupCount := 0
+	for gi := range groups {
+		if !groups[gi].skipped {
+			childGroupCount++
+		}
+	}
+	hasChildInstances := func(gi int) bool {
+		g := groups[gi]
+		out := &outcomes[gi]
+		for pi, pidx := range g.members {
+			s := &out.slots[pi]
+			if s.done || immediateFatal[pidx] || instances[pidx].isPruned() {
+				continue
+			}
+			if s.single != nil {
+				return true
+			}
+			if s.isList {
+				for j := range s.elements {
+					e := &s.elements[j]
+					if !e.done && e.single != nil {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	childTasks := make([]task, 0, childGroupCount)
 	for gi := range groups {
 		g := groups[gi]
 		if g.skipped {
 			continue
 		}
-		wg.Add(1)
-		go func(gi int) {
-			defer wg.Done()
-			g := groups[gi]
-			out := &outcomes[gi]
-			defer func() {
-				if r := recover(); r != nil {
-					gresults[gi].panicked = true
-					gresults[gi].panicValue = r
-					gresults[gi].panicStack = debug.Stack()
-				}
-			}()
-			var refs []childRef
-			var childInstances []*selInstance
-			localOwners := map[*listOwner]*listOwner{}
-			for pi, pidx := range g.members {
-				s := &out.slots[pi]
-				if s.done {
-					continue
-				}
-				if immediateFatal[pidx] {
-					continue
-				}
-				parent := instances[pidx]
-				if parent.isPruned() {
-					continue
-				}
-				parentOwners := localizeOwnerLinks(parent.owners, localOwners)
-				if s.single != nil {
-					refs = append(refs, childRef{slot: pi, elem: -1, childIdx: len(childInstances)})
-					childInstances = append(childInstances, &selInstance{
-						obj:    *s.single,
-						path:   s.path,
-						owners: inheritOwnerLinks(parentOwners, out.tr.Nullable),
-					})
-					continue
-				}
-				if s.isList {
-					for j := range s.elements {
-						e := &s.elements[j]
-						if e.done || e.single == nil {
-							continue
-						}
-						refs = append(refs, childRef{slot: pi, elem: j, childIdx: len(childInstances)})
-						var owners []ownerLink
-						if s.listOwner != nil {
-							owners = append(owners, ownerLink{owner: s.listOwner, propagate: true})
-							owners = append(owners, inheritOwnerLinks(parentOwners, out.tr.Nullable)...)
-						} else {
-							// Nullable list elements do not null their list when they fail.
-							owners = append(owners, inheritOwnerLinks(parentOwners, true)...)
-						}
+		gi := gi
+		concurrent := false
+		if childGroupCount > 1 && hasChildInstances(gi) {
+			concurrent = ex.selectionCallsRPC(outcomes[gi].tr, g.cf.selection)
+		}
+		childTasks = append(childTasks, task{
+			concurrent: concurrent,
+			run: func() {
+				g := groups[gi]
+				out := &outcomes[gi]
+				defer func() {
+					if r := recover(); r != nil {
+						gresults[gi].panicked = true
+						gresults[gi].panicValue = r
+						gresults[gi].panicStack = debug.Stack()
+					}
+				}()
+				var refs []childRef
+				var childInstances []*selInstance
+				localOwners := map[*listOwner]*listOwner{}
+				for pi, pidx := range g.members {
+					s := &out.slots[pi]
+					if s.done {
+						continue
+					}
+					if immediateFatal[pidx] {
+						continue
+					}
+					parent := instances[pidx]
+					if parent.isPruned() {
+						continue
+					}
+					parentOwners := localizeOwnerLinks(parent.owners, localOwners)
+					if s.single != nil {
+						refs = append(refs, childRef{slot: pi, elem: -1, childIdx: len(childInstances)})
 						childInstances = append(childInstances, &selInstance{
-							obj:    *e.single,
-							path:   e.path,
-							owners: owners,
+							obj:    *s.single,
+							path:   s.path,
+							owners: inheritOwnerLinks(parentOwners, out.tr.Nullable),
 						})
+						continue
+					}
+					if s.isList {
+						for j := range s.elements {
+							e := &s.elements[j]
+							if e.done || e.single == nil {
+								continue
+							}
+							refs = append(refs, childRef{slot: pi, elem: j, childIdx: len(childInstances)})
+							var owners []ownerLink
+							if s.listOwner != nil {
+								owners = append(owners, ownerLink{owner: s.listOwner, propagate: true})
+								owners = append(owners, inheritOwnerLinks(parentOwners, out.tr.Nullable)...)
+							} else {
+								// Nullable list elements do not null their list when they fail.
+								owners = append(owners, inheritOwnerLinks(parentOwners, true)...)
+							}
+							childInstances = append(childInstances, &selInstance{
+								obj:    *e.single,
+								path:   e.path,
+								owners: owners,
+							})
+						}
 					}
 				}
-			}
-			var childResults []selResult
-			if len(childInstances) > 0 {
-				childResults = ex.executeSelectionBatch(childInstances, g.cf.selection)
-			}
-			refMap := map[[2]int]int{}
-			for _, r := range refs {
-				refMap[[2]int{r.slot, r.elem}] = r.childIdx
-			}
-			gresults[gi].completions = ex.finalizeShallowGroup(out.slots, out.tr, childResults, refMap)
-		}(gi)
+				var childResults []selResult
+				if len(childInstances) > 0 {
+					childResults = ex.executeSelectionBatch(childInstances, g.cf.selection)
+				}
+				refMap := map[[2]int]int{}
+				for _, r := range refs {
+					refMap[[2]int{r.slot, r.elem}] = r.childIdx
+				}
+				gresults[gi].completions = ex.finalizeShallowGroup(out.slots, out.tr, childResults, refMap)
+			},
+		})
 	}
-	wg.Wait()
+	runTasks(childTasks)
 	for gi := range gresults {
 		if !gresults[gi].panicked {
 			continue
@@ -1053,7 +1093,10 @@ func (ex *executor) executeSelectionBatch(instances []*selInstance, selection as
 }
 
 func (ex *executor) fieldCallsRPC(typeName string, cf *collectedField) bool {
-	name := cf.field.Name
+	return ex.fieldNameCallsRPC(typeName, cf.field.Name)
+}
+
+func (ex *executor) fieldNameCallsRPC(typeName, name string) bool {
 	if name == "__typename" {
 		return false
 	}
@@ -1070,6 +1113,210 @@ func (ex *executor) fieldCallsRPC(typeName string, cf *collectedField) bool {
 	}
 	if f.Source.Reference != nil {
 		return ex.referenceCallsRPC(f.Type.Name)
+	}
+	return false
+}
+
+func (ex *executor) rootFieldCallsRPC(cf *collectedField) bool {
+	name := cf.field.Name
+	switch name {
+	case "__typename", "__schema", "__type", "_service":
+		return false
+	}
+	if name == "_entities" && ex.c.hasEntities {
+		return ex.entitiesCallsRPC(cf.field, cf.selection)
+	}
+	f := ex.c.query[name]
+	if f == nil || f.Source.RPC == nil {
+		return false
+	}
+	if f.Lookup && f.Source.RPC.Batch != nil {
+		return ex.selectionCallsRPC(f.Type, cf.selection)
+	}
+	return true
+}
+
+func (ex *executor) entitiesCallsRPC(astField *ast.Field, selection ast.SelectionSet) bool {
+	astArg := astField.Arguments.ForName("representations")
+	if astArg == nil {
+		return false
+	}
+	val, present, err := ex.evalValue(astArg.Value)
+	if err != nil || !present || val == nil {
+		return false
+	}
+	return ex.entitiesValueCallsRPC(val, selection)
+}
+
+func (ex *executor) entitiesValueCallsRPC(val any, selection ast.SelectionSet) bool {
+	reps, ok := val.([]any)
+	if !ok {
+		m, isMap := val.(map[string]any)
+		if !isMap {
+			return false
+		}
+		reps = []any{m}
+	}
+	for _, rawRep := range reps {
+		m, ok := rawRep.(map[string]any)
+		if !ok {
+			continue
+		}
+		if typeName, ok := m["__typename"].(string); ok && ex.entityTypeCallsRPC(typeName, selection) {
+			return true
+		}
+	}
+	return false
+}
+
+func (ex *executor) entityTypeCallsRPC(typeName string, selection ast.SelectionSet) bool {
+	obj := ex.c.entityByName[typeName]
+	if obj == nil {
+		return false
+	}
+	return obj.EntityResolver != nil || ex.objectSelectionCallsRPC(typeName, selection)
+}
+
+type rpcSelectionKey struct {
+	typeName string
+	first    *ast.Selection
+}
+
+type rpcSelectionCache struct {
+	mu        sync.Mutex
+	results   map[rpcSelectionKey]bool
+	fragments map[string]*ast.FragmentDefinition
+}
+
+func (ex *executor) lookupFragment(name string) *ast.FragmentDefinition {
+	cache := ex.rpcCache
+	cache.mu.Lock()
+	frag, ok := cache.fragments[name]
+	cache.mu.Unlock()
+	if ok {
+		return frag
+	}
+	frag = ex.doc.Fragments.ForName(name)
+	cache.mu.Lock()
+	if cache.fragments == nil {
+		cache.fragments = map[string]*ast.FragmentDefinition{}
+	}
+	cache.fragments[name] = frag
+	cache.mu.Unlock()
+	return frag
+}
+
+func (ex *executor) selectionCallsRPC(tr ir.TypeRef, selection ast.SelectionSet) bool {
+	if len(selection) == 0 {
+		return false
+	}
+	switch tr.Kind {
+	case ir.KindObject:
+		return ex.objectSelectionCallsRPC(tr.Name, selection)
+	case ir.KindUnion:
+		u := ex.c.unions[tr.Name]
+		if u == nil {
+			return false
+		}
+		for _, m := range u.Members {
+			if ex.objectSelectionCallsRPC(m.Type, selection) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (ex *executor) objectSelectionCallsRPC(typeName string, selection ast.SelectionSet) bool {
+	if len(selection) == 0 {
+		return false
+	}
+	obj := ex.c.objects[typeName]
+	if obj == nil {
+		return false
+	}
+	key := rpcSelectionKey{typeName: typeName, first: &selection[0]}
+	cache := ex.rpcCache
+	cache.mu.Lock()
+	if result, ok := cache.results[key]; ok {
+		cache.mu.Unlock()
+		return result
+	}
+	cache.mu.Unlock()
+	result := ex.computeObjectSelectionCallsRPC(obj, typeName, selection)
+	cache.mu.Lock()
+	if cache.results == nil {
+		cache.results = map[rpcSelectionKey]bool{}
+	}
+	cache.results[key] = result
+	cache.mu.Unlock()
+	return result
+}
+
+func (ex *executor) computeObjectSelectionCallsRPC(obj *ir.Object, typeName string, selection ast.SelectionSet) bool {
+	for _, sel := range selection {
+		switch s := sel.(type) {
+		case *ast.Field:
+			include, err := ex.shouldInclude(s.Directives)
+			if err != nil {
+				return false
+			}
+			if !include {
+				continue
+			}
+			if ex.fieldNameCallsRPC(typeName, s.Name) {
+				return true
+			}
+			if len(s.SelectionSet) == 0 {
+				continue
+			}
+			f := objectFieldIR(obj, s.Name)
+			if f == nil {
+				continue
+			}
+			if ex.selectionCallsRPC(f.Type, s.SelectionSet) {
+				return true
+			}
+		case *ast.FragmentSpread:
+			include, err := ex.shouldInclude(s.Directives)
+			if err != nil {
+				return false
+			}
+			if !include {
+				continue
+			}
+			frag := ex.lookupFragment(s.Name)
+			if frag == nil {
+				return false
+			}
+			include, err = ex.shouldInclude(frag.Directives)
+			if err != nil {
+				return false
+			}
+			if !include {
+				continue
+			}
+			if !ex.typeConditionMatches(frag.TypeCondition, typeName) {
+				continue
+			}
+			if ex.objectSelectionCallsRPC(typeName, frag.SelectionSet) {
+				return true
+			}
+		case *ast.InlineFragment:
+			include, err := ex.shouldInclude(s.Directives)
+			if err != nil {
+				return false
+			}
+			if !include {
+				continue
+			}
+			if s.TypeCondition != "" && !ex.typeConditionMatches(s.TypeCondition, typeName) {
+				continue
+			}
+			if ex.objectSelectionCallsRPC(typeName, s.SelectionSet) {
+				return true
+			}
+		}
 	}
 	return false
 }
