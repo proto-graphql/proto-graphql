@@ -88,6 +88,46 @@ jobs:
             exit 1
           fi
 
+  # Pushes the named module to the Buf Schema Registry after the checks pass on
+  # main. Requires the `BUF_TOKEN` repository secret holding a BSR token that
+  # can write to buf.build/proto-graphql/proto-graphql.
+  push:
+    name: buf push
+    runs-on: ubuntu-latest
+    needs:
+      - lint
+      - go
+      - generate-go
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork }}
+    concurrency:
+      group: buf-push
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # https://aquaproj.github.io/docs/products/aqua-installer/#-caching
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ~/.local/share/aquaproj-aqua
+          key: v1-aqua-installer-${{runner.os}}-${{runner.arch}}-${{hashFiles('aqua.yaml')}}
+          restore-keys: |
+            v1-aqua-installer-${{runner.os}}-${{runner.arch}}-
+      - uses: aquaproj/aqua-installer@v4.2.1
+        with:
+          aqua_version: "v2.30.0"
+          aqua_opts: "" # Unset `-l` option
+      - uses: bufbuild/buf-action@v1.7.0
+        with:
+          token: ${{ secrets.BUF_TOKEN }}
+          lint: false
+          format: false
+          breaking: false
+          push: true
+          push_disable_create: true
+          pr_comment: false
+          archive: false
+
   verify-lockfile:
     runs-on: ubuntu-slim
     permissions:
@@ -111,6 +151,7 @@ jobs:
       - lint
       - go
       - generate-go
+      - push
       - verify-lockfile
     permissions: {}
     if: ${{ always() }}
