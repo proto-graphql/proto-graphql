@@ -1,0 +1,34 @@
+schema:
+  - schema.graphqls
+
+exec:
+  filename: generated.go
+  package: reviewsgraph
+
+federation:
+  filename: federation.go
+  package: reviewsgraph
+  version: 2
+
+model:
+  filename: model/models_gen.go
+  package: model
+
+resolver:
+  layout: follow-schema
+  dir: .
+  package: reviewsgraph
+  filename_template: "{name}.resolvers.go"
+
+struct_tag: json
+
+models:
+  Review:
+    model:
+      - github.com/proto-graphql/proto-graphql/go/benchmarks/gql/reviews/model.Review
+  User:
+    model:
+      - github.com/proto-graphql/proto-graphql/go/benchmarks/gql/reviews/model.User
+  CreateReviewResponse:
+    model:
+      - github.com/proto-graphql/proto-graphql/go/benchmarks/gql/reviews/model.CreateReviewResponse
