@@ -97,7 +97,7 @@ func newQueryGenerator(doc *ir.Subgraph) *queryGenerator {
 	return g
 }
 
-const maxQueryDepth = 3
+const maxQueryDepth = 4
 
 func (g *queryGenerator) draw(t *rapid.T) *query {
 	root := g.drawObjectSelections(t, "Query", maxQueryDepth, false)
@@ -168,6 +168,9 @@ func (g *queryGenerator) drawField(t *rapid.T, typeName string, depth int, mustA
 			fields = append(fields, f)
 		}
 	}
+	if !oneIn(t, 3, "any field") {
+		fields = preferNested(fields)
+	}
 	s := &selection{field: "__typename"}
 	if len(fields) > 0 && !oneIn(t, 8, "typename") {
 		f := rapid.SampledFrom(fields).Draw(t, "field")
@@ -180,6 +183,26 @@ func (g *queryGenerator) drawField(t *rapid.T, typeName string, depth int, mustA
 	s.aliased = mustAlias || len(s.args) > 0 || oneIn(t, 4, "alias")
 	drawDirective(t, s)
 	return s
+}
+
+// preferNested keeps the fields with a selection set, if there are any, and
+// repeats those that call an RPC. Calls that depend on each other are rare
+// otherwise.
+func preferNested(fields []*ir.Field) []*ir.Field {
+	var out []*ir.Field
+	for _, f := range fields {
+		if !isComposite(f.Type) {
+			continue
+		}
+		out = append(out, f)
+		if f.Source.RPC != nil {
+			out = append(out, f, f)
+		}
+	}
+	if len(out) == 0 {
+		return fields
+	}
+	return out
 }
 
 func isComposite(typ ir.TypeRef) bool {

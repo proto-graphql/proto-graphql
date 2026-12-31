@@ -3,12 +3,15 @@ package proptest
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"pgregory.net/rapid"
 
@@ -49,53 +52,116 @@ func post(h http.Handler, query string, variables map[string]any) (*httptest.Res
 	return rec, nil
 }
 
-func TestResponsesMatchReference(t *testing.T) {
+// testCase is a mounted generated service with queries.
+type testCase struct {
+	source  string
+	doc     *ir.Subgraph
+	backend *backend
+	handler http.Handler
+	queries []*query
+}
+
+func drawCase(t *rapid.T) *testCase {
+	c := &testCase{source: rapid.Custom(drawDeclaration).Draw(t, "declaration").source()}
+	service, err := compile(c.source)
+	if err != nil {
+		t.Fatalf("compile the generated proto: %v\n%s", err, c.source)
+	}
+	c.doc, err = translate.Service(service, translate.Options{Federation: ir.FederationApollo2})
+	if err != nil {
+		t.Fatalf("translate a valid declaration: %v\n%s", err, c.source)
+	}
+	c.backend = newBackend(t, service, c.doc)
+	c.handler, err = mount(c.backend, c.doc)
+	if err != nil {
+		t.Fatalf("mount a translated service: %v\n%s", err, c.source)
+	}
+	c.queries = rapid.SliceOfN(rapid.Custom(newQueryGenerator(c.doc).draw), 1, 4).Draw(t, "queries")
+	return c
+}
+
+func (c *testCase) describe(q *query) string {
+	return fmt.Sprintf("%s\n%s\nvariables: %v\n\nRPC answers:\n%s", c.source, q.text, q.variables, c.backend)
+}
+
+// result is what a query does when RPCs take the given time.
+type result struct {
+	body    []byte
+	calls   []receivedCall
+	elapsed time.Duration
+}
+
+// run executes q in a synctest bubble. Time passes there only while every
+// goroutine waits, so elapsed is the time that the query spends waiting for
+// RPCs. The bubble also fails when the goroutines wait for each other or outlive
+// the request.
+func (c *testCase) run(t *rapid.T, q *query, delay func(receivedCall) time.Duration) result {
+	var out result
+	c.backend.delay = delay
+	rapid.SyncTest(t, func(t *rapid.T) {
+		start := time.Now()
+		rec, err := post(c.handler, q.text, q.variables)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.body, out.elapsed = rec.Body.Bytes(), time.Since(start)
+	})
+	out.calls = c.backend.takeCalls()
+	return out
+}
+
+func sameDelay(receivedCall) time.Duration { return time.Second }
+
+func TestRuntimeMatchesReference(t *testing.T) {
 	seen := observations{}
 	rapid.Check(t, func(t *rapid.T) {
-		source := rapid.Custom(drawDeclaration).Draw(t, "declaration").source()
-		service, err := compile(source)
-		if err != nil {
-			t.Fatalf("compile the generated proto: %v\n%s", err, source)
-		}
-		doc, err := translate.Service(service, translate.Options{Federation: ir.FederationApollo2})
-		if err != nil {
-			t.Fatalf("translate a valid declaration: %v\n%s", err, source)
-		}
-		b := newBackend(t, service, doc)
-		handler, err := mount(b, doc)
-		if err != nil {
-			t.Fatalf("mount a translated service: %v\n%s", err, source)
-		}
-		for _, q := range rapid.SliceOfN(rapid.Custom(newQueryGenerator(doc).draw), 1, 4).Draw(t, "queries") {
-			executor := newReference(doc, b)
+		c := drawCase(t)
+		for _, q := range c.queries {
+			executor := newReference(c.doc, c.backend)
 			data, nulls := executor.execute(q.root)
-			rec, err := post(handler, q.text, q.variables)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := decodeResponse(rec.Body.Bytes())
+			want := executor.schedule()
+			got := c.run(t, q, sameDelay)
+			response, err := decodeResponse(got.body)
 			if err == nil {
-				err = compareResponse(got, data, nulls)
+				err = compareResponse(response, data, nulls)
 			}
-			if err == nil && len(b.unexpected) > 0 {
-				err = fmt.Errorf("the runtime made calls that the query does not require: %v", b.unexpected)
+			err = errors.Join(err, c.backend.compareCalls(got.calls, want))
+			if limit := time.Duration(want.rounds) * time.Second; got.elapsed > limit {
+				err = errors.Join(err, fmt.Errorf("the query took %s when every RPC takes 1s, want at most %s", got.elapsed, limit))
 			}
 			if err != nil {
-				t.Fatalf("%v\n\n%s\n%s\nvariables: %v\n\nRPC answers:\n%s\ngot:  %s\nwant: %v\nnull positions: %v",
-					err, source, q.text, q.variables, b, rec.Body, data, nulls)
+				t.Fatalf("%v\n\n%s\ngot:  %s\nwant: %v\nnull positions: %v", err, c.describe(q), got.body, data, nulls)
 			}
-			for procedure, n := range b.takeCalls() {
-				if n < executor.batchCalls[procedure] {
-					executor.seen["grouped keys"]++
-				}
-			}
-			seen.add(executor.seen, data, nulls)
+			seen.add(executor.seen, data, nulls, want)
 		}
 	})
 	seen.requireShares(t)
 }
 
-func (o observations) add(other observations, data any, nulls []nullPosition) {
+// TestCompletionOrderDoesNotMatter repeats a query while its RPCs return in
+// different orders.
+func TestCompletionOrderDoesNotMatter(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		c := drawCase(t)
+		for _, q := range c.queries {
+			executor := newReference(c.doc, c.backend)
+			executor.execute(q.root)
+			if len(executor.schedule().requests) < 2 {
+				continue
+			}
+			want := c.run(t, q, sameDelay)
+			for range 3 {
+				got := c.run(t, q, c.backend.drawDelay(t))
+				if !bytes.Equal(got.body, want.body) || !reflect.DeepEqual(got.calls, want.calls) {
+					t.Fatalf("the result depends on when RPCs return\n\n%s\nresponses:\n%s\n%s\ncalls:\n%v\n%v",
+						c.describe(q), want.body, got.body, want.calls, got.calls)
+				}
+			}
+		}
+	})
+}
+
+func (o observations) add(other observations, data any, nulls []nullPosition, want schedule) {
 	for name := range other {
 		o[name]++
 	}
@@ -105,6 +171,19 @@ func (o observations) add(other observations, data any, nulls []nullPosition) {
 	}
 	if len(nulls) > 0 {
 		o["errors"]++
+	}
+	calls := 0
+	for _, n := range want.calls {
+		calls += n
+	}
+	if calls < len(want.requests) {
+		o["grouped keys"]++
+	}
+	if want.rounds > 1 {
+		o["dependent calls"]++
+	}
+	if calls > want.rounds {
+		o["concurrent calls"]++
 	}
 }
 
@@ -130,14 +209,19 @@ var minimumShares = map[string]float64{
 	"null list":                     1,
 	"object value":                  20,
 	"union value":                   5,
-	"enum":                          0.3,
+	"enum":                          0.5,
+	"unspecified enum value":        0.1,
 	"unrepresentable scalar":        0.1,
 	"get lookup":                    3,
 	"batch lookup":                  3,
 	"single field":                  20,
 	"batch field":                   2,
 	"batch parent without key":      0.05,
-	"grouped keys":                  2,
+	"grouped keys":                  0.5,
+	"dependent calls":               5,
+	"concurrent calls":              10,
+	"skipped call":                  0.3,
+	"call beside a failed branch":   1,
 	"duplicate entity":              0.5,
 	"reference to an entity":        0.5,
 	"reference to another subgraph": 0.5,
